@@ -1,0 +1,225 @@
+use std::collections::HashMap;
+
+use crate::ast::{Expr, ExprKind};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RegionId(pub u64);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Type {
+    Int,
+    Bool,
+    Unit,
+    Handle,
+    Ref(RegionId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum BindingState {
+    Owned,
+    Moved,
+    Deleted,
+    Plain,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Binding {
+    ty: Type,
+    state: BindingState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TypeError {
+    UnboundVariable(String),
+    NotAHandle(String),
+    ExpectedBorrow(String),
+    UseAfterDelete(String),
+    UseAfterMove(String),
+    DeleteWhileBorrowed(String),
+    TypeMismatch { expected: Type, found: Type },
+}
+
+impl std::fmt::Display for TypeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TypeError::UnboundVariable(name) => write!(f, "unbound variable {name}"),
+            TypeError::NotAHandle(name) => write!(f, "{name} is not a handle"),
+            TypeError::ExpectedBorrow(name) => write!(f, "{name} is not a borrow"),
+            TypeError::UseAfterDelete(name) => write!(f, "use after delete: {name}"),
+            TypeError::UseAfterMove(name) => write!(f, "use after move: {name}"),
+            TypeError::DeleteWhileBorrowed(name) => write!(f, "delete while borrowed: {name}"),
+            TypeError::TypeMismatch { expected, found } => {
+                write!(f, "type mismatch: expected {expected:?}, found {found:?}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for TypeError {}
+
+struct Checker {
+    env: HashMap<String, Binding>,
+    loans: HashMap<String, usize>,
+    next_region: u64,
+}
+
+impl Checker {
+    fn new() -> Self {
+        Self {
+            env: HashMap::new(),
+            loans: HashMap::new(),
+            next_region: 0,
+        }
+    }
+
+    fn fresh_region(&mut self) -> RegionId {
+        let region = RegionId(self.next_region);
+        self.next_region += 1;
+        region
+    }
+
+    fn lookup(&self, name: &str) -> Result<&Binding, TypeError> {
+        self.env
+            .get(name)
+            .ok_or_else(|| TypeError::UnboundVariable(name.to_string()))
+    }
+
+    fn lookup_mut(&mut self, name: &str) -> Result<&mut Binding, TypeError> {
+        self.env
+            .get_mut(name)
+            .ok_or_else(|| TypeError::UnboundVariable(name.to_string()))
+    }
+
+    fn check_expr(&mut self, expr: &Expr) -> Result<Type, TypeError> {
+        match &expr.kind {
+            ExprKind::Int(_) => Ok(Type::Int),
+            ExprKind::Bool(_) => Ok(Type::Bool),
+            ExprKind::Unit => Ok(Type::Unit),
+            ExprKind::NewHandle => Ok(Type::Handle),
+            ExprKind::Var(name) => Ok(self.lookup(name)?.ty.clone()),
+            ExprKind::Let { name, value, body } => {
+                let ty = self.check_expr(value)?;
+                let state = if ty == Type::Handle {
+                    BindingState::Owned
+                } else {
+                    BindingState::Plain
+                };
+                self.env.insert(name.clone(), Binding { ty, state });
+                self.check_expr(body)
+            }
+            ExprKind::If {
+                cond,
+                then_expr,
+                else_expr,
+            } => {
+                let cond_ty = self.check_expr(cond)?;
+                if cond_ty != Type::Bool {
+                    return Err(TypeError::TypeMismatch {
+                        expected: Type::Bool,
+                        found: cond_ty,
+                    });
+                }
+                let then_ty = self.check_expr(then_expr)?;
+                let else_ty = self.check_expr(else_expr)?;
+                if then_ty != else_ty {
+                    return Err(TypeError::TypeMismatch {
+                        expected: then_ty,
+                        found: else_ty,
+                    });
+                }
+                Ok(then_ty)
+            }
+            ExprKind::Begin(exprs) => {
+                let mut last = Type::Unit;
+                for expr in exprs {
+                    last = self.check_expr(expr)?;
+                }
+                Ok(last)
+            }
+            ExprKind::Move(name) => {
+                let binding = self.lookup_mut(name)?;
+                if binding.ty != Type::Handle {
+                    return Err(TypeError::NotAHandle(name.clone()));
+                }
+                match binding.state {
+                    BindingState::Owned => {
+                        binding.state = BindingState::Moved;
+                        Ok(Type::Handle)
+                    }
+                    BindingState::Moved => Err(TypeError::UseAfterMove(name.clone())),
+                    BindingState::Deleted => Err(TypeError::UseAfterDelete(name.clone())),
+                    BindingState::Plain => Err(TypeError::NotAHandle(name.clone())),
+                }
+            }
+            ExprKind::Delete(name) => {
+                let loan_count = self.loans.get(name).copied().unwrap_or(0);
+                let binding = self.lookup_mut(name)?;
+                if binding.ty != Type::Handle {
+                    return Err(TypeError::NotAHandle(name.clone()));
+                }
+                match binding.state {
+                    BindingState::Owned => {
+                        if loan_count > 0 {
+                            return Err(TypeError::DeleteWhileBorrowed(name.clone()));
+                        }
+                        binding.state = BindingState::Deleted;
+                        Ok(Type::Unit)
+                    }
+                    BindingState::Moved => Err(TypeError::UseAfterMove(name.clone())),
+                    BindingState::Deleted => Err(TypeError::UseAfterDelete(name.clone())),
+                    BindingState::Plain => Err(TypeError::NotAHandle(name.clone())),
+                }
+            }
+            ExprKind::Borrow(name) => {
+                let binding = self.lookup(name)?;
+                if binding.ty != Type::Handle {
+                    return Err(TypeError::NotAHandle(name.clone()));
+                }
+                if binding.state != BindingState::Owned {
+                    return Err(TypeError::UseAfterMove(name.clone()));
+                }
+                Ok(Type::Ref(self.fresh_region()))
+            }
+            ExprKind::WithBorrow {
+                owner,
+                borrower,
+                body,
+            } => {
+                let binding = self.lookup(owner)?;
+                if binding.ty != Type::Handle {
+                    return Err(TypeError::NotAHandle(owner.clone()));
+                }
+                if binding.state != BindingState::Owned {
+                    return Err(TypeError::UseAfterMove(owner.clone()));
+                }
+                let region = self.fresh_region();
+                self.env.insert(
+                    borrower.clone(),
+                    Binding {
+                        ty: Type::Ref(region),
+                        state: BindingState::Plain,
+                    },
+                );
+                *self.loans.entry(owner.clone()).or_default() += 1;
+                let result = self.check_expr(body);
+                if let Some(count) = self.loans.get_mut(owner) {
+                    *count -= 1;
+                }
+                self.env.remove(borrower);
+                result
+            }
+            ExprKind::Read(name) => {
+                let binding = self.lookup(name)?;
+                match binding.ty {
+                    Type::Ref(_) => Ok(Type::Unit),
+                    _ => Err(TypeError::ExpectedBorrow(name.clone())),
+                }
+            }
+        }
+    }
+}
+
+pub fn check(expr: &Expr) -> Result<(), TypeError> {
+    let mut checker = Checker::new();
+    checker.check_expr(expr).map(|_| ())
+}
