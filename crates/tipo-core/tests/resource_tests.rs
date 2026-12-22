@@ -134,3 +134,38 @@ fn terminal_state_records_deleted_resources() {
 fn core_parser_rejects_lambda_in_m0() {
     assert!(parse_program("(lambda (x) x)").is_err());
 }
+
+#[test]
+fn core_parser_rejects_non_core_datums() {
+    assert!(parse_program("#(1 2)").is_err());
+    assert!(parse_program("\"hello\"").is_err());
+    assert!(parse_program("'(a b)").is_err());
+}
+
+#[test]
+fn borrow_events_are_balanced() {
+    let program = parse_program("(let ((h (new-handle))) (with-borrow h b (read b)))").unwrap();
+    let outcome = eval(&program);
+    let starts = outcome
+        .trace
+        .events
+        .iter()
+        .filter(|event| matches!(event, tipo_core::TraceEvent::BorrowStart(_)))
+        .count();
+    let ends = outcome
+        .trace
+        .events
+        .iter()
+        .filter(|event| matches!(event, tipo_core::TraceEvent::BorrowEnd(_)))
+        .count();
+    assert_eq!(starts, 1);
+    assert_eq!(ends, 1);
+}
+
+#[test]
+fn no_double_delete_rejects_duplicate_delete_events() {
+    let mut trace = tipo_core::Trace::default();
+    trace.push(tipo_core::TraceEvent::Delete(tipo_core::ResourceId(7)));
+    trace.push(tipo_core::TraceEvent::Delete(tipo_core::ResourceId(7)));
+    assert!(!no_double_delete(&trace));
+}
