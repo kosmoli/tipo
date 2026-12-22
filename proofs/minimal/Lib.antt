@@ -1,0 +1,106 @@
+-- M0 resource-machine soundness theorem.
+--
+-- The theorem is about the abstract operation semantics underlying the Rust
+-- reference interpreter. It is intentionally small: resource creation,
+-- deletion, sequencing, logical IDs, and traces. It does not claim to prove the
+-- full source language or the C backend.
+
+data Nat : Type 0 where
+  zero : Nat
+  suc : Nat → Nat
+
+data List (A : Type 0) : Type 0 where
+  nil : List A
+  cons : A → List A → List A
+
+data Event : Type 0 where
+  ev-allocate : Nat → Event
+  ev-delete : Nat → Event
+  ev-double-delete : Event
+
+abbrev Trace : Type 0
+Trace = List Event
+
+data Op : Type 0 where
+  op-alloc : Op
+  op-delete : Nat → Op
+
+abbrev Ops : Type 0
+Ops = List Op
+
+record State : Type 0 where
+  nextId : Nat
+  deleted : Trace
+
+abbrev initial : State
+initial = record { nextId = zero; deleted = nil }
+
+data MemDeleted : Nat → Trace → Type 0 where
+  mem-allocated : {id j : Nat} {rest : Trace} →
+    MemDeleted id rest → MemDeleted id (cons (ev-allocate j) rest)
+  mem-head : {id : Nat} {rest : Trace} →
+    MemDeleted id (cons (ev-delete id) rest)
+  mem-tail : {id j : Nat} {rest : Trace} →
+    MemDeleted id rest → MemDeleted id (cons (ev-delete j) rest)
+  mem-double : {id : Nat} {rest : Trace} →
+    MemDeleted id rest → MemDeleted id (cons ev-double-delete rest)
+
+abbrev NotMem : Nat → Trace → Type 0
+NotMem id trace = MemDeleted id trace → ⊥
+
+abbrev NoDoubleDeleteFrom : List Event → List Event → Type 0
+NoDoubleDeleteFrom previous nil = Unit {0}
+NoDoubleDeleteFrom previous (cons (ev-allocate id) rest) =
+  NoDoubleDeleteFrom previous rest
+NoDoubleDeleteFrom previous (cons (ev-delete id) rest) =
+  NotMem id previous × NoDoubleDeleteFrom (cons (ev-delete id) previous) rest
+NoDoubleDeleteFrom previous (cons ev-double-delete rest) = ⊥
+
+abbrev NoDoubleDelete : Trace → Type 0
+NoDoubleDelete trace = NoDoubleDeleteFrom nil trace
+
+data Step : Op → State → State → Event → Type 0 where
+  step-alloc : {s : State} →
+    Step op-alloc s (record s { nextId = suc s.nextId }) (ev-allocate s.nextId)
+  step-delete : {id : Nat} {s : State} →
+    NotMem id s.deleted →
+    Step (op-delete id) s
+      (record s { deleted = cons (ev-delete id) s.deleted })
+      (ev-delete id)
+
+data Runs : Ops → State → State → Trace → Type 0 where
+  runs-nil : {s : State} → Runs nil s s nil
+  runs-cons : {op : Op} {ops : Ops} {s mid final : State} →
+    {event : Event} {trace : Trace} →
+    Step op s mid event →
+    Runs ops mid final trace →
+    Runs (cons op ops) s final (cons event trace)
+
+data WellTyped : Ops → Type 0 where
+  wt-nil : WellTyped nil
+  wt-alloc : {ops : Ops} → WellTyped ops → WellTyped (cons op-alloc ops)
+  wt-delete : {id : Nat} {ops : Ops} →
+    WellTyped ops → WellTyped (cons (op-delete id) ops)
+
+step_preserves_no_double_delete :
+  {op : Op} {s mid : State} {event : Event} {trace : Trace} →
+  Step op s mid event →
+  NoDoubleDeleteFrom mid.deleted trace →
+  NoDoubleDeleteFrom s.deleted (cons event trace)
+step_preserves_no_double_delete step-alloc ih = ih
+step_preserves_no_double_delete (step-delete notMem) ih = (notMem, ih)
+
+runs_preserve_no_double_delete :
+  {ops : Ops} {s final : State} {trace : Trace} →
+  Runs ops s final trace →
+  NoDoubleDeleteFrom s.deleted trace
+runs_preserve_no_double_delete runs-nil = tt
+runs_preserve_no_double_delete (runs-cons step rest) =
+  step_preserves_no_double_delete step (runs_preserve_no_double_delete rest)
+
+well_typed_executes_no_double_delete :
+  {ops : Ops} {final : State} {trace : Trace} →
+  WellTyped ops →
+  Runs ops initial final trace →
+  NoDoubleDelete trace
+well_typed_executes_no_double_delete wt run = runs_preserve_no_double_delete run
