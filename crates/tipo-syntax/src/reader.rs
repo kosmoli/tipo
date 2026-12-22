@@ -136,7 +136,10 @@ impl<'a> Parser<'a> {
                 let inner = self.parse_datum()?;
                 Ok(Datum {
                     kind: DatumKind::Quote(Box::new(inner)),
-                    span: Span { start, end: self.pos },
+                    span: Span {
+                        start,
+                        end: self.pos,
+                    },
                 })
             }
             '`' => {
@@ -144,7 +147,10 @@ impl<'a> Parser<'a> {
                 let inner = self.parse_datum()?;
                 Ok(Datum {
                     kind: DatumKind::Quasiquote(Box::new(inner)),
-                    span: Span { start, end: self.pos },
+                    span: Span {
+                        start,
+                        end: self.pos,
+                    },
                 })
             }
             ',' => {
@@ -163,7 +169,10 @@ impl<'a> Parser<'a> {
                 };
                 Ok(Datum {
                     kind,
-                    span: Span { start, end: self.pos },
+                    span: Span {
+                        start,
+                        end: self.pos,
+                    },
                 })
             }
             '(' => self.parse_list(')'),
@@ -198,7 +207,10 @@ impl<'a> Parser<'a> {
         }
         Ok(Datum {
             kind: DatumKind::List(items),
-            span: Span { start, end: self.pos },
+            span: Span {
+                start,
+                end: self.pos,
+            },
         })
     }
 
@@ -225,7 +237,10 @@ impl<'a> Parser<'a> {
         }
         Ok(Datum {
             kind: make(items),
-            span: Span { start, end: self.pos },
+            span: Span {
+                start,
+                end: self.pos,
+            },
         })
     }
 
@@ -248,7 +263,10 @@ impl<'a> Parser<'a> {
             } else if ch == '"' {
                 return Ok(Datum {
                     kind: DatumKind::String(value),
-                    span: Span { start, end: self.pos },
+                    span: Span {
+                        start,
+                        end: self.pos,
+                    },
                 });
             } else {
                 value.push(ch);
@@ -282,7 +300,10 @@ impl<'a> Parser<'a> {
         };
         Ok(Datum {
             kind,
-            span: Span { start, end: self.pos },
+            span: Span {
+                start,
+                end: self.pos,
+            },
         })
     }
 }
