@@ -1,0 +1,24 @@
+# Architecture decision records
+
+This file summarizes the ADRs frozen before M0 implementation.
+
+| ADR | Decision |
+|---|---|
+| ADR-001 | Program Core and Proof Core are separate layers. |
+| ADR-002 | Affine ownership is the first resource discipline. |
+| ADR-003 | Macros cannot rewrite contracts or signatures. |
+| ADR-004 | Runtime cubical transport is out of scope for v1. |
+| ADR-005 | The compiler implementation language is Rust. |
+| ADR-006 | The surface language is pure by default with explicit IO/ST effects. |
+| ADR-007 | Memory management uses region/arena plus affine heap, not tracing GC. |
+| ADR-008 | tipo is an independent Rust implementation, not a Carp fork. |
+| ADR-009 | Carp algorithms, tests, and C bindings are reference assets only. |
+| ADR-010 | `ProgramCorrect` and certificate soundness are required. |
+| ADR-011 | `runST` may eliminate only fully encapsulated local state. |
+| ADR-012 | M4 `STRef` accepts only `Copy` contents. |
+| ADR-013 | M0 includes an executable semantics prototype and an AnTT theorem. |
+| ADR-014 | M0 uses a function-free abstract resource model with logical IDs. |
+| ADR-015 | Abstract semantics and resource-constrained semantics are separate. |
+| ADR-016 | IO/ST action usage is derived from captured resources. |
+| ADR-017 | The surface language is a restricted R7RS-small Scheme profile. |
+| ADR-018 | Type signatures use independent `declare` forms. |
