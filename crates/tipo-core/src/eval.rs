@@ -23,6 +23,7 @@ pub struct State {
     pub env: HashMap<String, Value>,
     pub ownership: HashMap<ResourceId, ResourceState>,
     pub active_loans: HashMap<ResourceId, usize>,
+    pub moved_bindings: HashMap<String, ResourceId>,
     pub next_resource_id: u64,
 }
 
@@ -52,12 +53,15 @@ fn eval_error(message: impl Into<String>) -> EvalError {
     }
 }
 
-fn lookup(state: &State, name: &str) -> Result<Value, EvalError> {
-    state
-        .env
-        .get(name)
-        .cloned()
-        .ok_or_else(|| eval_error(format!("unbound variable {name}")))
+fn lookup(state: &State, trace: &mut Trace, name: &str) -> Result<Value, EvalError> {
+    if let Some(value) = state.env.get(name) {
+        return Ok(value.clone());
+    }
+    if let Some(id) = state.moved_bindings.get(name) {
+        trace.push(TraceEvent::UseAfterMove(*id));
+        return Err(eval_error(format!("use after move: {name}")));
+    }
+    Err(eval_error(format!("unbound variable {name}")))
 }
 
 fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value, EvalError> {
@@ -72,7 +76,7 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
             trace.push(TraceEvent::Allocate(id));
             Ok(Value::Handle(id))
         }
-        ExprKind::Var(name) => lookup(state, name),
+        ExprKind::Var(name) => lookup(state, trace, name),
         ExprKind::Let { name, value, body } => {
             let value = eval_expr(value, state, trace)?;
             state.env.insert(name.clone(), value);
@@ -108,7 +112,7 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
             }
         }
         ExprKind::Move(name) => {
-            let value = lookup(state, name)?;
+            let value = lookup(state, trace, name)?;
             let Value::Handle(id) = value else {
                 return Err(eval_error(format!("{name} is not a handle")));
             };
@@ -121,11 +125,12 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
                 None => return Err(eval_error(format!("unknown resource for {name}"))),
             }
             state.env.remove(name);
+            state.moved_bindings.insert(name.clone(), id);
             trace.push(TraceEvent::Move(id));
             Ok(Value::Handle(id))
         }
         ExprKind::Delete(name) => {
-            let value = lookup(state, name)?;
+            let value = lookup(state, trace, name)?;
             let Value::Handle(id) = value else {
                 return Err(eval_error(format!("{name} is not a handle")));
             };
@@ -147,7 +152,7 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
             Ok(Value::Unit)
         }
         ExprKind::Borrow(name) => {
-            let value = lookup(state, name)?;
+            let value = lookup(state, trace, name)?;
             let Value::Handle(id) = value else {
                 return Err(eval_error(format!("{name} is not a handle")));
             };
@@ -168,7 +173,7 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
             borrower,
             body,
         } => {
-            let value = lookup(state, owner)?;
+            let value = lookup(state, trace, owner)?;
             let Value::Handle(id) = value else {
                 return Err(eval_error(format!("{owner} is not a handle")));
             };
@@ -192,7 +197,7 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
             result
         }
         ExprKind::Read(name) => {
-            let value = lookup(state, name)?;
+            let value = lookup(state, trace, name)?;
             let Value::Borrow(id) = value else {
                 return Err(eval_error(format!("{name} is not a borrow")));
             };

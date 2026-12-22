@@ -86,6 +86,18 @@ fn rejects_use_after_move() {
 }
 
 #[test]
+fn raw_semantics_records_use_after_move() {
+    let program = parse_program("(let ((h (new-handle))) (begin (move h) (delete h)))").unwrap();
+    let outcome = eval(&program);
+    assert!(outcome.result.is_err());
+    assert!(outcome
+        .trace
+        .events
+        .iter()
+        .any(|event| matches!(event, tipo_core::TraceEvent::UseAfterMove(_))));
+}
+
+#[test]
 fn logical_resource_ids_are_distinct() {
     let program = parse_program(
         "(let ((h1 (new-handle))) (let ((h2 (new-handle))) (begin (delete h1) (delete h2))))",
