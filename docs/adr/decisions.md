@@ -22,3 +22,7 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-016 | IO/ST action usage is derived from captured resources. |
 | ADR-017 | The surface language is a restricted R7RS-small Scheme profile. |
 | ADR-018 | Type signatures use independent `declare` forms. |
+| ADR-019 | M0.1 raw semantics must construct failing executions. |
+| ADR-020 | M0.1 borrowing is lexical `with-borrow`; standalone `borrow` is excluded. |
+| ADR-021 | M0.1 acceptance uses `ResourceSafe`, not only `NoDoubleDelete`. |
+| ADR-022 | M0.1 `if` joins conservatively require identical outer resource states. |

@@ -1,8 +1,12 @@
-# M0 completion report
+# M0 completion report (superseded)
 
 Date: 2026-12-23
 
-## Delivered
+Status: **M0 did not pass formal review.** The initial implementation admitted
+unsafe programs and the AnTT theorem did not connect `WellTyped` to resource
+safety. See `docs/m0.1-report.md` for the corrected implementation and evidence.
+
+## Initial deliverables
 
 - Rust workspace at the repository root.
 - Minimal Scheme reader in `crates/tipo-syntax`.
@@ -10,49 +14,18 @@ Date: 2026-12-23
 - Static resource checker for move, borrow, delete, and read.
 - Raw reference semantics with logical resource IDs and error traces.
 - CLI prototype `tipo check` and `tipo run`.
-- AnTT resource-machine theorem in `proofs/minimal/Lib.antt`.
-- One-command verification script `scripts/verify_m0.sh`.
+- Initial AnTT resource-machine theorem in `proofs/minimal/Lib.antt`.
 
-## Verification
+## Initial verification (not sufficient)
 
-Command:
-
-```sh
-./scripts/verify_m0.sh
-```
-
-Result:
+The initial script reported:
 
 ```text
-[1/4] rustfmt
-[2/4] clippy
-[3/4] tests
-[4/4] AnTT theorem
 Lib.antt: 18 declaration(s) admitted, 0 rejected, 0 with holes
 M0_VERIFY=PASS
 ```
 
-Test counts:
-
-- `tipo-syntax`: 7 reader tests.
-- `tipo-core`: 16 resource/parser/trace tests.
-- `tipo-reference-interpreter`: 3 CLI tests.
-- Total: 26 tests, 0 failures.
-
-AnTT statement:
-
-```text
-{ops : Ops} → {final : State} → {trace : Trace} →
-WellTyped ops → Runs ops initial final trace → NoDoubleDelete trace
-```
-
-## Scope
-
-M0 proves a trace invariant for an abstract resource machine. It does not yet
-prove the Rust implementation, source-to-IR lowering, macro expander,
-certificate checker, or C backend. Those remain explicit trust boundaries.
-
-## Next milestone
-
-M1 replaces the prototype checker with the pure resource kernel and expands the
-formal development beyond the first trace invariant.
+Review found that the theorem's `WellTyped` premise was unused, the raw semantics
+could not express failure, and the Rust checker accepted double-delete,
+borrow-escape, and scope-leak programs. The initial report is retained only as
+history and must not be used as current acceptance evidence.

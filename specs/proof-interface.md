@@ -1,13 +1,16 @@
-# M0 proof interface
+# M0.1 proof interface
 
-The long-term checker interface is:
+## Top-level checker interface
 
 ```text
 check_certificate(env, program, spec, cert) = true
     -> ProgramCorrect(env, program, spec)
 ```
 
-M0 freezes only the data shapes needed by the first theorem:
+`spec` is authoritative input supplied outside the certificate. A certificate
+cannot choose or weaken its own specification.
+
+## ProgramCorrect
 
 ```text
 ProgramCorrect(env, program, spec) :=
@@ -18,12 +21,55 @@ ProgramCorrect(env, program, spec) :=
   ∧ Satisfies(env, program, spec)
 ```
 
-M0 theorem:
+## Frozen data shapes
 
-```text
-WellTyped(program) ∧ Executes(program, trace)
-    -> NoDoubleDelete(trace)
+```rust
+struct Env {
+    dependencies: Digest,
+    semantics_version: Digest,
+    axiom_set: Digest,
+    kernel_configuration: Digest,
+}
+
+struct Certificate {
+    declaration_id: DeclId,
+    specification_digest: Digest,
+    resolved_dependencies: Digest,
+    typed_ir_digest: Digest,
+    effect_ir_digest: Digest,
+    ownership_ir_digest: Digest,
+    semantics_version: Digest,
+    axiom_set_digest: Digest,
+    kernel_configuration: Digest,
+    theorem: TheoremId,
+}
+
+enum ProofObligation {
+    WellTyped,
+    OwnershipSafe,
+    BorrowSafe,
+    EffectSafe,
+    Satisfies,
+}
 ```
 
-The theorem is about an abstract transition system formalized in AnTT. The Rust
-interpreter is an executable model of the same rules, not the proof itself.
+M0.1 does not implement the certificate checker. It freezes the interface and
+proves the first abstract resource-machine theorem.
+
+## M0.1 theorem
+
+```text
+WellTypedFrom s ops final ->
+RawRuns ops s outcome ->
+Finished outcome final × ResourceSafe (runTrace run)
+```
+
+The raw semantics can fail. `ResourceSafe` rejects double delete, invalid
+delete, use-after-free, delete/move while borrowed, use-after-move, and invalid
+read events in the executable model.
+
+## Scope boundary
+
+The AnTT development proves an abstract allocation/deletion machine. It does
+not yet prove the Rust checker, source-to-IR lowering, macro expander,
+certificate checker, or C backend.
