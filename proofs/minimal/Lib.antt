@@ -1,9 +1,7 @@
--- M0 resource-machine soundness theorem.
+-- M0.1 resource-machine soundness.
 --
--- The theorem is about the abstract operation semantics underlying the Rust
--- reference interpreter. It is intentionally small: resource creation,
--- deletion, sequencing, logical IDs, and traces. It does not claim to prove the
--- full source language or the C backend.
+-- The raw semantics can fail. WellTyped carries a resource context and only
+-- accepts allocation/deletion sequences that preserve ownership and liveness.
 
 data Nat : Type 0 where
   zero : Nat
@@ -16,91 +14,223 @@ data List (A : Type 0) : Type 0 where
 data Event : Type 0 where
   ev-allocate : Nat → Event
   ev-delete : Nat → Event
-  ev-double-delete : Event
+  ev-double-delete : Nat → Event
+  ev-invalid-delete : Nat → Event
 
 abbrev Trace : Type 0
 Trace = List Event
 
 data Op : Type 0 where
-  op-alloc : Op
-  op-delete : Nat → Op
+  alloc : Op
+  delete : Nat → Op
 
 abbrev Ops : Type 0
 Ops = List Op
 
 record State : Type 0 where
   nextId : Nat
-  deleted : Trace
+  allocated : List Nat
+  deleted : List Nat
 
 abbrev initial : State
-initial = record { nextId = zero; deleted = nil }
+initial = record { nextId = zero; allocated = nil; deleted = nil }
 
-data MemDeleted : Nat → Trace → Type 0 where
-  mem-allocated : {id j : Nat} {rest : Trace} →
-    MemDeleted id rest → MemDeleted id (cons (ev-allocate j) rest)
-  mem-head : {id : Nat} {rest : Trace} →
-    MemDeleted id (cons (ev-delete id) rest)
-  mem-tail : {id j : Nat} {rest : Trace} →
-    MemDeleted id rest → MemDeleted id (cons (ev-delete j) rest)
-  mem-double : {id : Nat} {rest : Trace} →
-    MemDeleted id rest → MemDeleted id (cons ev-double-delete rest)
+data Outcome : Type 0 where
+  ok : State → Outcome
+  double-delete : Nat → Outcome
+  invalid-delete : Nat → Outcome
 
-abbrev NotMem : Nat → Trace → Type 0
-NotMem id trace = MemDeleted id trace → ⊥
+data Mem : Nat → List Nat → Type 0 where
+  mem-head : {id : Nat} {rest : List Nat} → Mem id (cons id rest)
+  mem-tail : {id j : Nat} {rest : List Nat} →
+    Mem id rest → Mem id (cons j rest)
 
-abbrev NoDoubleDeleteFrom : List Event → List Event → Type 0
-NoDoubleDeleteFrom previous nil = Unit {0}
-NoDoubleDeleteFrom previous (cons (ev-allocate id) rest) =
-  NoDoubleDeleteFrom previous rest
-NoDoubleDeleteFrom previous (cons (ev-delete id) rest) =
-  NotMem id previous × NoDoubleDeleteFrom (cons (ev-delete id) previous) rest
-NoDoubleDeleteFrom previous (cons ev-double-delete rest) = ⊥
+abbrev NotMem : Nat → List Nat → Type 0
+NotMem id xs = Mem id xs → ⊥
 
-abbrev NoDoubleDelete : Trace → Type 0
-NoDoubleDelete trace = NoDoubleDeleteFrom nil trace
-
-data Step : Op → State → State → Event → Type 0 where
-  step-alloc : {s : State} →
-    Step op-alloc s (record s { nextId = suc s.nextId }) (ev-allocate s.nextId)
-  step-delete : {id : Nat} {s : State} →
+data RawStep : Op → State → State → Type 0 where
+  raw-alloc : {s : State} →
+    RawStep alloc s
+      (record s {
+        nextId = suc s.nextId;
+        allocated = cons s.nextId s.allocated;
+      })
+  raw-delete : {id : Nat} {s : State} →
+    Mem id s.allocated →
     NotMem id s.deleted →
-    Step (op-delete id) s
-      (record s { deleted = cons (ev-delete id) s.deleted })
-      (ev-delete id)
+    RawStep (delete id) s
+      (record s { deleted = cons id s.deleted })
 
-data Runs : Ops → State → State → Trace → Type 0 where
-  runs-nil : {s : State} → Runs nil s s nil
-  runs-cons : {op : Op} {ops : Ops} {s mid final : State} →
-    {event : Event} {trace : Trace} →
-    Step op s mid event →
-    Runs ops mid final trace →
-    Runs (cons op ops) s final (cons event trace)
+stepEvent : (op : Op) → {s mid : State} → RawStep op s mid → Event
+stepEvent alloc {s} raw-alloc = ev-allocate s.nextId
+stepEvent (delete id) (raw-delete mem notMem) = ev-delete id
 
-data WellTyped : Ops → Type 0 where
-  wt-nil : WellTyped nil
-  wt-alloc : {ops : Ops} → WellTyped ops → WellTyped (cons op-alloc ops)
-  wt-delete : {id : Nat} {ops : Ops} →
-    WellTyped ops → WellTyped (cons (op-delete id) ops)
+data RawOk : Ops → State → State → Type 0 where
+  raw-ok-nil : {s : State} → RawOk nil s s
+  raw-ok-cons : {op : Op} {ops : Ops} {s mid final : State} →
+    RawStep op s mid →
+    RawOk ops mid final →
+    RawOk (cons op ops) s final
 
-step_preserves_no_double_delete :
-  {op : Op} {s mid : State} {event : Event} {trace : Trace} →
-  Step op s mid event →
-  NoDoubleDeleteFrom mid.deleted trace →
-  NoDoubleDeleteFrom s.deleted (cons event trace)
-step_preserves_no_double_delete step-alloc ih = ih
-step_preserves_no_double_delete (step-delete notMem) ih = (notMem, ih)
+data RawRuns : Ops → State → Outcome → Type 0 where
+  raw-success : {ops : Ops} {s final : State} →
+    RawOk ops s final → RawRuns ops s (ok final)
+  raw-double-stop : (id : Nat) {ops : Ops} {s : State} →
+    Mem id s.allocated →
+    Mem id s.deleted →
+    RawRuns (cons (delete id) ops) s (double-delete id)
+  raw-double-next : {op : Op} {ops : Ops} {s mid : State} {id : Nat} →
+    RawStep op s mid →
+    RawRuns ops mid (double-delete id) →
+    RawRuns (cons op ops) s (double-delete id)
+  raw-invalid-stop : (id : Nat) {ops : Ops} {s : State} →
+    NotMem id s.allocated →
+    RawRuns (cons (delete id) ops) s (invalid-delete id)
+  raw-invalid-next : {op : Op} {ops : Ops} {s mid : State} {id : Nat} →
+    RawStep op s mid →
+    RawRuns ops mid (invalid-delete id) →
+    RawRuns (cons op ops) s (invalid-delete id)
 
-runs_preserve_no_double_delete :
-  {ops : Ops} {s final : State} {trace : Trace} →
-  Runs ops s final trace →
-  NoDoubleDeleteFrom s.deleted trace
-runs_preserve_no_double_delete runs-nil = tt
-runs_preserve_no_double_delete (runs-cons step rest) =
-  step_preserves_no_double_delete step (runs_preserve_no_double_delete rest)
+okTrace : {ops : Ops} {s final : State} → RawOk ops s final → Trace
+okTrace raw-ok-nil = nil
+okTrace (raw-ok-cons step rest) = cons (stepEvent _ step) (okTrace rest)
 
-well_typed_executes_no_double_delete :
-  {ops : Ops} {final : State} {trace : Trace} →
-  WellTyped ops →
-  Runs ops initial final trace →
-  NoDoubleDelete trace
-well_typed_executes_no_double_delete wt run = runs_preserve_no_double_delete run
+runTrace : {ops : Ops} {s : State} {outcome : Outcome} →
+  RawRuns ops s outcome → Trace
+runTrace (raw-success run) = okTrace run
+runTrace (raw-double-stop id mem memDeleted) = cons (ev-double-delete id) nil
+runTrace (raw-double-next step rest) = cons (stepEvent _ step) (runTrace rest)
+runTrace (raw-invalid-stop id notAllocated) = cons (ev-invalid-delete id) nil
+runTrace (raw-invalid-next step rest) = cons (stepEvent _ step) (runTrace rest)
+
+data WellTypedFrom : State → Ops → State → Type 0 where
+  wt-nil : {s : State} → WellTypedFrom s nil s
+  wt-alloc : {s : State} {ops : Ops} {final : State} →
+    WellTypedFrom
+      (record s {
+        nextId = suc s.nextId;
+        allocated = cons s.nextId s.allocated;
+      })
+      ops
+      final →
+    WellTypedFrom s (cons alloc ops) final
+  wt-delete : {id : Nat} {s : State} {ops : Ops} {final : State} →
+    Mem id s.allocated →
+    NotMem id s.deleted →
+    WellTypedFrom (record s { deleted = cons id s.deleted }) ops final →
+    WellTypedFrom s (cons (delete id) ops) final
+
+data Finished : Outcome → State → Type 0 where
+  finished-ok : {s : State} → Finished (ok s) s
+
+data ResourceSafe : Trace → Type 0 where
+  safe-nil : ResourceSafe nil
+  safe-allocate : {id : Nat} {rest : Trace} →
+    ResourceSafe rest → ResourceSafe (cons (ev-allocate id) rest)
+  safe-delete : {id : Nat} {rest : Trace} →
+    ResourceSafe rest → ResourceSafe (cons (ev-delete id) rest)
+
+well_typed_raw_sound :
+  {ops : Ops} {s final : State} {outcome : Outcome} →
+  WellTypedFrom s ops final →
+  (run : RawRuns ops s outcome) →
+  Finished outcome final × ResourceSafe (runTrace run)
+unfolding runTrace okTrace stepEvent
+well_typed_raw_sound wt-nil (raw-success raw-ok-nil) = (finished-ok, safe-nil)
+well_typed_raw_sound (wt-alloc {s} ih)
+    (raw-success (raw-ok-cons raw-alloc rest)) =
+  let result = well_typed_raw_sound ih (raw-success rest) in
+  (result.0, safe-allocate result.1)
+well_typed_raw_sound (wt-alloc {s} ih)
+    (raw-double-next raw-alloc bad) =
+  elim (well_typed_raw_sound ih bad).0 [ ]
+well_typed_raw_sound (wt-alloc {s} ih)
+    (raw-invalid-next raw-alloc bad) =
+  elim (well_typed_raw_sound ih bad).0 [ ]
+well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
+    (raw-success (raw-ok-cons (raw-delete mem' notMem') rest)) =
+  let result = well_typed_raw_sound ih (raw-success rest) in
+  (result.0, safe-delete result.1)
+well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
+    (raw-double-stop _ mem' memDeleted) =
+  elim (notMem memDeleted) [ ]
+well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
+    (raw-double-next (raw-delete mem' notMem') bad) =
+  elim (well_typed_raw_sound ih bad).0 [ ]
+well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
+    (raw-invalid-stop _ notAllocated) =
+  elim (notAllocated mem) [ ]
+well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
+    (raw-invalid-next (raw-delete mem' notMem') bad) =
+  elim (well_typed_raw_sound ih bad).0 [ ]
+
+well_typed_ok_executes :
+  {ops : Ops} {s final : State} →
+  WellTypedFrom s ops final →
+  RawOk ops s final
+well_typed_ok_executes wt-nil = raw-ok-nil
+well_typed_ok_executes (wt-alloc ih) =
+  raw-ok-cons raw-alloc (well_typed_ok_executes ih)
+well_typed_ok_executes (wt-delete {id} mem notMem ih) =
+  raw-ok-cons (raw-delete mem notMem) (well_typed_ok_executes ih)
+
+well_typed_executes :
+  {ops : Ops} {s final : State} →
+  WellTypedFrom s ops final →
+  RawRuns ops s (ok final)
+well_typed_executes wt = raw-success (well_typed_ok_executes wt)
+
+-- Concrete bad raw execution: alloc, delete, delete.
+abbrev state0 : State
+state0 = initial
+
+abbrev state1 : State
+state1 = record state0 {
+  nextId = suc zero;
+  allocated = cons zero nil;
+}
+
+abbrev state2 : State
+state2 = record state1 { deleted = cons zero nil }
+
+abbrev badOps : Ops
+badOps = cons alloc (cons (delete zero) (cons (delete zero) nil))
+
+notMemZeroNil : NotMem zero nil
+notMemZeroNil = λ h. elim h [ ]
+
+badRawExecution : RawRuns badOps state0 (double-delete zero)
+badRawExecution =
+  raw-double-next
+    (raw-alloc {s = state0})
+    (raw-double-next
+      (raw-delete {id = zero} {s = state1} mem-head notMemZeroNil)
+      (raw-double-stop zero mem-head mem-head))
+
+abbrev badTrace : Trace
+badTrace = runTrace badRawExecution
+
+no_safe_double_delete : {id : Nat} {rest : Trace} →
+  ResourceSafe (cons (ev-double-delete id) rest) → ⊥
+no_safe_double_delete h = elim h [ ]
+
+badTraceNotSafe : ResourceSafe badTrace → ⊥
+unfolding runTrace stepEvent badRawExecution
+badTraceNotSafe (safe-allocate (safe-delete h)) =
+  no_safe_double_delete h
+
+-- Concrete ill-typed operation sequence: deleting an unallocated ID.
+abbrev invalidOps : Ops
+invalidOps = cons (delete zero) nil
+
+invalidOpsNotWellTyped : {final : State} →
+  WellTypedFrom initial invalidOps final → ⊥
+invalidOpsNotWellTyped (wt-delete mem notMem ih) = elim mem [ ]
+
+badOpsNotWellTyped : {final : State} →
+  WellTypedFrom initial badOps final → ⊥
+badOpsNotWellTyped
+    (wt-alloc
+      (wt-delete mem notMem
+        (wt-delete mem' notMem' rest))) =
+  elim (notMem' mem-head) [ ]
