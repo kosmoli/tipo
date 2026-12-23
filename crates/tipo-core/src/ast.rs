@@ -26,7 +26,6 @@ pub enum ExprKind {
     Begin(Vec<Expr>),
     Move(String),
     Delete(String),
-    Borrow(String),
     WithBorrow {
         owner: String,
         borrower: String,

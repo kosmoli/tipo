@@ -87,7 +87,6 @@ pub fn parse_expr(datum: &Datum) -> Result<Expr, ParseExprError> {
                 }
                 "move" if args.len() == 1 => ExprKind::Move(symbol(&args[0])?.to_string()),
                 "delete" if args.len() == 1 => ExprKind::Delete(symbol(&args[0])?.to_string()),
-                "borrow" if args.len() == 1 => ExprKind::Borrow(symbol(&args[0])?.to_string()),
                 "read" if args.len() == 1 => ExprKind::Read(symbol(&args[0])?.to_string()),
                 "with-borrow" if args.len() == 3 => ExprKind::WithBorrow {
                     owner: symbol(&args[0])?.to_string(),

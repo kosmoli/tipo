@@ -64,6 +64,23 @@ fn lookup(state: &State, trace: &mut Trace, name: &str) -> Result<Value, EvalErr
     Err(eval_error(format!("unbound variable {name}")))
 }
 
+fn check_live(
+    state: &State,
+    trace: &mut Trace,
+    value: &Value,
+    name: &str,
+) -> Result<(), EvalError> {
+    let id = match value {
+        Value::Handle(id) | Value::Borrow(id) => *id,
+        _ => return Ok(()),
+    };
+    if state.ownership.get(&id) == Some(&ResourceState::Deleted) {
+        trace.push(TraceEvent::UseAfterFree(id));
+        return Err(eval_error(format!("use after free: {name}")));
+    }
+    Ok(())
+}
+
 fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value, EvalError> {
     match &expr.kind {
         ExprKind::Int(value) => Ok(Value::Int(*value)),
@@ -76,11 +93,34 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
             trace.push(TraceEvent::Allocate(id));
             Ok(Value::Handle(id))
         }
-        ExprKind::Var(name) => lookup(state, trace, name),
+        ExprKind::Var(name) => {
+            let value = lookup(state, trace, name)?;
+            check_live(state, trace, &value, name)?;
+            Ok(value)
+        }
         ExprKind::Let { name, value, body } => {
             let value = eval_expr(value, state, trace)?;
+            let previous = state.env.get(name).cloned();
+            let previous_moved = state.moved_bindings.get(name).cloned();
             state.env.insert(name.clone(), value);
-            eval_expr(body, state, trace)
+            let result = eval_expr(body, state, trace);
+            match previous {
+                Some(previous) => {
+                    state.env.insert(name.clone(), previous);
+                }
+                None => {
+                    state.env.remove(name);
+                }
+            }
+            match previous_moved {
+                Some(previous) => {
+                    state.moved_bindings.insert(name.clone(), previous);
+                }
+                None => {
+                    state.moved_bindings.remove(name);
+                }
+            }
+            result
         }
         ExprKind::If {
             cond,
@@ -151,23 +191,6 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
             trace.push(TraceEvent::Delete(id));
             Ok(Value::Unit)
         }
-        ExprKind::Borrow(name) => {
-            let value = lookup(state, trace, name)?;
-            let Value::Handle(id) = value else {
-                return Err(eval_error(format!("{name} is not a handle")));
-            };
-            match state.ownership.get(&id) {
-                Some(ResourceState::Deleted) => {
-                    trace.push(TraceEvent::UseAfterFree(id));
-                    return Err(eval_error(format!("borrow after free: {name}")));
-                }
-                Some(ResourceState::Owned) => {}
-                None => return Err(eval_error(format!("unknown resource for {name}"))),
-            }
-            *state.active_loans.entry(id).or_default() += 1;
-            trace.push(TraceEvent::BorrowStart(id));
-            Ok(Value::Borrow(id))
-        }
         ExprKind::WithBorrow {
             owner,
             borrower,
@@ -187,13 +210,21 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
             }
             *state.active_loans.entry(id).or_default() += 1;
             trace.push(TraceEvent::BorrowStart(id));
+            let previous = state.env.get(borrower).cloned();
             state.env.insert(borrower.clone(), Value::Borrow(id));
             let result = eval_expr(body, state, trace);
             if let Some(count) = state.active_loans.get_mut(&id) {
                 *count -= 1;
             }
             trace.push(TraceEvent::BorrowEnd(id));
-            state.env.remove(borrower);
+            match previous {
+                Some(previous) => {
+                    state.env.insert(borrower.clone(), previous);
+                }
+                None => {
+                    state.env.remove(borrower);
+                }
+            }
             result
         }
         ExprKind::Read(name) => {

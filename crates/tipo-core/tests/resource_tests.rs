@@ -1,4 +1,4 @@
-use tipo_core::{check, eval, no_double_delete, parse_program, TypeError};
+use tipo_core::{check, eval, no_double_delete, parse_program, TypeError, Value};
 
 #[test]
 fn accepts_single_delete() {
@@ -168,4 +168,73 @@ fn no_double_delete_rejects_duplicate_delete_events() {
     trace.push(tipo_core::TraceEvent::Delete(tipo_core::ResourceId(7)));
     trace.push(tipo_core::TraceEvent::Delete(tipo_core::ResourceId(7)));
     assert!(!no_double_delete(&trace));
+}
+
+#[test]
+fn rejects_plain_binding_copy_of_handle() {
+    let program =
+        parse_program("(let ((x (new-handle))) (let ((y x)) (begin (delete x) (delete y))))")
+            .unwrap();
+    assert!(check(&program).is_err());
+}
+
+#[test]
+fn rejects_direct_read_after_move() {
+    let program = parse_program("(let ((x (new-handle))) (begin (move x) x))").unwrap();
+    assert!(check(&program).is_err());
+}
+
+#[test]
+fn rejects_direct_read_after_delete() {
+    let program = parse_program("(let ((x (new-handle))) (begin (delete x) x))").unwrap();
+    assert!(check(&program).is_err());
+}
+
+#[test]
+fn rejects_borrow_escape() {
+    let program = parse_program(
+        "(let ((x (new-handle))) (let ((escaped (with-borrow x b b))) (begin (delete x) (read escaped))))",
+    )
+    .unwrap();
+    assert!(check(&program).is_err());
+}
+
+#[test]
+fn rejects_move_while_borrowed() {
+    let program = parse_program("(let ((x (new-handle))) (with-borrow x b (move x)))").unwrap();
+    assert!(check(&program).is_err());
+}
+
+#[test]
+fn rejects_standalone_borrow_in_m0() {
+    assert!(parse_program("(let ((x (new-handle))) (let ((b (borrow x))) (delete x)))").is_err());
+}
+
+#[test]
+fn accepts_if_both_branches_delete() {
+    let program = parse_program("(let ((x (new-handle))) (if #t (delete x) (delete x)))").unwrap();
+    assert!(check(&program).is_ok());
+    let outcome = eval(&program);
+    assert!(outcome.result.is_ok());
+    assert!(no_double_delete(&outcome.trace));
+}
+
+#[test]
+fn rejects_if_branch_resource_state_mismatch() {
+    let program = parse_program("(let ((x (new-handle))) (if #t (delete x) (unit)))").unwrap();
+    assert!(check(&program).is_err());
+}
+
+#[test]
+fn rejects_let_variable_escape() {
+    let program = parse_program("(begin (let ((x 42)) x) x)").unwrap();
+    assert!(check(&program).is_err());
+}
+
+#[test]
+fn shadowing_restores_outer_binding() {
+    let program = parse_program("(let ((x 1)) (begin (let ((x 2)) x) x))").unwrap();
+    assert!(check(&program).is_ok());
+    let outcome = eval(&program);
+    assert_eq!(outcome.result, Ok(Value::Int(1)));
 }
