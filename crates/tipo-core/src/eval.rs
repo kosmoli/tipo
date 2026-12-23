@@ -162,7 +162,14 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
                     return Err(eval_error(format!("move after free: {name}")));
                 }
                 Some(ResourceState::Owned) => {}
-                None => return Err(eval_error(format!("unknown resource for {name}"))),
+                None => {
+                    trace.push(TraceEvent::InvalidDelete(id));
+                    return Err(eval_error(format!("unknown resource for {name}")));
+                }
+            }
+            if state.active_loans.get(&id).copied().unwrap_or(0) > 0 {
+                trace.push(TraceEvent::MoveWhileBorrowed(id));
+                return Err(eval_error(format!("move while borrowed: {name}")));
             }
             state.env.remove(name);
             state.moved_bindings.insert(name.clone(), id);
@@ -180,7 +187,10 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
                     return Err(eval_error(format!("double delete: {name}")));
                 }
                 Some(ResourceState::Owned) => {}
-                None => return Err(eval_error(format!("unknown resource for {name}"))),
+                None => {
+                    trace.push(TraceEvent::InvalidDelete(id));
+                    return Err(eval_error(format!("unknown resource for {name}")));
+                }
             }
             if state.active_loans.get(&id).copied().unwrap_or(0) > 0 {
                 trace.push(TraceEvent::DeleteWhileBorrowed(id));
@@ -229,7 +239,12 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
         }
         ExprKind::Read(name) => {
             let value = lookup(state, trace, name)?;
+            let id = match value {
+                Value::Handle(id) | Value::Borrow(id) => id,
+                _ => return Err(eval_error(format!("{name} is not a borrow"))),
+            };
             let Value::Borrow(id) = value else {
+                trace.push(TraceEvent::InvalidRead(id));
                 return Err(eval_error(format!("{name} is not a borrow")));
             };
             match state.ownership.get(&id) {

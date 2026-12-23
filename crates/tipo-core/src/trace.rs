@@ -12,7 +12,9 @@ pub enum TraceEvent {
     DoubleDelete(ResourceId),
     UseAfterFree(ResourceId),
     DeleteWhileBorrowed(ResourceId),
+    MoveWhileBorrowed(ResourceId),
     UseAfterMove(ResourceId),
+    InvalidDelete(ResourceId),
     InvalidRead(ResourceId),
 }
 
@@ -42,4 +44,20 @@ pub fn no_double_delete(trace: &Trace) -> bool {
         }
     }
     true
+}
+
+pub fn resource_safe(trace: &Trace) -> bool {
+    no_double_delete(trace)
+        && !trace.events.iter().any(|event| {
+            matches!(
+                event,
+                TraceEvent::DoubleDelete(_)
+                    | TraceEvent::UseAfterFree(_)
+                    | TraceEvent::DeleteWhileBorrowed(_)
+                    | TraceEvent::MoveWhileBorrowed(_)
+                    | TraceEvent::UseAfterMove(_)
+                    | TraceEvent::InvalidDelete(_)
+                    | TraceEvent::InvalidRead(_)
+            )
+        })
 }
