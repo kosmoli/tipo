@@ -48,6 +48,23 @@ data Mem : Nat → List Nat → Type 0 where
 abbrev NotMem : Nat → List Nat → Type 0
 NotMem id xs = Mem id xs → ⊥
 
+data NoDuplicates : List Nat → Type 0 where
+  unique-nil : NoDuplicates nil
+  unique-cons : {id : Nat} {rest : List Nat} →
+    NotMem id rest → NoDuplicates rest → NoDuplicates (cons id rest)
+
+data Subset : List Nat → List Nat → Type 0 where
+  subset-nil : {ys : List Nat} → Subset nil ys
+  subset-cons : {id : Nat} {xs ys : List Nat} →
+    Mem id ys → Subset xs ys → Subset (cons id xs) ys
+
+data WellFormedState : State → Type 0 where
+  well-formed : {s : State} →
+    NoDuplicates s.allocated →
+    NoDuplicates s.deleted →
+    Subset s.deleted s.allocated →
+    WellFormedState s
+
 data RawStep : Op → State → State → Type 0 where
   raw-alloc : {s : State} →
     RawStep alloc s
@@ -60,6 +77,52 @@ data RawStep : Op → State → State → Type 0 where
     NotMem id s.deleted →
     RawStep (delete id) s
       (record s { deleted = cons id s.deleted })
+
+subsetInsert : {xs ys : List Nat} {y : Nat} →
+  Subset xs ys → Subset xs (cons y ys)
+subsetInsert subset-nil = subset-nil
+subsetInsert (subset-cons mem rest) =
+  subset-cons (mem-tail mem) (subsetInsert rest)
+
+rawAllocPreservesWellFormed : {s : State} →
+  NotMem s.nextId s.allocated →
+  WellFormedState s →
+  WellFormedState
+    (record s {
+      nextId = suc s.nextId;
+      allocated = cons s.nextId s.allocated;
+    })
+rawAllocPreservesWellFormed fresh
+    (well-formed uniqueAllocated uniqueDeleted subset) =
+  well-formed
+    (unique-cons fresh uniqueAllocated)
+    uniqueDeleted
+    (subsetInsert subset)
+
+rawDeletePreservesWellFormed : {id : Nat} {s : State} →
+  Mem id s.allocated →
+  NotMem id s.deleted →
+  WellFormedState s →
+  WellFormedState (record s { deleted = cons id s.deleted })
+rawDeletePreservesWellFormed mem notMemDeleted
+    (well-formed uniqueAllocated uniqueDeleted subset) =
+  well-formed
+    uniqueAllocated
+    (unique-cons notMemDeleted uniqueDeleted)
+    (subset-cons mem subset)
+
+rawStepPreservesWellFormed : {op : Op} {s mid : State} →
+  RawStep op s mid →
+  NotMem s.nextId s.allocated →
+  WellFormedState s →
+  WellFormedState mid
+rawStepPreservesWellFormed raw-alloc fresh wf =
+  rawAllocPreservesWellFormed fresh wf
+rawStepPreservesWellFormed (raw-delete mem notMem) fresh wf =
+  rawDeletePreservesWellFormed mem notMem wf
+
+initialWellFormed : WellFormedState initial
+initialWellFormed = well-formed unique-nil unique-nil subset-nil
 
 stepEvent : (op : Op) → {s mid : State} → RawStep op s mid → Event
 stepEvent alloc {s} raw-alloc = ev-allocate s.nextId

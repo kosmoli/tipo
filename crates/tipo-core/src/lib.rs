@@ -12,7 +12,10 @@ pub use resolve::{
     resolve, resolve_module, BindingId, ResolveError, ResolvedExpr, ResolvedExprKind,
     ResolvedModule, ResolvedModuleDecl,
 };
-pub use trace::{no_double_delete, resource_safe, LoanId, ResourceId, Trace, TraceEvent};
+pub use trace::{
+    no_double_delete, resource_safe, validate_trace, LoanId, ResourceId, Trace, TraceEvent,
+    TraceValidationError,
+};
 pub use typecheck::{
     check, check_module, check_resolved, Ownership, RegionId, Type, TypeError, TypedExpr,
     TypedExprKind, TypedModule, TypedModuleDecl,
