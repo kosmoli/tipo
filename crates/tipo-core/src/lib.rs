@@ -5,13 +5,17 @@ mod resolve;
 mod trace;
 mod typecheck;
 
-pub use ast::{Expr, ExprKind};
-pub use eval::{eval, EvalError, EvalOutcome, ResourceState, State, Value};
-pub use parser::{parse_expr, ParseExprError};
-pub use resolve::{resolve, BindingId, ResolveError, ResolvedExpr, ResolvedExprKind};
+pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
+pub use eval::{eval, eval_module, EvalError, EvalOutcome, ResourceState, State, Value};
+pub use parser::{parse_expr, parse_module, parse_type_expr, ParseExprError};
+pub use resolve::{
+    resolve, resolve_module, BindingId, ResolveError, ResolvedExpr, ResolvedExprKind,
+    ResolvedModule, ResolvedModuleDecl,
+};
 pub use trace::{no_double_delete, resource_safe, LoanId, ResourceId, Trace, TraceEvent};
 pub use typecheck::{
-    check, check_resolved, Ownership, RegionId, Type, TypeError, TypedExpr, TypedExprKind,
+    check, check_module, check_resolved, Ownership, RegionId, Type, TypeError, TypedExpr,
+    TypedExprKind, TypedModule, TypedModuleDecl,
 };
 
 use tipo_syntax::parse_all;

@@ -155,8 +155,8 @@ fn terminal_state_records_deleted_resources() {
 }
 
 #[test]
-fn core_parser_rejects_lambda_in_m0() {
-    assert!(parse_program("(lambda (x) x)").is_err());
+fn core_parser_accepts_lambda_in_m1_1() {
+    assert!(parse_program("(lambda (x) x)").is_ok());
 }
 
 #[test]
@@ -230,8 +230,10 @@ fn rejects_move_while_borrowed() {
 }
 
 #[test]
-fn rejects_standalone_borrow_in_m0() {
-    assert!(parse_program("(let ((x (new-handle))) (let ((b (borrow x))) (delete x)))").is_err());
+fn rejects_standalone_borrow_in_m1_1() {
+    let program =
+        parse_program("(let ((x (new-handle))) (let ((b (borrow x))) (delete x)))").unwrap();
+    assert!(check(&program).is_err());
 }
 
 #[test]

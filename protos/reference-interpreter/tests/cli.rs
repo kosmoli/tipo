@@ -43,3 +43,23 @@ fn cli_run_reports_double_delete_trace() {
     assert!(stdout.contains("DoubleDelete"));
     assert!(stdout.contains("no_double_delete=false"));
 }
+
+#[test]
+fn cli_checks_module_with_signature() {
+    let output = run(
+        &["check-module"],
+        "(declare id (-> Int Int))\n(define id (lambda (x) x))\n(id 42)",
+    );
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("ok"));
+}
+
+#[test]
+fn cli_runs_module_function() {
+    let output = run(
+        &["run-module"],
+        "(declare id (-> Int Int))\n(define id (lambda (x) x))\n(id 42)",
+    );
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("result=Ok(Int(42))"));
+}

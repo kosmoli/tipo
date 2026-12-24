@@ -43,6 +43,14 @@ fn collect_binding_ids(expr: &ResolvedExpr, out: &mut Vec<BindingId>) {
             collect_binding_ids(then_expr, out);
             collect_binding_ids(else_expr, out);
         }
+        ResolvedExprKind::Lambda { param, body } => {
+            out.push(*param);
+            collect_binding_ids(body, out);
+        }
+        ResolvedExprKind::Apply { func, arg } => {
+            collect_binding_ids(func, out);
+            collect_binding_ids(arg, out);
+        }
         ResolvedExprKind::Begin(exprs) => {
             for expr in exprs {
                 collect_binding_ids(expr, out);

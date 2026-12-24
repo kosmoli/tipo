@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{Expr, ExprKind};
+use crate::ast::{Expr, ExprKind, Module};
 use crate::trace::{LoanId, ResourceId, Trace, TraceEvent};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -10,6 +10,7 @@ pub enum Value {
     Unit,
     Handle(ResourceId),
     Borrow { resource: ResourceId, loan: LoanId },
+    Function { param: String, body: Box<Expr> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +114,38 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
             let value = lookup(state, trace, name)?;
             check_live(state, trace, &value, name)?;
             Ok(value)
+        }
+        ExprKind::Lambda { param, body } => Ok(Value::Function {
+            param: param.clone(),
+            body: body.clone(),
+        }),
+        ExprKind::Apply { func, arg } => {
+            let func = eval_expr(func, state, trace)?;
+            let arg = eval_expr(arg, state, trace)?;
+            let Value::Function { param, body } = func else {
+                return Err(eval_error("attempted to call a non-function"));
+            };
+            let previous = state.env.get(&param).cloned();
+            let previous_moved = state.moved_bindings.get(&param).cloned();
+            state.env.insert(param.clone(), arg);
+            let result = eval_expr(&body, state, trace);
+            match previous {
+                Some(previous) => {
+                    state.env.insert(param.clone(), previous);
+                }
+                None => {
+                    state.env.remove(&param);
+                }
+            }
+            match previous_moved {
+                Some(previous) => {
+                    state.moved_bindings.insert(param.clone(), previous);
+                }
+                None => {
+                    state.moved_bindings.remove(&param);
+                }
+            }
+            result
         }
         ExprKind::Let { name, value, body } => {
             let value = eval_expr(value, state, trace)?;
@@ -297,6 +330,32 @@ pub fn eval(expr: &Expr) -> EvalOutcome {
     let mut state = State::default();
     let mut trace = Trace::default();
     let result = eval_expr(expr, &mut state, &mut trace);
+    EvalOutcome {
+        result,
+        trace,
+        terminal_state: state,
+    }
+}
+
+pub fn eval_module(module: &Module) -> EvalOutcome {
+    let mut state = State::default();
+    let mut trace = Trace::default();
+    let mut declaration_error = None;
+    for decl in &module.declarations {
+        match eval_expr(&decl.value, &mut state, &mut trace) {
+            Ok(value) => {
+                state.env.insert(decl.name.clone(), value);
+            }
+            Err(error) => {
+                declaration_error = Some(Err(error));
+                break;
+            }
+        }
+    }
+    let result = match declaration_error {
+        Some(result) => result,
+        None => eval_expr(&module.body, &mut state, &mut trace),
+    };
     EvalOutcome {
         result,
         trace,

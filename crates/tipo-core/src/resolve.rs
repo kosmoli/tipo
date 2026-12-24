@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use tipo_syntax::Span;
 
-use crate::ast::{Expr, ExprKind};
+use crate::ast::{Expr, ExprKind, Module, TypeExpr};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BindingId(pub u64);
@@ -14,12 +14,33 @@ pub struct ResolvedExpr {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedModuleDecl {
+    pub binder: BindingId,
+    pub ty: TypeExpr,
+    pub value: ResolvedExpr,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedModule {
+    pub declarations: Vec<ResolvedModuleDecl>,
+    pub body: ResolvedExpr,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResolvedExprKind {
     Int(i64),
     Bool(bool),
     Unit,
     NewHandle,
     Var(BindingId),
+    Lambda {
+        param: BindingId,
+        body: Box<ResolvedExpr>,
+    },
+    Apply {
+        func: Box<ResolvedExpr>,
+        arg: Box<ResolvedExpr>,
+    },
     Let {
         binder: BindingId,
         value: Box<ResolvedExpr>,
@@ -98,6 +119,37 @@ impl Resolver {
             ExprKind::Unit => ResolvedExprKind::Unit,
             ExprKind::NewHandle => ResolvedExprKind::NewHandle,
             ExprKind::Var(name) => ResolvedExprKind::Var(self.lookup(name, &span)?),
+            ExprKind::Lambda { param, body } => {
+                let param_id = self.fresh_binding();
+                let previous = self
+                    .scopes
+                    .last_mut()
+                    .expect("top-level scope")
+                    .insert(param.clone(), param_id);
+                let result = self.resolve_expr(body);
+                match previous {
+                    Some(previous) => {
+                        self.scopes
+                            .last_mut()
+                            .expect("top-level scope")
+                            .insert(param.clone(), previous);
+                    }
+                    None => {
+                        self.scopes
+                            .last_mut()
+                            .expect("top-level scope")
+                            .remove(param);
+                    }
+                }
+                ResolvedExprKind::Lambda {
+                    param: param_id,
+                    body: Box::new(result?),
+                }
+            }
+            ExprKind::Apply { func, arg } => ResolvedExprKind::Apply {
+                func: Box::new(self.resolve_expr(func)?),
+                arg: Box::new(self.resolve_expr(arg)?),
+            },
             ExprKind::Let { name, value, body } => {
                 let value = self.resolve_expr(value)?;
                 let binder = self.fresh_binding();
@@ -185,4 +237,25 @@ impl Resolver {
 
 pub fn resolve(expr: &Expr) -> Result<ResolvedExpr, ResolveError> {
     Resolver::new().resolve_expr(expr)
+}
+
+pub fn resolve_module(module: &Module) -> Result<ResolvedModule, ResolveError> {
+    let mut resolver = Resolver::new();
+    let mut declarations = Vec::with_capacity(module.declarations.len());
+    for decl in &module.declarations {
+        let binder = resolver.fresh_binding();
+        let value = resolver.resolve_expr(&decl.value)?;
+        resolver
+            .scopes
+            .first_mut()
+            .expect("top-level scope")
+            .insert(decl.name.clone(), binder);
+        declarations.push(ResolvedModuleDecl {
+            binder,
+            ty: decl.ty.clone(),
+            value,
+        });
+    }
+    let body = resolver.resolve_expr(&module.body)?;
+    Ok(ResolvedModule { declarations, body })
 }
