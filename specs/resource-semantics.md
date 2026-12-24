@@ -1,4 +1,4 @@
-# M0.1 resource semantics
+# M0.2 resource semantics
 
 Resources are abstract handles with logical allocation IDs. A handle is
 `Owned`, `Moved`, or `Deleted`. A read-only borrow is active only inside the
@@ -12,9 +12,9 @@ Required trace events:
 
 - `Allocate(ResourceId)`
 - `Move(ResourceId)`
-- `BorrowStart(ResourceId)`
-- `BorrowEnd(ResourceId)`
-- `ReadBorrow(ResourceId)`
+- `BorrowStart { resource, loan }`
+- `BorrowEnd { resource, loan }`
+- `ReadBorrow { resource, loan }`
 - `Delete(ResourceId)`
 - `DoubleDelete(ResourceId)`
 - `InvalidDelete(ResourceId)`
@@ -23,6 +23,7 @@ Required trace events:
 - `MoveWhileBorrowed(ResourceId)`
 - `UseAfterMove(ResourceId)`
 - `InvalidRead(ResourceId)`
+- `UseAfterBorrowEnd { resource, loan }`
 
 `ResourceSafe(trace)` holds iff:
 
@@ -30,5 +31,6 @@ Required trace events:
 - no error event from the list above occurs.
 
 The AnTT proof uses a smaller abstract machine with allocation, successful
-deletion, double delete, and invalid delete. The Rust model additionally covers
-move, borrow, and read errors.
+deletion, double delete, and invalid delete. `NoDuplicateDeleteFrom` carries
+the deleted-ID set and rules out repeated successful deletes. The Rust model
+additionally covers move, borrow, and read errors, including expired loans.

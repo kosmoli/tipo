@@ -26,3 +26,6 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-020 | M0.1 borrowing is lexical `with-borrow`; standalone `borrow` is excluded. |
 | ADR-021 | M0.1 acceptance uses `ResourceSafe`, not only `NoDoubleDelete`. |
 | ADR-022 | M0.1 `if` joins conservatively require identical outer resource states. |
+| ADR-023 | Static resource identity uses `BindingId`, not variable names. |
+| ADR-024 | Dynamic borrows carry `LoanId`; expired loans are rejected. |
+| ADR-025 | AnTT `ResourceSafe` uses `NoDuplicateDeleteFrom` with a deleted-ID set. |

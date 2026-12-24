@@ -1,4 +1,4 @@
-# M0.1 proof interface
+# M0.2 proof interface
 
 ## Top-level checker interface
 
@@ -53,20 +53,21 @@ enum ProofObligation {
 }
 ```
 
-M0.1 does not implement the certificate checker. It freezes the interface and
-proves the first abstract resource-machine theorem.
+M0.2 does not implement the certificate checker. It freezes the interface and
+proves the abstract resource-machine theorem with duplicate-delete freedom.
 
-## M0.1 theorem
+## M0.2 theorem
 
 ```text
 WellTypedFrom s ops final ->
 RawRuns ops s outcome ->
-Finished outcome final × ResourceSafe (runTrace run)
+Finished outcome final × NoDuplicateDeleteFrom s.deleted (runTrace run)
 ```
 
-The raw semantics can fail. `ResourceSafe` rejects double delete, invalid
-delete, use-after-free, delete/move while borrowed, use-after-move, and invalid
-read events in the executable model.
+`ResourceSafe trace` is `NoDuplicateDeleteFrom nil trace`. The raw semantics can
+fail. The executable model additionally rejects use-after-free,
+delete/move-while-borrowed, use-after-move, invalid-read, and
+use-after-borrow-end events.
 
 ## Scope boundary
 

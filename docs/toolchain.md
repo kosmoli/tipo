@@ -1,16 +1,16 @@
-# M0.1 toolchain and reproducibility
+# M0.2 toolchain and reproducibility
 
 ## Pinned inputs
 
 - Rattle/AnTT commit: `3237c1496bb7566637d2bacf51c67d8c984d4e56`
-- AnTT version: `antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-9d0d00d398c9025bbaec77df74791a113a90a25e)`
+- AnTT source hash: `src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52`
 - Rust toolchain: `nightly-2026-08-15`
 - `rustc`: `1.99.0-nightly (d453bdd8f 2026-08-14)`
 - `cargo`: `1.99.0-nightly (eb98b54bc 2026-08-11)`
 
 ## Build
 
-The M0.1 checker was built with:
+The M0.2 checker was built with:
 
 ```sh
 CARGO_PROFILE_RELEASE_LTO=false \
@@ -26,7 +26,7 @@ the `antt` binary showed `-C overflow-checks=on`.
 Put `antt` on `PATH`, or set `ANTT_BIN` explicitly:
 
 ```sh
-ANTT_BIN=/path/to/antt ./scripts/verify_m0_1.sh
+ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m0_2.sh
 ```
 
 The script uses a fresh cache directory and runs:
@@ -34,6 +34,7 @@ The script uses a fresh cache directory and runs:
 ```sh
 antt check --no-cache Lib.antt
 antt type --no-cache Lib.antt well_typed_raw_sound
+antt type --no-cache Lib.antt duplicateDeleteNotSafe
 ```
 
 The Rust workspace is tested with the stable toolchain available on the host.

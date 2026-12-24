@@ -1,4 +1,4 @@
-# M0.1 minimal core
+# M0.2 minimal core
 
 ## Expressions
 
@@ -14,7 +14,7 @@ x | n | #t | #f | (unit)
 | (read y)
 ```
 
-Standalone `(borrow x)` is not part of M0.1. Borrowing is lexical and scoped by
+Standalone `(borrow x)` is not part of M0.2. Borrowing is lexical and scoped by
 `with-borrow`.
 
 ## Types
@@ -23,7 +23,7 @@ Standalone `(borrow x)` is not part of M0.1. Borrowing is lexical and scoped by
 Int | Bool | Unit | Handle | Ref Region
 ```
 
-M0.1 has no function types. `Ref` is a lexical read-only borrow.
+M0.2 has no function types. `Ref` is a lexical read-only borrow.
 
 ## Static rules
 
@@ -32,10 +32,12 @@ M0.1 has no function types. `Ref` is a lexical read-only borrow.
 - `move` and `delete` are rejected while a borrow is active.
 - A borrow result may not contain the region introduced by `with-borrow`.
 - `let` restores the previous binding after its body, including shadowing.
+- Static bindings use stable `BindingId` values; names are only lookup keys.
+- Borrow counts are keyed by `BindingId` and zero-count entries are removed.
 - `if` checks both branches from the same resource state and conservatively
   requires identical outer resource states at the join.
 
 ## Declaration matching
 
-M0.1 freezes the data model for `declare`/`define`/`contract`, but the executable
+M0.2 freezes the data model for `declare`/`define`/`contract`, but the executable
 prototype only parses expressions. Signature matching is implemented in M1.
