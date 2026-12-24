@@ -29,3 +29,6 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-023 | Static resource identity uses `BindingId`, not variable names. |
 | ADR-024 | Dynamic borrows carry `LoanId`; expired loans are rejected. |
 | ADR-025 | AnTT `ResourceSafe` uses `NoDuplicateDeleteFrom` with a deleted-ID set. |
+| ADR-026 | The compiler pipeline separates Surface AST, Resolved AST, and Typed Core. |
+| ADR-027 | `BindingId` allocation belongs to name resolution and is monotonic across branches. |
+| ADR-028 | `Typed Core` carries `Ownership`; Handle ownership is not inferred from Surface AST shape. |

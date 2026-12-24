@@ -1,4 +1,4 @@
-# M0.2 proof interface
+# M1.0 proof interface
 
 ## Top-level checker interface
 
@@ -53,8 +53,9 @@ enum ProofObligation {
 }
 ```
 
-M0.2 does not implement the certificate checker. It freezes the interface and
-proves the abstract resource-machine theorem with duplicate-delete freedom.
+M1.0 does not implement the certificate checker. It freezes the interface and
+keeps the M0.2 abstract resource-machine theorem unchanged while introducing
+Resolved AST and Typed Core IRs.
 
 ## M0.2 theorem
 
