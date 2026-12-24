@@ -355,3 +355,20 @@ fn raw_semantics_rejects_expired_borrow_variable_read() {
     assert!(outcome.result.is_err());
     assert!(!resource_safe(&outcome.trace));
 }
+
+#[test]
+fn reborrow_does_not_revive_old_loan() {
+    let program = parse_program(
+        "(let ((x (new-handle))) (let ((old (with-borrow x b b))) (with-borrow x fresh (read old))))",
+    )
+    .unwrap();
+    assert!(check(&program).is_err());
+    let outcome = eval(&program);
+    assert!(outcome.result.is_err());
+    assert!(outcome
+        .trace
+        .events
+        .iter()
+        .any(|event| matches!(event, tipo_core::TraceEvent::UseAfterBorrowEnd { .. })));
+    assert!(!resource_safe(&outcome.trace));
+}
