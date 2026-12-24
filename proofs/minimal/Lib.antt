@@ -123,24 +123,30 @@ data WellTypedFrom : State → Ops → State → Type 0 where
 data Finished : Outcome → State → Type 0 where
   finished-ok : {s : State} → Finished (ok s) s
 
-data ResourceSafe : Trace → Type 0 where
-  safe-nil : ResourceSafe nil
-  safe-allocate : {id : Nat} {rest : Trace} →
-    ResourceSafe rest → ResourceSafe (cons (ev-allocate id) rest)
-  safe-delete : {id : Nat} {rest : Trace} →
-    ResourceSafe rest → ResourceSafe (cons (ev-delete id) rest)
+data NoDuplicateDeleteFrom : List Nat → Trace → Type 0 where
+  nd-nil : {deleted : List Nat} → NoDuplicateDeleteFrom deleted nil
+  nd-allocate : {id : Nat} {deleted : List Nat} {rest : Trace} →
+    NoDuplicateDeleteFrom deleted rest →
+    NoDuplicateDeleteFrom deleted (cons (ev-allocate id) rest)
+  nd-delete : {id : Nat} {deleted : List Nat} {rest : Trace} →
+    NotMem id deleted →
+    NoDuplicateDeleteFrom (cons id deleted) rest →
+    NoDuplicateDeleteFrom deleted (cons (ev-delete id) rest)
+
+abbrev ResourceSafe : Trace → Type 0
+ResourceSafe trace = NoDuplicateDeleteFrom nil trace
 
 well_typed_raw_sound :
   {ops : Ops} {s final : State} {outcome : Outcome} →
   WellTypedFrom s ops final →
   (run : RawRuns ops s outcome) →
-  Finished outcome final × ResourceSafe (runTrace run)
+  Finished outcome final × NoDuplicateDeleteFrom s.deleted (runTrace run)
 unfolding runTrace okTrace stepEvent
-well_typed_raw_sound wt-nil (raw-success raw-ok-nil) = (finished-ok, safe-nil)
+well_typed_raw_sound wt-nil (raw-success raw-ok-nil) = (finished-ok, nd-nil)
 well_typed_raw_sound (wt-alloc {s} ih)
     (raw-success (raw-ok-cons raw-alloc rest)) =
   let result = well_typed_raw_sound ih (raw-success rest) in
-  (result.0, safe-allocate result.1)
+  (result.0, nd-allocate result.1)
 well_typed_raw_sound (wt-alloc {s} ih)
     (raw-double-next raw-alloc bad) =
   elim (well_typed_raw_sound ih bad).0 [ ]
@@ -150,7 +156,7 @@ well_typed_raw_sound (wt-alloc {s} ih)
 well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
     (raw-success (raw-ok-cons (raw-delete mem' notMem') rest)) =
   let result = well_typed_raw_sound ih (raw-success rest) in
-  (result.0, safe-delete result.1)
+  (result.0, nd-delete notMem result.1)
 well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
     (raw-double-stop _ mem' memDeleted) =
   elim (notMem memDeleted) [ ]
@@ -163,6 +169,13 @@ well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
 well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
     (raw-invalid-next (raw-delete mem' notMem') bad) =
   elim (well_typed_raw_sound ih bad).0 [ ]
+
+well_typed_resource_safe :
+  {ops : Ops} {final : State} {outcome : Outcome} →
+  WellTypedFrom initial ops final →
+  (run : RawRuns ops initial outcome) →
+  ResourceSafe (runTrace run)
+well_typed_resource_safe wt run = (well_typed_raw_sound wt run).1
 
 well_typed_ok_executes :
   {ops : Ops} {s final : State} →
@@ -210,13 +223,13 @@ badRawExecution =
 abbrev badTrace : Trace
 badTrace = runTrace badRawExecution
 
-no_safe_double_delete : {id : Nat} {rest : Trace} →
-  ResourceSafe (cons (ev-double-delete id) rest) → ⊥
+no_safe_double_delete : {deleted : List Nat} {id : Nat} {rest : Trace} →
+  NoDuplicateDeleteFrom deleted (cons (ev-double-delete id) rest) → ⊥
 no_safe_double_delete h = elim h [ ]
 
 badTraceNotSafe : ResourceSafe badTrace → ⊥
 unfolding runTrace stepEvent badRawExecution
-badTraceNotSafe (safe-allocate (safe-delete h)) =
+badTraceNotSafe (nd-allocate (nd-delete notMem h)) =
   no_safe_double_delete h
 
 -- Concrete ill-typed operation sequence: deleting an unallocated ID.
@@ -226,6 +239,14 @@ invalidOps = cons (delete zero) nil
 invalidOpsNotWellTyped : {final : State} →
   WellTypedFrom initial invalidOps final → ⊥
 invalidOpsNotWellTyped (wt-delete mem notMem ih) = elim mem [ ]
+
+duplicateDeleteTrace : Trace
+duplicateDeleteTrace = cons (ev-delete zero) (cons (ev-delete zero) nil)
+
+duplicateDeleteNotSafe : ResourceSafe duplicateDeleteTrace → ⊥
+unfolding duplicateDeleteTrace
+duplicateDeleteNotSafe (nd-delete notMem (nd-delete notMem' rest)) =
+  elim (notMem' mem-head) [ ]
 
 badOpsNotWellTyped : {final : State} →
   WellTypedFrom initial badOps final → ⊥

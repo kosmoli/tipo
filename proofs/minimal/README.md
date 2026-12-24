@@ -1,12 +1,16 @@
-# M0.1 AnTT proof
+# M0.2 AnTT proof
 
 `Lib.antt` proves:
 
 ```text
 WellTypedFrom s ops final →
 RawRuns ops s outcome →
-Finished outcome final × ResourceSafe (runTrace run)
+Finished outcome final × NoDuplicateDeleteFrom s.deleted (runTrace run)
 ```
+
+`ResourceSafe trace` is defined as `NoDuplicateDeleteFrom nil trace`. The
+inductive predicate carries the deleted-ID set, so a second successful delete
+of the same ID cannot construct a proof.
 
 The raw semantics is intentionally total:
 
@@ -24,6 +28,8 @@ The file also contains machine-checked non-vacuity probes:
 - `badTraceNotSafe`: the resulting trace is not `ResourceSafe`.
 - `invalidOpsNotWellTyped`: deleting an unallocated ID is ill-typed.
 - `badOpsNotWellTyped`: the double-delete sequence is ill-typed.
+- `duplicateDeleteNotSafe`: two successful delete events for one ID are not
+  `ResourceSafe`.
 
 The Rust interpreter is an executable model of the same resource rules. This
 theorem does not yet prove the Rust checker, source-to-IR lowering, macro
@@ -32,12 +38,12 @@ expander, or C backend.
 Machine-check command:
 
 ```sh
-ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m01" \
+ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m02" \
   /path/to/antt check --no-cache Lib.antt
 ```
 
 Verified result:
 
 ```text
-Lib.antt: 35 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 39 declaration(s) admitted, 0 rejected, 0 with holes
 ```
