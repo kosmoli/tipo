@@ -37,3 +37,4 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-031 | M1.1 rejects recursion and closure capture. |
 | ADR-032 | `ResourceSafe` uses an independent trace-validation state machine. |
 | ADR-033 | AnTT `WellFormedState` tracks no-duplicates and deleted-subset invariants. |
+| ADR-034 | Bounded generation is deduplicated and checked for alpha-invariance. |
