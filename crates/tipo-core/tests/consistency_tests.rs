@@ -1,4 +1,9 @@
-use tipo_core::{check, eval, parse_program, resource_safe, LoanId, ResourceId, Trace, TraceEvent};
+use std::collections::{HashMap, HashSet};
+
+use tipo_core::{
+    check, eval, parse_program, resolve, resource_safe, Expr, ExprKind, LoanId, ResourceId, Trace,
+    TraceEvent,
+};
 
 #[test]
 fn resource_safe_accepts_clean_trace() {
@@ -42,25 +47,39 @@ fn resource_safe_rejects_each_error_event() {
     }
 }
 
+fn push_unique(out: &mut Vec<String>, seen: &mut HashSet<String>, program: String) {
+    if seen.insert(program.clone()) {
+        out.push(program);
+    }
+}
+
 fn generated_programs(depth: usize, has_handle: bool) -> Vec<String> {
-    let mut out = vec![
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for program in [
         "0".to_string(),
         "#t".to_string(),
         "#f".to_string(),
         "(unit)".to_string(),
         "(new-handle)".to_string(),
-    ];
+    ] {
+        push_unique(&mut out, &mut seen, program);
+    }
     if depth == 0 {
         return out;
     }
 
     let bodies = generated_programs(depth - 1, true);
     for body in &bodies {
-        out.push(format!("(let ((h (new-handle))) {body})"));
+        push_unique(
+            &mut out,
+            &mut seen,
+            format!("(let ((h (new-handle))) {body})"),
+        );
     }
 
     if has_handle {
-        out.extend([
+        for program in [
             "(delete h)".to_string(),
             "(move h)".to_string(),
             "(with-borrow h b (read b))".to_string(),
@@ -72,20 +91,24 @@ fn generated_programs(depth: usize, has_handle: bool) -> Vec<String> {
             "(let ((h2 (new-handle))) (delete h2))".to_string(),
             "(let ((h2 (new-handle))) (with-borrow h b (delete h2)))".to_string(),
             "(let ((h2 (new-handle))) (begin (delete h2) (delete h)))".to_string(),
-        ]);
+        ] {
+            push_unique(&mut out, &mut seen, program);
+        }
         for body in &bodies {
-            out.push(format!("(begin (delete h) {body})"));
-            out.push(format!("(begin (move h) {body})"));
-            out.push(format!("(begin (with-borrow h b (read b)) {body})"));
-            out.push(format!("(if #t (delete h) {body})"));
-            out.push(format!("(if #t {body} (delete h))"));
-            out.push(format!("(if #f (delete h) {body})"));
-            out.push(format!("(if #f {body} (delete h))"));
-            out.push(format!("(if #t (with-borrow h b (read b)) {body})"));
-            out.push(format!("(if #f {body} (with-borrow h b (read b)))"));
-            out.push(format!(
-                "(let ((h2 (new-handle))) (with-borrow h b {body}))"
-            ));
+            for program in [
+                format!("(begin (delete h) {body})"),
+                format!("(begin (move h) {body})"),
+                format!("(begin (with-borrow h b (read b)) {body})"),
+                format!("(if #t (delete h) {body})"),
+                format!("(if #t {body} (delete h))"),
+                format!("(if #f (delete h) {body})"),
+                format!("(if #f {body} (delete h))"),
+                format!("(if #t (with-borrow h b (read b)) {body})"),
+                format!("(if #f {body} (with-borrow h b (read b)))"),
+                format!("(let ((h2 (new-handle))) (with-borrow h b {body}))"),
+            ] {
+                push_unique(&mut out, &mut seen, program);
+            }
         }
     }
 
@@ -119,4 +142,119 @@ fn bounded_programs_satisfy_checker_evaluator_consistency() {
     }
     assert!(accepted > 0);
     assert!(rejected > 0);
+}
+
+#[test]
+fn generated_programs_are_unique() {
+    let programs = generated_programs(4, false);
+    let unique: HashSet<_> = programs.iter().cloned().collect();
+    assert_eq!(
+        unique.len(),
+        programs.len(),
+        "generator contains duplicates"
+    );
+}
+
+fn alpha_rename(expr: &Expr, names: &mut HashMap<String, String>) -> Expr {
+    let kind = match &expr.kind {
+        ExprKind::Int(value) => ExprKind::Int(*value),
+        ExprKind::Bool(value) => ExprKind::Bool(*value),
+        ExprKind::Unit => ExprKind::Unit,
+        ExprKind::NewHandle => ExprKind::NewHandle,
+        ExprKind::Var(name) => {
+            ExprKind::Var(names.get(name).cloned().unwrap_or_else(|| name.clone()))
+        }
+        ExprKind::Lambda { param, body } => {
+            let renamed = format!("{param}__alpha");
+            let previous = names.insert(param.clone(), renamed.clone());
+            let body = alpha_rename(body, names);
+            restore_name(names, param, previous);
+            ExprKind::Lambda {
+                param: renamed,
+                body: Box::new(body),
+            }
+        }
+        ExprKind::Apply { func, arg } => ExprKind::Apply {
+            func: Box::new(alpha_rename(func, names)),
+            arg: Box::new(alpha_rename(arg, names)),
+        },
+        ExprKind::Let { name, value, body } => {
+            let value = alpha_rename(value, names);
+            let renamed = format!("{name}__alpha");
+            let previous = names.insert(name.clone(), renamed.clone());
+            let body = alpha_rename(body, names);
+            restore_name(names, name, previous);
+            ExprKind::Let {
+                name: renamed,
+                value: Box::new(value),
+                body: Box::new(body),
+            }
+        }
+        ExprKind::If {
+            cond,
+            then_expr,
+            else_expr,
+        } => ExprKind::If {
+            cond: Box::new(alpha_rename(cond, names)),
+            then_expr: Box::new(alpha_rename(then_expr, names)),
+            else_expr: Box::new(alpha_rename(else_expr, names)),
+        },
+        ExprKind::Begin(exprs) => {
+            ExprKind::Begin(exprs.iter().map(|expr| alpha_rename(expr, names)).collect())
+        }
+        ExprKind::Move(name) => {
+            ExprKind::Move(names.get(name).cloned().unwrap_or_else(|| name.clone()))
+        }
+        ExprKind::Delete(name) => {
+            ExprKind::Delete(names.get(name).cloned().unwrap_or_else(|| name.clone()))
+        }
+        ExprKind::WithBorrow {
+            owner,
+            borrower,
+            body,
+        } => {
+            let owner = names.get(owner).cloned().unwrap_or_else(|| owner.clone());
+            let renamed = format!("{borrower}__alpha");
+            let previous = names.insert(borrower.clone(), renamed.clone());
+            let body = alpha_rename(body, names);
+            restore_name(names, borrower, previous);
+            ExprKind::WithBorrow {
+                owner,
+                borrower: renamed,
+                body: Box::new(body),
+            }
+        }
+        ExprKind::Read(name) => {
+            ExprKind::Read(names.get(name).cloned().unwrap_or_else(|| name.clone()))
+        }
+    };
+    Expr {
+        kind,
+        span: expr.span.clone(),
+    }
+}
+
+fn restore_name(names: &mut HashMap<String, String>, name: &str, previous: Option<String>) {
+    match previous {
+        Some(previous) => {
+            names.insert(name.to_string(), previous);
+        }
+        None => {
+            names.remove(name);
+        }
+    }
+}
+
+#[test]
+fn generated_programs_are_alpha_invariant() {
+    for source in generated_programs(4, false) {
+        let program = parse_program(&source).unwrap();
+        let resolved = resolve(&program).unwrap();
+        let renamed = alpha_rename(&program, &mut HashMap::new());
+        let renamed_resolved = resolve(&renamed).unwrap();
+        assert_eq!(
+            resolved.kind, renamed_resolved.kind,
+            "alpha mismatch: {source}"
+        );
+    }
 }
