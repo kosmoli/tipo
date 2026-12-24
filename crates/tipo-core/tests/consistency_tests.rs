@@ -46,6 +46,7 @@ fn generated_programs(depth: usize, has_handle: bool) -> Vec<String> {
     let mut out = vec![
         "0".to_string(),
         "#t".to_string(),
+        "#f".to_string(),
         "(unit)".to_string(),
         "(new-handle)".to_string(),
     ];
@@ -59,17 +60,32 @@ fn generated_programs(depth: usize, has_handle: bool) -> Vec<String> {
     }
 
     if has_handle {
-        out.push("(delete h)".to_string());
-        out.push("(move h)".to_string());
-        out.push("(with-borrow h b (read b))".to_string());
-        out.push("(with-borrow h b b)".to_string());
-        out.push("(with-borrow h b (delete h))".to_string());
-        out.push("(with-borrow h b (move h))".to_string());
+        out.extend([
+            "(delete h)".to_string(),
+            "(move h)".to_string(),
+            "(with-borrow h b (read b))".to_string(),
+            "(with-borrow h b b)".to_string(),
+            "(with-borrow h b (delete h))".to_string(),
+            "(with-borrow h b (move h))".to_string(),
+            "(with-borrow h outer (with-borrow h inner (read inner)))".to_string(),
+            "(begin (with-borrow h b (read b)) (with-borrow h b (read b)))".to_string(),
+            "(let ((h2 (new-handle))) (delete h2))".to_string(),
+            "(let ((h2 (new-handle))) (with-borrow h b (delete h2)))".to_string(),
+            "(let ((h2 (new-handle))) (begin (delete h2) (delete h)))".to_string(),
+        ]);
         for body in &bodies {
             out.push(format!("(begin (delete h) {body})"));
             out.push(format!("(begin (move h) {body})"));
+            out.push(format!("(begin (with-borrow h b (read b)) {body})"));
             out.push(format!("(if #t (delete h) {body})"));
             out.push(format!("(if #t {body} (delete h))"));
+            out.push(format!("(if #f (delete h) {body})"));
+            out.push(format!("(if #f {body} (delete h))"));
+            out.push(format!("(if #t (with-borrow h b (read b)) {body})"));
+            out.push(format!("(if #f {body} (with-borrow h b (read b)))"));
+            out.push(format!(
+                "(let ((h2 (new-handle))) (with-borrow h b {body}))"
+            ));
         }
     }
 
@@ -79,14 +95,13 @@ fn generated_programs(depth: usize, has_handle: bool) -> Vec<String> {
 
 #[test]
 fn bounded_programs_satisfy_checker_evaluator_consistency() {
-    let programs = generated_programs(3, false);
-    assert!(programs.len() > 100);
+    let programs = generated_programs(4, false);
+    assert_eq!(programs.len(), 4000);
     let mut accepted = 0;
     let mut rejected = 0;
     for source in programs {
-        let Ok(program) = parse_program(&source) else {
-            continue;
-        };
+        let program = parse_program(&source)
+            .unwrap_or_else(|error| panic!("generator produced invalid syntax: {source}: {error}"));
         if check(&program).is_ok() {
             accepted += 1;
             let outcome = eval(&program);
