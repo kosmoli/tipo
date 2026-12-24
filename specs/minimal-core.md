@@ -1,10 +1,12 @@
-# M1.0 minimal core
+# M1.1 minimal core
 
 ## Expressions
 
 ```text
 x | n | #t | #f | (unit)
 | (new-handle)
+| (lambda (x) body)
+| (f arg)
 | (let ((x e)) body)
 | (if e then-e else-e)
 | (begin e ...)
@@ -14,16 +16,16 @@ x | n | #t | #f | (unit)
 | (read y)
 ```
 
-Standalone `(borrow x)` is not part of M1.0. Borrowing is lexical and scoped by
+Standalone `(borrow x)` is not part of M1.1. Borrowing is lexical and scoped by
 `with-borrow`.
 
 ## Types
 
 ```text
-Int | Bool | Unit | Handle | Ref Region
+Int | Bool | Unit | Handle | Ref Region | (-> Param Result)
 ```
 
-M1.0 has no function types. `Ref` is a lexical read-only borrow.
+M1.1 has single-parameter function types. `Ref` is a lexical read-only borrow.
 
 ## Static rules
 
@@ -39,8 +41,12 @@ M1.0 has no function types. `Ref` is a lexical read-only borrow.
   requires identical outer resource states at the join.
 - `Typed Core` carries `Type` and `Ownership`; ownership propagates through
   compound expressions instead of matching Surface AST constructors.
+- Top-level functions use independent `declare` signatures.
+- `Handle` parameters consume owned arguments; `Handle` results are owned.
+- Function bodies may call previous top-level declarations.
+- Recursion and closure capture are rejected in M1.1.
 
 ## Declaration matching
 
-M1.0 freezes the data model for `declare`/`define`/`contract`, but the executable
-prototype only parses expressions. Signature matching is implemented in M1.1.
+M1.1 implements independent `declare` signatures for top-level functions. The
+executable prototype still excludes modules, contracts, and proof generation.

@@ -32,3 +32,6 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-026 | The compiler pipeline separates Surface AST, Resolved AST, and Typed Core. |
 | ADR-027 | `BindingId` allocation belongs to name resolution and is monotonic across branches. |
 | ADR-028 | `Typed Core` carries `Ownership`; Handle ownership is not inferred from Surface AST shape. |
+| ADR-029 | M1.1 modules pair independent `declare` signatures with `define` values. |
+| ADR-030 | `Handle` function parameters consume owned arguments and `Handle` results are owned. |
+| ADR-031 | M1.1 rejects recursion and closure capture. |

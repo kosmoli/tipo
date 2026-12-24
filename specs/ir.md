@@ -1,4 +1,4 @@
-# M1.0 intermediate representations
+# M1.1 intermediate representations
 
 ## Pipeline
 
@@ -60,6 +60,40 @@ constructors.
 | `ResourceId` | Runtime | Allocated resource instance |
 | `LoanId` | Runtime | One borrow generation |
 
+## Module IR
+
+M1.1 adds a module layer:
+
+```text
+Module { declarations, body }
+ModuleDecl { name, ty: TypeExpr, value: Expr }
+ResolvedModuleDecl { binder: BindingId, ty: TypeExpr, value: ResolvedExpr }
+TypedModuleDecl { binder: BindingId, ty: Type, value: TypedExpr }
+```
+
+Top-level declarations are resolved sequentially. A function cannot refer to
+itself, so recursion is rejected. Later declarations may call earlier ones.
+
+## Functions
+
+Surface syntax:
+
+```scheme
+(declare id (-> Int Int))
+(define id (lambda (x) x))
+(id 42)
+```
+
+`Type::Arrow { params, result }` is the Typed Core function type. M1.1 supports
+one parameter per function.
+
+Ownership transfer rules:
+
+- `Handle` parameters consume an owned argument.
+- Copy parameters copy their argument.
+- A `Handle` result is owned by the caller.
+- Function values are copyable, but closures are not supported.
+
 ## Frozen invariants
 
 - A `BindingId` is unique within a resolved declaration.
@@ -68,6 +102,8 @@ constructors.
 - `Handle` values require `Ownership::Owned` when bound by `let`.
 - `Ref` values are copyable only inside their borrow region.
 - Borrow results cannot escape their region.
+- A function body may reference its parameter and previous top-level
+  declarations, but not outer lexical bindings.
 
 ## Trust boundary
 
