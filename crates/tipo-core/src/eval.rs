@@ -1,7 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::ast::{Expr, ExprKind};
-use crate::trace::{ResourceId, Trace, TraceEvent};
+use crate::trace::{LoanId, ResourceId, Trace, TraceEvent};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
@@ -9,7 +9,7 @@ pub enum Value {
     Bool(bool),
     Unit,
     Handle(ResourceId),
-    Borrow(ResourceId),
+    Borrow { resource: ResourceId, loan: LoanId },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,8 +23,10 @@ pub struct State {
     pub env: HashMap<String, Value>,
     pub ownership: HashMap<ResourceId, ResourceState>,
     pub active_loans: HashMap<ResourceId, usize>,
+    pub active_loan_ids: HashSet<LoanId>,
     pub moved_bindings: HashMap<String, ResourceId>,
     pub next_resource_id: u64,
+    pub next_loan_id: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,13 +72,27 @@ fn check_live(
     value: &Value,
     name: &str,
 ) -> Result<(), EvalError> {
-    let id = match value {
-        Value::Handle(id) | Value::Borrow(id) => *id,
-        _ => return Ok(()),
-    };
-    if state.ownership.get(&id) == Some(&ResourceState::Deleted) {
-        trace.push(TraceEvent::UseAfterFree(id));
-        return Err(eval_error(format!("use after free: {name}")));
+    match value {
+        Value::Handle(id) => {
+            if state.ownership.get(id) == Some(&ResourceState::Deleted) {
+                trace.push(TraceEvent::UseAfterFree(*id));
+                return Err(eval_error(format!("use after free: {name}")));
+            }
+        }
+        Value::Borrow { resource, loan } => {
+            if !state.active_loan_ids.contains(loan) {
+                trace.push(TraceEvent::UseAfterBorrowEnd {
+                    resource: *resource,
+                    loan: *loan,
+                });
+                return Err(eval_error(format!("use after borrow end: {name}")));
+            }
+            if state.ownership.get(resource) == Some(&ResourceState::Deleted) {
+                trace.push(TraceEvent::UseAfterFree(*resource));
+                return Err(eval_error(format!("use after free: {name}")));
+            }
+        }
+        _ => {}
     }
     Ok(())
 }
@@ -207,26 +223,38 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
             body,
         } => {
             let value = lookup(state, trace, owner)?;
-            let Value::Handle(id) = value else {
+            let Value::Handle(resource) = value else {
                 return Err(eval_error(format!("{owner} is not a handle")));
             };
-            match state.ownership.get(&id) {
+            match state.ownership.get(&resource) {
                 Some(ResourceState::Deleted) => {
-                    trace.push(TraceEvent::UseAfterFree(id));
+                    trace.push(TraceEvent::UseAfterFree(resource));
                     return Err(eval_error(format!("borrow after free: {owner}")));
                 }
                 Some(ResourceState::Owned) => {}
                 None => return Err(eval_error(format!("unknown resource for {owner}"))),
             }
-            *state.active_loans.entry(id).or_default() += 1;
-            trace.push(TraceEvent::BorrowStart(id));
+            let loan = LoanId(state.next_loan_id);
+            state.next_loan_id += 1;
+            *state.active_loans.entry(resource).or_default() += 1;
+            state.active_loan_ids.insert(loan);
+            trace.push(TraceEvent::BorrowStart { resource, loan });
             let previous = state.env.get(borrower).cloned();
-            state.env.insert(borrower.clone(), Value::Borrow(id));
+            state
+                .env
+                .insert(borrower.clone(), Value::Borrow { resource, loan });
             let result = eval_expr(body, state, trace);
-            if let Some(count) = state.active_loans.get_mut(&id) {
+            state.active_loan_ids.remove(&loan);
+            let remove = if let Some(count) = state.active_loans.get_mut(&resource) {
                 *count -= 1;
+                *count == 0
+            } else {
+                false
+            };
+            if remove {
+                state.active_loans.remove(&resource);
             }
-            trace.push(TraceEvent::BorrowEnd(id));
+            trace.push(TraceEvent::BorrowEnd { resource, loan });
             match previous {
                 Some(previous) => {
                     state.env.insert(borrower.clone(), previous);
@@ -239,23 +267,27 @@ fn eval_expr(expr: &Expr, state: &mut State, trace: &mut Trace) -> Result<Value,
         }
         ExprKind::Read(name) => {
             let value = lookup(state, trace, name)?;
-            let id = match value {
-                Value::Handle(id) | Value::Borrow(id) => id,
+            let (resource, loan) = match value {
+                Value::Borrow { resource, loan } => (resource, loan),
+                Value::Handle(resource) => {
+                    trace.push(TraceEvent::InvalidRead(resource));
+                    return Err(eval_error(format!("{name} is not a borrow")));
+                }
                 _ => return Err(eval_error(format!("{name} is not a borrow"))),
             };
-            let Value::Borrow(id) = value else {
-                trace.push(TraceEvent::InvalidRead(id));
-                return Err(eval_error(format!("{name} is not a borrow")));
-            };
-            match state.ownership.get(&id) {
+            if !state.active_loan_ids.contains(&loan) {
+                trace.push(TraceEvent::UseAfterBorrowEnd { resource, loan });
+                return Err(eval_error(format!("read after borrow end: {name}")));
+            }
+            match state.ownership.get(&resource) {
                 Some(ResourceState::Deleted) => {
-                    trace.push(TraceEvent::UseAfterFree(id));
+                    trace.push(TraceEvent::UseAfterFree(resource));
                     return Err(eval_error(format!("read after free: {name}")));
                 }
                 Some(ResourceState::Owned) => {}
                 None => return Err(eval_error(format!("unknown resource for {name}"))),
             }
-            trace.push(TraceEvent::ReadBorrow(id));
+            trace.push(TraceEvent::ReadBorrow { resource, loan });
             Ok(Value::Unit)
         }
     }

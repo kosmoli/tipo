@@ -1,13 +1,16 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ResourceId(pub u64);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LoanId(pub u64);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TraceEvent {
     Allocate(ResourceId),
     Move(ResourceId),
-    BorrowStart(ResourceId),
-    BorrowEnd(ResourceId),
-    ReadBorrow(ResourceId),
+    BorrowStart { resource: ResourceId, loan: LoanId },
+    BorrowEnd { resource: ResourceId, loan: LoanId },
+    ReadBorrow { resource: ResourceId, loan: LoanId },
     Delete(ResourceId),
     DoubleDelete(ResourceId),
     UseAfterFree(ResourceId),
@@ -16,6 +19,7 @@ pub enum TraceEvent {
     UseAfterMove(ResourceId),
     InvalidDelete(ResourceId),
     InvalidRead(ResourceId),
+    UseAfterBorrowEnd { resource: ResourceId, loan: LoanId },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -58,6 +62,7 @@ pub fn resource_safe(trace: &Trace) -> bool {
                     | TraceEvent::UseAfterMove(_)
                     | TraceEvent::InvalidDelete(_)
                     | TraceEvent::InvalidRead(_)
+                    | TraceEvent::UseAfterBorrowEnd { .. }
             )
         })
 }

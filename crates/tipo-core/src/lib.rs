@@ -7,7 +7,7 @@ mod typecheck;
 pub use ast::{Expr, ExprKind};
 pub use eval::{eval, EvalError, EvalOutcome, ResourceState, State, Value};
 pub use parser::{parse_expr, ParseExprError};
-pub use trace::{no_double_delete, resource_safe, ResourceId, Trace, TraceEvent};
+pub use trace::{no_double_delete, resource_safe, LoanId, ResourceId, Trace, TraceEvent};
 pub use typecheck::{check, RegionId, Type, TypeError};
 
 use tipo_syntax::parse_all;

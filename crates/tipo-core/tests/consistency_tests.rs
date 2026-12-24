@@ -1,12 +1,21 @@
-use tipo_core::{check, eval, parse_program, resource_safe, ResourceId, Trace, TraceEvent};
+use tipo_core::{check, eval, parse_program, resource_safe, LoanId, ResourceId, Trace, TraceEvent};
 
 #[test]
 fn resource_safe_accepts_clean_trace() {
     let mut trace = Trace::default();
     trace.push(TraceEvent::Allocate(ResourceId(0)));
-    trace.push(TraceEvent::BorrowStart(ResourceId(0)));
-    trace.push(TraceEvent::ReadBorrow(ResourceId(0)));
-    trace.push(TraceEvent::BorrowEnd(ResourceId(0)));
+    trace.push(tipo_core::TraceEvent::BorrowStart {
+        resource: ResourceId(0),
+        loan: LoanId(0),
+    });
+    trace.push(tipo_core::TraceEvent::ReadBorrow {
+        resource: ResourceId(0),
+        loan: LoanId(0),
+    });
+    trace.push(tipo_core::TraceEvent::BorrowEnd {
+        resource: ResourceId(0),
+        loan: LoanId(0),
+    });
     trace.push(TraceEvent::Delete(ResourceId(0)));
     assert!(resource_safe(&trace));
 }
@@ -21,6 +30,10 @@ fn resource_safe_rejects_each_error_event() {
         TraceEvent::InvalidDelete(ResourceId(0)),
         TraceEvent::MoveWhileBorrowed(ResourceId(0)),
         TraceEvent::InvalidRead(ResourceId(0)),
+        TraceEvent::UseAfterBorrowEnd {
+            resource: ResourceId(0),
+            loan: LoanId(0),
+        },
     ];
     for event in bad {
         let mut trace = Trace::default();

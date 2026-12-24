@@ -1,4 +1,4 @@
-use tipo_core::{check, eval, no_double_delete, parse_program, TypeError, Value};
+use tipo_core::{check, eval, no_double_delete, parse_program, resource_safe, TypeError, Value};
 
 #[test]
 fn accepts_single_delete() {
@@ -174,13 +174,13 @@ fn borrow_events_are_balanced() {
         .trace
         .events
         .iter()
-        .filter(|event| matches!(event, tipo_core::TraceEvent::BorrowStart(_)))
+        .filter(|event| matches!(event, tipo_core::TraceEvent::BorrowStart { .. }))
         .count();
     let ends = outcome
         .trace
         .events
         .iter()
-        .filter(|event| matches!(event, tipo_core::TraceEvent::BorrowEnd(_)))
+        .filter(|event| matches!(event, tipo_core::TraceEvent::BorrowEnd { .. }))
         .count();
     assert_eq!(starts, 1);
     assert_eq!(ends, 1);
@@ -261,4 +261,97 @@ fn shadowing_restores_outer_binding() {
     assert!(check(&program).is_ok());
     let outcome = eval(&program);
     assert_eq!(outcome.result, Ok(Value::Int(1)));
+}
+
+#[test]
+fn accepts_alpha_shadowed_binding_during_borrow() {
+    let program = parse_program(
+        "(let ((x (new-handle))) (with-borrow x b (let ((x (new-handle))) (delete x))))",
+    )
+    .unwrap();
+    assert!(check(&program).is_ok());
+    let outcome = eval(&program);
+    assert!(outcome.result.is_ok());
+    assert!(resource_safe(&outcome.trace));
+}
+
+#[test]
+fn alpha_equivalent_programs_have_identical_traces() {
+    let left = parse_program(
+        "(let ((x (new-handle))) (with-borrow x b (let ((x (new-handle))) (delete x))))",
+    )
+    .unwrap();
+    let right = parse_program(
+        "(let ((outer (new-handle))) (with-borrow outer borrow (let ((inner (new-handle))) (delete inner))))",
+    )
+    .unwrap();
+    assert!(check(&left).is_ok());
+    assert!(check(&right).is_ok());
+    let left_outcome = eval(&left);
+    let right_outcome = eval(&right);
+    assert_eq!(left_outcome.result, right_outcome.result);
+    assert_eq!(left_outcome.trace, right_outcome.trace);
+}
+
+#[test]
+fn accepts_if_with_scoped_borrow() {
+    let program =
+        parse_program("(let ((x (new-handle))) (if #t (with-borrow x b (read b)) (unit)))")
+            .unwrap();
+    assert!(check(&program).is_ok());
+    let outcome = eval(&program);
+    assert!(outcome.result.is_ok());
+    assert!(resource_safe(&outcome.trace));
+    assert!(outcome.terminal_state.active_loans.is_empty());
+    assert!(outcome.terminal_state.active_loan_ids.is_empty());
+}
+
+#[test]
+fn borrow_shadowing_restores_outer_binding() {
+    let program = parse_program(
+        "(let ((h (new-handle))) (let ((b 41)) (begin (with-borrow h b (read b)) b)))",
+    )
+    .unwrap();
+    assert!(check(&program).is_ok());
+    assert_eq!(eval(&program).result, Ok(Value::Int(41)));
+}
+
+#[test]
+fn accepts_nested_borrows_of_same_resource() {
+    let program = parse_program(
+        "(let ((h (new-handle))) (with-borrow h outer (with-borrow h inner (read inner))))",
+    )
+    .unwrap();
+    assert!(check(&program).is_ok());
+    let outcome = eval(&program);
+    assert!(outcome.result.is_ok());
+    assert!(resource_safe(&outcome.trace));
+}
+
+#[test]
+fn raw_semantics_rejects_expired_borrow() {
+    let program = parse_program(
+        "(let ((x (new-handle))) (let ((escaped (with-borrow x b b))) (read escaped)))",
+    )
+    .unwrap();
+    assert!(check(&program).is_err());
+    let outcome = eval(&program);
+    assert!(outcome.result.is_err());
+    assert!(!resource_safe(&outcome.trace));
+    assert!(outcome
+        .trace
+        .events
+        .iter()
+        .any(|event| matches!(event, tipo_core::TraceEvent::UseAfterBorrowEnd { .. })));
+}
+
+#[test]
+fn raw_semantics_rejects_expired_borrow_variable_read() {
+    let program =
+        parse_program("(let ((x (new-handle))) (let ((escaped (with-borrow x b b))) escaped))")
+            .unwrap();
+    assert!(check(&program).is_err());
+    let outcome = eval(&program);
+    assert!(outcome.result.is_err());
+    assert!(!resource_safe(&outcome.trace));
 }
