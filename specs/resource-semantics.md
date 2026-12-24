@@ -1,4 +1,4 @@
-# M0.2 resource semantics
+# M1.2 resource semantics
 
 Resources are abstract handles with logical allocation IDs. A handle is
 `Owned`, `Moved`, or `Deleted`. A read-only borrow is active only inside the
@@ -25,12 +25,22 @@ Required trace events:
 - `InvalidRead(ResourceId)`
 - `UseAfterBorrowEnd { resource, loan }`
 
-`ResourceSafe(trace)` holds iff:
+`ResourceSafe(trace)` holds iff `validate_trace(trace)` succeeds. The validator
+is an independent state machine that checks:
 
-- no resource ID has more than one `Delete` event;
-- no error event from the list above occurs.
+- allocation freshness and resource liveness;
+- delete/move without active loans;
+- loan existence, resource ownership, and borrow matching;
+- read only while the loan is active;
+- no active loan remains at the end of the trace;
+- no explicit error event occurs.
+
+`no_double_delete` remains a smaller compatibility predicate, but it is not the
+acceptance criterion.
 
 The AnTT proof uses a smaller abstract machine with allocation, successful
 deletion, double delete, and invalid delete. `NoDuplicateDeleteFrom` carries
-the deleted-ID set and rules out repeated successful deletes. The Rust model
-additionally covers move, borrow, and read errors, including expired loans.
+the deleted-ID set and rules out repeated successful deletes. `WellFormedState`
+requires no duplicates in `allocated`/`deleted` and `deleted ⊆ allocated`.
+`rawStepPreservesWellFormed` proves successful raw steps preserve these
+invariants; allocation additionally requires the next ID to be fresh.

@@ -35,3 +35,5 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-029 | M1.1 modules pair independent `declare` signatures with `define` values. |
 | ADR-030 | `Handle` function parameters consume owned arguments and `Handle` results are owned. |
 | ADR-031 | M1.1 rejects recursion and closure capture. |
+| ADR-032 | `ResourceSafe` uses an independent trace-validation state machine. |
+| ADR-033 | AnTT `WellFormedState` tracks no-duplicates and deleted-subset invariants. |
