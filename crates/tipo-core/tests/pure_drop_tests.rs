@@ -125,7 +125,10 @@ fn raw_returned_binding_is_not_dropped() {
     let program = parse_program("(let ((h (new-handle))) h)").unwrap();
     let outcome = eval(&program);
     assert_eq!(outcome.result, Ok(Value::Handle(ResourceId(0))));
-    assert_eq!(live_resources(&outcome.terminal_state), HashSet::from([ResourceId(0)]));
+    assert_eq!(
+        live_resources(&outcome.terminal_state),
+        HashSet::from([ResourceId(0)])
+    );
     assert!(!outcome
         .trace
         .events
