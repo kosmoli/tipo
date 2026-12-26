@@ -1,6 +1,6 @@
-# M1.3 trust model
+# M1.4 trust model
 
-Trusted in M1.3:
+Trusted in M1.4:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -13,7 +13,8 @@ Implemented but not formally trusted:
 - static type and ownership checking;
 - the Resolved AST evaluator and lexical runtime environment;
 - the independent trace validator;
-- runtime result type validation.
+- runtime result type validation;
+- PureDrop cleanup and terminal reachability checks.
 
 Not yet trusted or implemented:
 
@@ -25,6 +26,6 @@ Not yet trusted or implemented:
 - C backend;
 - FFI.
 
-The AnTT theorem covers the abstract allocation/deletion machine and its state
-invariants. It does not cover functions, lexical environments, the Rust
-implementation, or generated executables.
+The AnTT theorem covers the abstract allocation/deletion/drop machine and its
+state invariants. It does not cover functions, lexical environments, implicit
+drop scheduling, the Rust implementation, or generated executables.

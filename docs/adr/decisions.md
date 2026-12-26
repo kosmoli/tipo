@@ -42,3 +42,7 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-036 | The evaluator executes Resolved AST with lexical `BindingId` frames. |
 | ADR-037 | `LoanId` values are unique across the complete trace history. |
 | ADR-038 | AnTT `WellFormedState` includes `AllBelow nextId allocated`. |
+| ADR-039 | Owned handles use PureDrop at scope exit, callee return, and temporary discard. |
+| ADR-040 | Checked execution requires terminal live resources to equal result-reachable resources. |
+| ADR-041 | Raw and checked CLI execution are separate modes. |
+| ADR-042 | AnTT models explicit drop as a free operation tracked by `NoDuplicateFreeFrom`. |

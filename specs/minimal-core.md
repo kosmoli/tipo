@@ -1,4 +1,4 @@
-# M1.3 minimal core
+# M1.4 minimal core
 
 ## Expressions
 
@@ -48,6 +48,8 @@ M1.1 has single-parameter function types. `Ref` is a lexical read-only borrow.
 - Function bodies may call previous top-level declarations.
 - Recursion and closure capture are rejected.
 - The evaluator executes Resolved AST with lexical `BindingId` environments.
+- Owned handles are implicitly dropped at scope exit, callee return, and
+  temporary discard; moved, deleted, and returned handles are preserved.
 
 ## Declaration matching
 

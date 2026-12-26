@@ -1,4 +1,4 @@
-# M1.1 intermediate representations
+# M1.4 intermediate representations
 
 ## Pipeline
 
@@ -115,7 +115,14 @@ never visible. Function values carry their resolved body and declared type.
 Top-level affine resources are rejected by the checker. The raw evaluator can
 still execute them, preserving its role as an independent semantics.
 
+## Cleanup and terminal state
+
+The evaluator drops owned handles at lexical scope exit, callee return, and
+intermediate temporary discard. Returned handles are excluded from cleanup.
+`live_resources` and `reachable_resources` expose the terminal liveness
+property, and checked CLI execution validates it.
+
 ## Trust boundary
 
 The AnTT development still proves the abstract allocation/deletion machine.
-M1.3 does not prove the resolver, Typed Core, checker, or lowering.
+M1.4 does not prove the resolver, Typed Core, checker, or lowering.

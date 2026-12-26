@@ -1,22 +1,23 @@
-# M1.3 AnTT proof
+# M1.4 AnTT proof
 
 `Lib.antt` proves:
 
 ```text
 WellTypedFrom s ops final →
 RawRuns ops s outcome →
-Finished outcome final × NoDuplicateDeleteFrom s.deleted (runTrace run)
+Finished outcome final × NoDuplicateFreeFrom s.deleted (runTrace run)
 ```
 
-`ResourceSafe trace` is defined as `NoDuplicateDeleteFrom nil trace`. The
-inductive predicate carries the deleted-ID set, so a second successful delete
-of the same ID cannot construct a proof.
+`ResourceSafe trace` is defined as `NoDuplicateFreeFrom nil trace`. The
+inductive predicate carries the freed-ID set, so a second successful delete or
+drop of the same ID cannot construct a proof.
 
 The raw semantics is intentionally total:
 
 - `raw-alloc` creates a fresh logical ID.
 - `raw-delete` succeeds only for a live allocated resource.
 - `raw-double-stop` and `raw-invalid-stop` construct failing executions.
+- `raw-drop` frees a live allocated resource and records `ev-drop`.
 - `RawRuns` can therefore end in `ok`, `double-delete`, or `invalid-delete`.
 
 `WellTypedFrom` carries the resource context. It only accepts allocation and
@@ -37,6 +38,9 @@ The file also contains machine-checked non-vacuity probes:
 - `badOpsNotWellTyped`: the double-delete sequence is ill-typed.
 - `duplicateDeleteNotSafe`: two successful delete events for one ID are not
   `ResourceSafe`.
+- `dropTraceSafe`: allocation followed by PureDrop is safe.
+- `duplicateDropNotSafe`: two successful drop events for one ID are unsafe.
+- `invalidDropOpsNotWellTyped`: dropping an unallocated ID is ill-typed.
 
 The Rust interpreter is an executable model of the same resource rules. This
 theorem does not yet prove the Rust checker, source-to-IR lowering, macro
@@ -45,12 +49,12 @@ expander, or C backend.
 Machine-check command:
 
 ```sh
-ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m13" \
+ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m14" \
   /path/to/antt check --no-cache Lib.antt
 ```
 
 Verified result:
 
 ```text
-Lib.antt: 57 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 63 declaration(s) admitted, 0 rejected, 0 with holes
 ```

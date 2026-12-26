@@ -1,4 +1,4 @@
-# M1.3 proof interface
+# M1.4 proof interface
 
 ## Top-level checker interface
 
@@ -53,22 +53,21 @@ enum ProofObligation {
 }
 ```
 
-M1.3 does not implement the certificate checker. It freezes the interface and
-keeps the abstract resource-machine soundness theorem unchanged while adding
-lexical function evaluation, runtime type validation, and stronger AnTT state
-invariants.
+M1.4 does not implement the certificate checker. It freezes the interface and
+keeps the abstract resource-machine soundness theorem while adding PureDrop,
+terminal reachability, and explicit drop/free operations.
 
 ## M0.2 theorem
 
 ```text
 WellTypedFrom s ops final ->
 RawRuns ops s outcome ->
-Finished outcome final × NoDuplicateDeleteFrom s.deleted (runTrace run)
+Finished outcome final × NoDuplicateFreeFrom s.deleted (runTrace run)
 ```
 
-`ResourceSafe trace` is `NoDuplicateDeleteFrom nil trace`. The raw semantics can
+`ResourceSafe trace` is `NoDuplicateFreeFrom nil trace`. The raw semantics can
 fail. The executable model additionally rejects use-after-free,
-delete/move-while-borrowed, use-after-move, invalid-read, and
+delete/move/drop-while-borrowed, use-after-move, invalid-read, and
 use-after-borrow-end events.
 
 ## Scope boundary

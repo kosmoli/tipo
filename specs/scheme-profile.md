@@ -1,6 +1,6 @@
-# M1.3 Scheme profile
+# M1.4 Scheme profile
 
-M1.3 implements the surface subset needed by the resource and function
+M1.4 implements the surface subset needed by the resource and function
 prototype:
 
 - parentheses, identifiers, integers, booleans, strings;
@@ -10,7 +10,7 @@ prototype:
 - `new-handle`, `unit`, `move`, `delete`, `with-borrow`, `read`;
 - top-level `declare` signatures and `define` values in a single module.
 
-M1.3 excludes recursion, closure capture, macros, multi-module imports, IO, ST,
+M1.4 excludes recursion, closure capture, macros, multi-module imports, IO, ST,
 vectors in expressions, characters, standalone `borrow`, and the full Scheme
 numeric tower. A module has ordered `declare`/`define` pairs followed by exactly
 one body expression; duplicate declarations and declarations after the body are
