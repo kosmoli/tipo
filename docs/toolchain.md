@@ -1,4 +1,4 @@
-# M1.2 toolchain and reproducibility
+# M1.3 toolchain and reproducibility
 
 ## Pinned inputs
 
@@ -10,7 +10,7 @@
 
 ## Build
 
-The M1.2 checker was built with:
+The M1.3 checker was built with:
 
 ```sh
 CARGO_PROFILE_RELEASE_LTO=false \
@@ -26,7 +26,7 @@ the `antt` binary showed `-C overflow-checks=on`.
 Put `antt` on `PATH`, or set `ANTT_BIN` explicitly:
 
 ```sh
-ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m1_2.sh
+ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m1_3.sh
 ```
 
 The script uses a fresh cache directory and runs:

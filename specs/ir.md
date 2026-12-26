@@ -105,7 +105,17 @@ Ownership transfer rules:
 - A function body may reference its parameter and previous top-level
   declarations, but not outer lexical bindings.
 
+## Runtime environment
+
+M1.3 executes `ResolvedExpr` and `ResolvedModule` directly. Runtime locals are
+stored in frames keyed by `BindingId`; globals are a separate map. Function calls
+replace the caller frame stack with a fresh callee frame, so caller locals are
+never visible. Function values carry their resolved body and declared type.
+
+Top-level affine resources are rejected by the checker. The raw evaluator can
+still execute them, preserving its role as an independent semantics.
+
 ## Trust boundary
 
 The AnTT development still proves the abstract allocation/deletion machine.
-M1.0 does not prove the resolver, Typed Core, checker, or lowering.
+M1.3 does not prove the resolver, Typed Core, checker, or lowering.

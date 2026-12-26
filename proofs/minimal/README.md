@@ -1,4 +1,4 @@
-# M1.2 AnTT proof
+# M1.3 AnTT proof
 
 `Lib.antt` proves:
 
@@ -22,10 +22,12 @@ The raw semantics is intentionally total:
 `WellTypedFrom` carries the resource context. It only accepts allocation and
 deletion sequences that preserve allocation and liveness.
 
-`WellFormedState` requires no duplicates in `allocated` and `deleted`, and
-`deleted ⊆ allocated`. `initialWellFormed` proves the initial state is
-well-formed. `rawStepPreservesWellFormed` proves successful raw steps preserve
-the invariant; allocation takes next-ID freshness as an explicit premise.
+`WellFormedState` requires no duplicates in `allocated` and `deleted`,
+`deleted ⊆ allocated`, and `AllBelow nextId allocated`. `initialWellFormed`
+proves the initial state is well-formed. `rawStepPreservesWellFormed` proves
+successful raw steps preserve the invariant without an extra premise, and
+`wellTypedPreservesWellFormed` proves every well-typed operation sequence
+preserves it.
 
 The file also contains machine-checked non-vacuity probes:
 
@@ -43,12 +45,12 @@ expander, or C backend.
 Machine-check command:
 
 ```sh
-ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m12" \
+ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m13" \
   /path/to/antt check --no-cache Lib.antt
 ```
 
 Verified result:
 
 ```text
-Lib.antt: 47 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 57 declaration(s) admitted, 0 rejected, 0 with holes
 ```

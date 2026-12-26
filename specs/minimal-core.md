@@ -1,4 +1,4 @@
-# M1.1 minimal core
+# M1.3 minimal core
 
 ## Expressions
 
@@ -42,11 +42,16 @@ M1.1 has single-parameter function types. `Ref` is a lexical read-only borrow.
 - `Typed Core` carries `Type` and `Ownership`; ownership propagates through
   compound expressions instead of matching Surface AST constructors.
 - Top-level functions use independent `declare` signatures.
+- Top-level affine resources are rejected; only functions and copy values may
+  be declared globally.
 - `Handle` parameters consume owned arguments; `Handle` results are owned.
 - Function bodies may call previous top-level declarations.
-- Recursion and closure capture are rejected in M1.1.
+- Recursion and closure capture are rejected.
+- The evaluator executes Resolved AST with lexical `BindingId` environments.
 
 ## Declaration matching
 
-M1.1 implements independent `declare` signatures for top-level functions. The
-executable prototype still excludes modules, contracts, and proof generation.
+M1.3 implements independent `declare` signatures for top-level functions. The
+executable prototype supports one module and rejects duplicate declarations or
+declarations after the module body. Contracts and proof generation remain out
+of scope.

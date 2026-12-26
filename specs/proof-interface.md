@@ -1,4 +1,4 @@
-# M1.2 proof interface
+# M1.3 proof interface
 
 ## Top-level checker interface
 
@@ -53,9 +53,10 @@ enum ProofObligation {
 }
 ```
 
-M1.2 does not implement the certificate checker. It freezes the interface and
+M1.3 does not implement the certificate checker. It freezes the interface and
 keeps the abstract resource-machine soundness theorem unchanged while adding
-an independent executable trace validator and AnTT state invariants.
+lexical function evaluation, runtime type validation, and stronger AnTT state
+invariants.
 
 ## M0.2 theorem
 

@@ -38,3 +38,7 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-032 | `ResourceSafe` uses an independent trace-validation state machine. |
 | ADR-033 | AnTT `WellFormedState` tracks no-duplicates and deleted-subset invariants. |
 | ADR-034 | Bounded generation is deduplicated and checked for alpha-invariance. |
+| ADR-035 | M1.3 rejects top-level affine resources. |
+| ADR-036 | The evaluator executes Resolved AST with lexical `BindingId` frames. |
+| ADR-037 | `LoanId` values are unique across the complete trace history. |
+| ADR-038 | AnTT `WellFormedState` includes `AllBelow nextId allocated`. |
