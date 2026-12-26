@@ -15,9 +15,11 @@ pub enum TraceEvent {
     BorrowEnd { resource: ResourceId, loan: LoanId },
     ReadBorrow { resource: ResourceId, loan: LoanId },
     Delete(ResourceId),
+    Drop(ResourceId),
     DoubleDelete(ResourceId),
     UseAfterFree(ResourceId),
     DeleteWhileBorrowed(ResourceId),
+    DropWhileBorrowed(ResourceId),
     MoveWhileBorrowed(ResourceId),
     UseAfterMove(ResourceId),
     InvalidDelete(ResourceId),
@@ -177,9 +179,15 @@ pub fn validate_trace(trace: &Trace) -> Result<(), TraceValidationError> {
                 state.require_no_active_loan(*resource)?;
                 state.deleted.insert(*resource);
             }
+            TraceEvent::Drop(resource) => {
+                state.require_live(*resource)?;
+                state.require_no_active_loan(*resource)?;
+                state.deleted.insert(*resource);
+            }
             TraceEvent::DoubleDelete(_)
             | TraceEvent::UseAfterFree(_)
             | TraceEvent::DeleteWhileBorrowed(_)
+            | TraceEvent::DropWhileBorrowed(_)
             | TraceEvent::MoveWhileBorrowed(_)
             | TraceEvent::UseAfterMove(_)
             | TraceEvent::InvalidDelete(_)

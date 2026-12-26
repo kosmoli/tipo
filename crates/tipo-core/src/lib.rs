@@ -7,8 +7,9 @@ mod typecheck;
 
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
 pub use eval::{
-    eval, eval_module, runtime_value_matches_type, validate_runtime_value, EvalError, EvalOutcome,
-    Frame, ResourceState, RuntimeTypeError, State, Value,
+    eval, eval_module, live_resources, reachable_resources, runtime_value_matches_type,
+    terminal_resources_match, validate_runtime_value, EvalError, EvalOutcome, Frame, ResourceState,
+    RuntimeTypeError, State, Value,
 };
 pub use parser::{parse_expr, parse_module, parse_type_expr, ParseExprError};
 pub use resolve::{

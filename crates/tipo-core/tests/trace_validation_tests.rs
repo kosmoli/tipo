@@ -133,3 +133,51 @@ fn validator_accepts_multiple_moves_of_one_live_resource() {
     ]);
     assert!(validate_trace(&trace).is_ok());
 }
+
+#[test]
+fn validator_accepts_drop_trace() {
+    let trace = trace(vec![
+        TraceEvent::Allocate(ResourceId(0)),
+        TraceEvent::Drop(ResourceId(0)),
+    ]);
+    assert!(validate_trace(&trace).is_ok());
+}
+
+#[test]
+fn validator_rejects_drop_of_unallocated_resource() {
+    let trace = trace(vec![TraceEvent::Drop(ResourceId(0))]);
+    assert!(validate_trace(&trace).is_err());
+}
+
+#[test]
+fn validator_rejects_drop_with_active_borrow() {
+    let trace = trace(vec![
+        TraceEvent::Allocate(ResourceId(0)),
+        TraceEvent::BorrowStart {
+            resource: ResourceId(0),
+            loan: LoanId(0),
+        },
+        TraceEvent::Drop(ResourceId(0)),
+    ]);
+    assert!(validate_trace(&trace).is_err());
+}
+
+#[test]
+fn validator_rejects_duplicate_drop() {
+    let trace = trace(vec![
+        TraceEvent::Allocate(ResourceId(0)),
+        TraceEvent::Drop(ResourceId(0)),
+        TraceEvent::Drop(ResourceId(0)),
+    ]);
+    assert!(validate_trace(&trace).is_err());
+}
+
+#[test]
+fn validator_rejects_delete_then_drop() {
+    let trace = trace(vec![
+        TraceEvent::Allocate(ResourceId(0)),
+        TraceEvent::Delete(ResourceId(0)),
+        TraceEvent::Drop(ResourceId(0)),
+    ]);
+    assert!(validate_trace(&trace).is_err());
+}

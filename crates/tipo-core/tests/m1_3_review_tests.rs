@@ -1,6 +1,6 @@
 use tipo_core::{
-    check_module, eval_module, parse_module, validate_trace, LoanId, ResourceId, Trace, TraceEvent,
-    TypeError, Value,
+    check_module, eval_module, parse_module, parse_program, validate_trace, LoanId, ResourceId,
+    Trace, TraceEvent, TypeError, Value,
 };
 
 #[test]
@@ -74,6 +74,17 @@ fn accidental_recursion_is_lexical_not_recursive() {
     .unwrap();
     assert!(check_module(&module).is_ok());
     assert_eq!(eval_module(&module).result, Ok(Value::Int(42)));
+}
+
+#[test]
+fn borrow_after_delete_reports_use_after_delete() {
+    let program =
+        parse_program("(let ((h (new-handle))) (begin (delete h) (with-borrow h b (read b))))")
+            .unwrap();
+    assert!(matches!(
+        tipo_core::check(&program),
+        Err(TypeError::UseAfterDelete(_))
+    ));
 }
 
 #[test]

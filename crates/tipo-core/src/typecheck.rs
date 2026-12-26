@@ -470,8 +470,11 @@ impl Checker {
                 if binding.ty != Type::Handle {
                     return Err(TypeError::NotAHandle(*owner));
                 }
-                if binding.state != BindingState::Owned {
-                    return Err(TypeError::UseAfterMove(*owner));
+                match binding.state {
+                    BindingState::Owned => {}
+                    BindingState::Moved => return Err(TypeError::UseAfterMove(*owner)),
+                    BindingState::Deleted => return Err(TypeError::UseAfterDelete(*owner)),
+                    BindingState::Plain => return Err(TypeError::InvalidHandleOwnership(*owner)),
                 }
                 let region = self.fresh_region();
                 let previous = self.bindings.insert(

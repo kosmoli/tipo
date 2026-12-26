@@ -14,6 +14,7 @@ data List (A : Type 0) : Type 0 where
 data Event : Type 0 where
   ev-allocate : Nat → Event
   ev-delete : Nat → Event
+  ev-drop : Nat → Event
   ev-double-delete : Nat → Event
   ev-invalid-delete : Nat → Event
 
@@ -23,6 +24,7 @@ Trace = List Event
 data Op : Type 0 where
   alloc : Op
   delete : Nat → Op
+  drop : Nat → Op
 
 abbrev Ops : Type 0
 Ops = List Op
@@ -86,6 +88,11 @@ data RawStep : Op → State → State → Type 0 where
     Mem id s.allocated →
     NotMem id s.deleted →
     RawStep (delete id) s
+      (record s { deleted = cons id s.deleted })
+  raw-drop : {id : Nat} {s : State} →
+    Mem id s.allocated →
+    NotMem id s.deleted →
+    RawStep (drop id) s
       (record s { deleted = cons id s.deleted })
 
 subsetInsert : {xs ys : List Nat} {y : Nat} →
@@ -167,6 +174,8 @@ rawStepPreservesWellFormed raw-alloc wf =
   rawAllocPreservesWellFormed wf
 rawStepPreservesWellFormed (raw-delete mem notMem) wf =
   rawDeletePreservesWellFormed mem notMem wf
+rawStepPreservesWellFormed (raw-drop mem notMem) wf =
+  rawDeletePreservesWellFormed mem notMem wf
 
 initialWellFormed : WellFormedState initial
 initialWellFormed = well-formed unique-nil unique-nil subset-nil all-below-nil
@@ -174,6 +183,7 @@ initialWellFormed = well-formed unique-nil unique-nil subset-nil all-below-nil
 stepEvent : (op : Op) → {s mid : State} → RawStep op s mid → Event
 stepEvent alloc {s} raw-alloc = ev-allocate s.nextId
 stepEvent (delete id) (raw-delete mem notMem) = ev-delete id
+stepEvent (drop id) (raw-drop mem notMem) = ev-drop id
 
 data RawOk : Ops → State → State → Type 0 where
   raw-ok-nil : {s : State} → RawOk nil s s
@@ -229,6 +239,11 @@ data WellTypedFrom : State → Ops → State → Type 0 where
     NotMem id s.deleted →
     WellTypedFrom (record s { deleted = cons id s.deleted }) ops final →
     WellTypedFrom s (cons (delete id) ops) final
+  wt-drop : {id : Nat} {s : State} {ops : Ops} {final : State} →
+    Mem id s.allocated →
+    NotMem id s.deleted →
+    WellTypedFrom (record s { deleted = cons id s.deleted }) ops final →
+    WellTypedFrom s (cons (drop id) ops) final
 
 wellTypedPreservesWellFormed :
   {ops : Ops} {s final : State} →
@@ -240,28 +255,34 @@ wellTypedPreservesWellFormed (wt-alloc ih) wf =
   wellTypedPreservesWellFormed ih (rawAllocPreservesWellFormed wf)
 wellTypedPreservesWellFormed (wt-delete mem notMem ih) wf =
   wellTypedPreservesWellFormed ih (rawDeletePreservesWellFormed mem notMem wf)
+wellTypedPreservesWellFormed (wt-drop mem notMem ih) wf =
+  wellTypedPreservesWellFormed ih (rawDeletePreservesWellFormed mem notMem wf)
 
 data Finished : Outcome → State → Type 0 where
   finished-ok : {s : State} → Finished (ok s) s
 
-data NoDuplicateDeleteFrom : List Nat → Trace → Type 0 where
-  nd-nil : {deleted : List Nat} → NoDuplicateDeleteFrom deleted nil
+data NoDuplicateFreeFrom : List Nat → Trace → Type 0 where
+  nd-nil : {deleted : List Nat} → NoDuplicateFreeFrom deleted nil
   nd-allocate : {id : Nat} {deleted : List Nat} {rest : Trace} →
-    NoDuplicateDeleteFrom deleted rest →
-    NoDuplicateDeleteFrom deleted (cons (ev-allocate id) rest)
+    NoDuplicateFreeFrom deleted rest →
+    NoDuplicateFreeFrom deleted (cons (ev-allocate id) rest)
   nd-delete : {id : Nat} {deleted : List Nat} {rest : Trace} →
     NotMem id deleted →
-    NoDuplicateDeleteFrom (cons id deleted) rest →
-    NoDuplicateDeleteFrom deleted (cons (ev-delete id) rest)
+    NoDuplicateFreeFrom (cons id deleted) rest →
+    NoDuplicateFreeFrom deleted (cons (ev-delete id) rest)
+  nd-drop : {id : Nat} {deleted : List Nat} {rest : Trace} →
+    NotMem id deleted →
+    NoDuplicateFreeFrom (cons id deleted) rest →
+    NoDuplicateFreeFrom deleted (cons (ev-drop id) rest)
 
 abbrev ResourceSafe : Trace → Type 0
-ResourceSafe trace = NoDuplicateDeleteFrom nil trace
+ResourceSafe trace = NoDuplicateFreeFrom nil trace
 
 well_typed_raw_sound :
   {ops : Ops} {s final : State} {outcome : Outcome} →
   WellTypedFrom s ops final →
   (run : RawRuns ops s outcome) →
-  Finished outcome final × NoDuplicateDeleteFrom s.deleted (runTrace run)
+  Finished outcome final × NoDuplicateFreeFrom s.deleted (runTrace run)
 unfolding runTrace okTrace stepEvent
 well_typed_raw_sound wt-nil (raw-success raw-ok-nil) = (finished-ok, nd-nil)
 well_typed_raw_sound (wt-alloc {s} ih)
@@ -290,6 +311,16 @@ well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
 well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
     (raw-invalid-next (raw-delete mem' notMem') bad) =
   elim (well_typed_raw_sound ih bad).0 [ ]
+well_typed_raw_sound (wt-drop {id} {s} mem notMem ih)
+    (raw-success (raw-ok-cons (raw-drop mem' notMem') rest)) =
+  let result = well_typed_raw_sound ih (raw-success rest) in
+  (result.0, nd-drop notMem result.1)
+well_typed_raw_sound (wt-drop {id} {s} mem notMem ih)
+    (raw-double-next (raw-drop mem' notMem') bad) =
+  elim (well_typed_raw_sound ih bad).0 [ ]
+well_typed_raw_sound (wt-drop {id} {s} mem notMem ih)
+    (raw-invalid-next (raw-drop mem' notMem') bad) =
+  elim (well_typed_raw_sound ih bad).0 [ ]
 
 well_typed_resource_safe :
   {ops : Ops} {final : State} {outcome : Outcome} →
@@ -307,6 +338,8 @@ well_typed_ok_executes (wt-alloc ih) =
   raw-ok-cons raw-alloc (well_typed_ok_executes ih)
 well_typed_ok_executes (wt-delete {id} mem notMem ih) =
   raw-ok-cons (raw-delete mem notMem) (well_typed_ok_executes ih)
+well_typed_ok_executes (wt-drop {id} mem notMem ih) =
+  raw-ok-cons (raw-drop mem notMem) (well_typed_ok_executes ih)
 
 well_typed_executes :
   {ops : Ops} {s final : State} →
@@ -345,7 +378,7 @@ abbrev badTrace : Trace
 badTrace = runTrace badRawExecution
 
 no_safe_double_delete : {deleted : List Nat} {id : Nat} {rest : Trace} →
-  NoDuplicateDeleteFrom deleted (cons (ev-double-delete id) rest) → ⊥
+  NoDuplicateFreeFrom deleted (cons (ev-double-delete id) rest) → ⊥
 no_safe_double_delete h = elim h [ ]
 
 badTraceNotSafe : ResourceSafe badTrace → ⊥
@@ -376,3 +409,26 @@ badOpsNotWellTyped
       (wt-delete mem notMem
         (wt-delete mem' notMem' rest))) =
   elim (notMem' mem-head) [ ]
+
+dropTrace : Trace
+dropTrace = cons (ev-allocate zero) (cons (ev-drop zero) nil)
+
+dropTraceSafe : ResourceSafe dropTrace
+unfolding dropTrace
+dropTraceSafe = nd-allocate (nd-drop notMemZeroNil nd-nil)
+
+duplicateDropTrace : Trace
+duplicateDropTrace = cons (ev-drop zero) (cons (ev-drop zero) nil)
+
+duplicateDropNotSafe : ResourceSafe duplicateDropTrace → ⊥
+unfolding duplicateDropTrace
+duplicateDropNotSafe (nd-drop notMem (nd-drop notMem' rest)) =
+  elim (notMem' mem-head) [ ]
+
+invalidDropOps : Ops
+invalidDropOps = cons (drop zero) nil
+
+invalidDropOpsNotWellTyped : {final : State} →
+  WellTypedFrom initial invalidDropOps final → ⊥
+unfolding invalidDropOps
+invalidDropOpsNotWellTyped (wt-drop mem notMem ih) = elim mem [ ]

@@ -33,15 +33,54 @@ fn cli_rejects_double_delete() {
 }
 
 #[test]
-fn cli_run_reports_double_delete_trace() {
+fn cli_raw_run_reports_double_delete_trace() {
+    let output = run(
+        &["run-raw"],
+        "(let ((h (new-handle))) (begin (delete h) (delete h)))",
+    );
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("DoubleDelete"));
+    assert!(stdout.contains("no_double_delete=false"));
+}
+
+#[test]
+fn cli_checked_run_rejects_static_error() {
     let output = run(
         &["run"],
         "(let ((h (new-handle))) (begin (delete h) (delete h)))",
     );
     assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("use after delete"));
+}
+
+#[test]
+fn cli_checked_run_reports_terminal_resources() {
+    let output = run(&["run"], "(let ((h (new-handle))) (unit))");
+    assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("DoubleDelete"));
-    assert!(stdout.contains("no_double_delete=false"));
+    assert!(stdout.contains("Drop(ResourceId(0))"));
+    assert!(stdout.contains("terminal_resources_match=true"));
+}
+
+#[test]
+fn cli_raw_module_allows_expired_borrow() {
+    let output = run(
+        &["run-raw-module"],
+        "(let ((h (new-handle))) (with-borrow h b b))",
+    );
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Borrow"));
+}
+
+#[test]
+fn cli_checked_module_rejects_expired_borrow() {
+    let output = run(
+        &["run-module"],
+        "(let ((h (new-handle))) (with-borrow h b b))",
+    );
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("borrow escapes"));
 }
 
 #[test]

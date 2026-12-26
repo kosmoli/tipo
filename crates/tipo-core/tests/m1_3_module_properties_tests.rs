@@ -1,11 +1,18 @@
 use std::collections::{HashMap, HashSet};
 
 use tipo_core::{
-    check_module, eval_module, parse_module, resource_safe, validate_runtime_value, Expr, ExprKind,
-    Module, ModuleDecl, RegionId, ResourceId, State, Type, Value,
+    check_module, eval_module, parse_module, resource_safe, terminal_resources_match,
+    validate_runtime_value, Expr, ExprKind, Module, ModuleDecl, RegionId, ResourceId, State, Type,
+    Value,
 };
 
-fn alpha_rename_expr(expr: &Expr, names: &mut HashMap<String, String>) -> Expr {
+fn fresh_alpha_name(base: &str, next: &mut usize) -> String {
+    let name = format!("{base}__alpha_{}", *next);
+    *next += 1;
+    name
+}
+
+fn alpha_rename_expr(expr: &Expr, names: &mut HashMap<String, String>, next: &mut usize) -> Expr {
     let kind = match &expr.kind {
         ExprKind::Int(value) => ExprKind::Int(*value),
         ExprKind::Bool(value) => ExprKind::Bool(*value),
@@ -15,9 +22,9 @@ fn alpha_rename_expr(expr: &Expr, names: &mut HashMap<String, String>) -> Expr {
             ExprKind::Var(names.get(name).cloned().unwrap_or_else(|| name.clone()))
         }
         ExprKind::Lambda { param, body } => {
-            let renamed = format!("{param}__alpha");
+            let renamed = fresh_alpha_name(param, next);
             let previous = names.insert(param.clone(), renamed.clone());
-            let body = alpha_rename_expr(body, names);
+            let body = alpha_rename_expr(body, names, next);
             restore_name(names, param, previous);
             ExprKind::Lambda {
                 param: renamed,
@@ -25,14 +32,14 @@ fn alpha_rename_expr(expr: &Expr, names: &mut HashMap<String, String>) -> Expr {
             }
         }
         ExprKind::Apply { func, arg } => ExprKind::Apply {
-            func: Box::new(alpha_rename_expr(func, names)),
-            arg: Box::new(alpha_rename_expr(arg, names)),
+            func: Box::new(alpha_rename_expr(func, names, next)),
+            arg: Box::new(alpha_rename_expr(arg, names, next)),
         },
         ExprKind::Let { name, value, body } => {
-            let value = alpha_rename_expr(value, names);
-            let renamed = format!("{name}__alpha");
+            let value = alpha_rename_expr(value, names, next);
+            let renamed = fresh_alpha_name(name, next);
             let previous = names.insert(name.clone(), renamed.clone());
-            let body = alpha_rename_expr(body, names);
+            let body = alpha_rename_expr(body, names, next);
             restore_name(names, name, previous);
             ExprKind::Let {
                 name: renamed,
@@ -45,14 +52,14 @@ fn alpha_rename_expr(expr: &Expr, names: &mut HashMap<String, String>) -> Expr {
             then_expr,
             else_expr,
         } => ExprKind::If {
-            cond: Box::new(alpha_rename_expr(cond, names)),
-            then_expr: Box::new(alpha_rename_expr(then_expr, names)),
-            else_expr: Box::new(alpha_rename_expr(else_expr, names)),
+            cond: Box::new(alpha_rename_expr(cond, names, next)),
+            then_expr: Box::new(alpha_rename_expr(then_expr, names, next)),
+            else_expr: Box::new(alpha_rename_expr(else_expr, names, next)),
         },
         ExprKind::Begin(exprs) => ExprKind::Begin(
             exprs
                 .iter()
-                .map(|expr| alpha_rename_expr(expr, names))
+                .map(|expr| alpha_rename_expr(expr, names, next))
                 .collect(),
         ),
         ExprKind::Move(name) => {
@@ -67,9 +74,9 @@ fn alpha_rename_expr(expr: &Expr, names: &mut HashMap<String, String>) -> Expr {
             body,
         } => {
             let owner = names.get(owner).cloned().unwrap_or_else(|| owner.clone());
-            let renamed = format!("{borrower}__alpha");
+            let renamed = fresh_alpha_name(borrower, next);
             let previous = names.insert(borrower.clone(), renamed.clone());
-            let body = alpha_rename_expr(body, names);
+            let body = alpha_rename_expr(body, names, next);
             restore_name(names, borrower, previous);
             ExprKind::WithBorrow {
                 owner,
@@ -98,11 +105,15 @@ fn restore_name(names: &mut HashMap<String, String>, name: &str, previous: Optio
     }
 }
 
-fn alpha_rename_module(module: &Module, names: &mut HashMap<String, String>) -> Module {
+fn alpha_rename_module(
+    module: &Module,
+    names: &mut HashMap<String, String>,
+    next: &mut usize,
+) -> Module {
     let mut declarations = Vec::with_capacity(module.declarations.len());
     for decl in &module.declarations {
-        let value = alpha_rename_expr(&decl.value, names);
-        let renamed = format!("{}__alpha", decl.name);
+        let value = alpha_rename_expr(&decl.value, names, next);
+        let renamed = fresh_alpha_name(&decl.name, next);
         names.insert(decl.name.clone(), renamed.clone());
         declarations.push(ModuleDecl {
             name: renamed,
@@ -111,7 +122,7 @@ fn alpha_rename_module(module: &Module, names: &mut HashMap<String, String>) -> 
             span: decl.span.clone(),
         });
     }
-    let body = alpha_rename_expr(&module.body, names);
+    let body = alpha_rename_expr(&module.body, names, next);
     Module { declarations, body }
 }
 
@@ -214,6 +225,13 @@ fn generated_modules_satisfy_checker_evaluator_consistency() {
                 .unwrap_or_else(|error| {
                     panic!("runtime result type mismatch: {module:#?}\n{error}\n{outcome:#?}")
                 });
+                assert!(
+                    terminal_resources_match(
+                        &outcome.terminal_state,
+                        outcome.result.as_ref().unwrap()
+                    ),
+                    "terminal resources mismatch: {module:#?}\n{outcome:#?}"
+                );
             }
             Err(_) => rejected += 1,
         }
@@ -225,7 +243,7 @@ fn generated_modules_satisfy_checker_evaluator_consistency() {
 #[test]
 fn generated_modules_are_execution_alpha_invariant() {
     for module in generated_modules() {
-        let renamed = alpha_rename_module(&module, &mut HashMap::new());
+        let renamed = alpha_rename_module(&module, &mut HashMap::new(), &mut 0);
         let left_check = check_module(&module);
         let right_check = check_module(&renamed);
         assert_eq!(
@@ -265,4 +283,27 @@ fn runtime_type_validation_rejects_expired_borrow() {
     assert!(
         validate_runtime_value(value, &Type::Ref(RegionId(0)), &outcome.terminal_state).is_err()
     );
+}
+
+#[test]
+fn terminal_resources_match_requires_exact_reachable_set() {
+    let mut state = State::default();
+    state
+        .ownership
+        .insert(ResourceId(0), tipo_core::ResourceState::Owned);
+    state
+        .ownership
+        .insert(ResourceId(1), tipo_core::ResourceState::Owned);
+    assert!(!terminal_resources_match(&state, &Value::Unit));
+    assert!(!terminal_resources_match(
+        &state,
+        &Value::Handle(ResourceId(0))
+    ));
+    state
+        .ownership
+        .insert(ResourceId(1), tipo_core::ResourceState::Deleted);
+    assert!(terminal_resources_match(
+        &state,
+        &Value::Handle(ResourceId(0))
+    ));
 }

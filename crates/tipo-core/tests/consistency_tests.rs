@@ -155,7 +155,13 @@ fn generated_programs_are_unique() {
     );
 }
 
-fn alpha_rename(expr: &Expr, names: &mut HashMap<String, String>) -> Expr {
+fn fresh_alpha_name(base: &str, next: &mut usize) -> String {
+    let name = format!("{base}__alpha_{}", *next);
+    *next += 1;
+    name
+}
+
+fn alpha_rename(expr: &Expr, names: &mut HashMap<String, String>, next: &mut usize) -> Expr {
     let kind = match &expr.kind {
         ExprKind::Int(value) => ExprKind::Int(*value),
         ExprKind::Bool(value) => ExprKind::Bool(*value),
@@ -165,9 +171,9 @@ fn alpha_rename(expr: &Expr, names: &mut HashMap<String, String>) -> Expr {
             ExprKind::Var(names.get(name).cloned().unwrap_or_else(|| name.clone()))
         }
         ExprKind::Lambda { param, body } => {
-            let renamed = format!("{param}__alpha");
+            let renamed = fresh_alpha_name(param, next);
             let previous = names.insert(param.clone(), renamed.clone());
-            let body = alpha_rename(body, names);
+            let body = alpha_rename(body, names, next);
             restore_name(names, param, previous);
             ExprKind::Lambda {
                 param: renamed,
@@ -175,14 +181,14 @@ fn alpha_rename(expr: &Expr, names: &mut HashMap<String, String>) -> Expr {
             }
         }
         ExprKind::Apply { func, arg } => ExprKind::Apply {
-            func: Box::new(alpha_rename(func, names)),
-            arg: Box::new(alpha_rename(arg, names)),
+            func: Box::new(alpha_rename(func, names, next)),
+            arg: Box::new(alpha_rename(arg, names, next)),
         },
         ExprKind::Let { name, value, body } => {
-            let value = alpha_rename(value, names);
-            let renamed = format!("{name}__alpha");
+            let value = alpha_rename(value, names, next);
+            let renamed = fresh_alpha_name(name, next);
             let previous = names.insert(name.clone(), renamed.clone());
-            let body = alpha_rename(body, names);
+            let body = alpha_rename(body, names, next);
             restore_name(names, name, previous);
             ExprKind::Let {
                 name: renamed,
@@ -195,13 +201,16 @@ fn alpha_rename(expr: &Expr, names: &mut HashMap<String, String>) -> Expr {
             then_expr,
             else_expr,
         } => ExprKind::If {
-            cond: Box::new(alpha_rename(cond, names)),
-            then_expr: Box::new(alpha_rename(then_expr, names)),
-            else_expr: Box::new(alpha_rename(else_expr, names)),
+            cond: Box::new(alpha_rename(cond, names, next)),
+            then_expr: Box::new(alpha_rename(then_expr, names, next)),
+            else_expr: Box::new(alpha_rename(else_expr, names, next)),
         },
-        ExprKind::Begin(exprs) => {
-            ExprKind::Begin(exprs.iter().map(|expr| alpha_rename(expr, names)).collect())
-        }
+        ExprKind::Begin(exprs) => ExprKind::Begin(
+            exprs
+                .iter()
+                .map(|expr| alpha_rename(expr, names, next))
+                .collect(),
+        ),
         ExprKind::Move(name) => {
             ExprKind::Move(names.get(name).cloned().unwrap_or_else(|| name.clone()))
         }
@@ -214,9 +223,9 @@ fn alpha_rename(expr: &Expr, names: &mut HashMap<String, String>) -> Expr {
             body,
         } => {
             let owner = names.get(owner).cloned().unwrap_or_else(|| owner.clone());
-            let renamed = format!("{borrower}__alpha");
+            let renamed = fresh_alpha_name(borrower, next);
             let previous = names.insert(borrower.clone(), renamed.clone());
-            let body = alpha_rename(body, names);
+            let body = alpha_rename(body, names, next);
             restore_name(names, borrower, previous);
             ExprKind::WithBorrow {
                 owner,
@@ -246,11 +255,27 @@ fn restore_name(names: &mut HashMap<String, String>, name: &str, previous: Optio
 }
 
 #[test]
+fn alpha_renamer_uses_unique_names_for_shadowed_binders() {
+    let program = parse_program("(let ((x 1)) (let ((x 2)) x))").unwrap();
+    let renamed = alpha_rename(&program, &mut HashMap::new(), &mut 0);
+    let ExprKind::Let {
+        name: outer, body, ..
+    } = &renamed.kind
+    else {
+        panic!("expected outer let");
+    };
+    let ExprKind::Let { name: inner, .. } = &body.kind else {
+        panic!("expected inner let");
+    };
+    assert_ne!(outer, inner);
+}
+
+#[test]
 fn generated_programs_are_alpha_invariant() {
     for source in generated_programs(4, false) {
         let program = parse_program(&source).unwrap();
         let resolved = resolve(&program).unwrap();
-        let renamed = alpha_rename(&program, &mut HashMap::new());
+        let renamed = alpha_rename(&program, &mut HashMap::new(), &mut 0);
         let renamed_resolved = resolve(&renamed).unwrap();
         assert_eq!(
             resolved.kind, renamed_resolved.kind,

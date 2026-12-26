@@ -173,6 +173,84 @@ fn check_live(
     Ok(())
 }
 
+fn result_resource(result: &Result<Value, EvalError>) -> Option<ResourceId> {
+    match result {
+        Ok(Value::Handle(resource)) => Some(*resource),
+        _ => None,
+    }
+}
+
+fn drop_value_if_owned(
+    value: &Value,
+    keep: Option<ResourceId>,
+    state: &mut State,
+    trace: &mut Trace,
+) -> Result<(), EvalError> {
+    let Value::Handle(resource) = value else {
+        return Ok(());
+    };
+    if keep == Some(*resource) {
+        return Ok(());
+    }
+    match state.ownership.get(resource) {
+        Some(ResourceState::Owned) => {
+            if state.active_loans.get(resource).copied().unwrap_or(0) > 0 {
+                trace.push(TraceEvent::DropWhileBorrowed(*resource));
+                state.ownership.insert(*resource, ResourceState::Deleted);
+                return Err(eval_error(format!("drop while borrowed: {resource:?}")));
+            }
+            state.ownership.insert(*resource, ResourceState::Deleted);
+            trace.push(TraceEvent::Drop(*resource));
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn cleanup_frame(
+    keep: Option<ResourceId>,
+    state: &mut State,
+    trace: &mut Trace,
+) -> Result<(), EvalError> {
+    let values = current_frame(state)
+        .values
+        .values()
+        .cloned()
+        .collect::<Vec<_>>();
+    let mut first_error = None;
+    for value in values {
+        if let Err(error) = drop_value_if_owned(&value, keep, state, trace) {
+            if first_error.is_none() {
+                first_error = Some(error);
+            }
+        }
+    }
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
+fn cleanup_globals(
+    keep: Option<ResourceId>,
+    state: &mut State,
+    trace: &mut Trace,
+) -> Result<(), EvalError> {
+    let values = state.globals.values().cloned().collect::<Vec<_>>();
+    let mut first_error = None;
+    for value in values {
+        if let Err(error) = drop_value_if_owned(&value, keep, state, trace) {
+            if first_error.is_none() {
+                first_error = Some(error);
+            }
+        }
+    }
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
 fn eval_expr(
     expr: &ResolvedExpr,
     state: &mut State,
@@ -210,6 +288,8 @@ fn eval_expr(
             state.moved_bindings.remove(&param);
             current_frame(state).values.insert(param, arg);
             let result = eval_expr(&body, state, trace);
+            let keep = result_resource(&result);
+            let cleanup = cleanup_frame(keep, state, trace);
             state.frames = caller_frames;
             match previous_moved {
                 Some(previous) => {
@@ -219,7 +299,11 @@ fn eval_expr(
                     state.moved_bindings.remove(&param);
                 }
             }
-            result
+            match (result, cleanup) {
+                (Err(error), _) => Err(error),
+                (Ok(_), Err(error)) => Err(error),
+                (Ok(value), Ok(())) => Ok(value),
+            }
         }
         ResolvedExprKind::Let {
             binder,
@@ -231,6 +315,12 @@ fn eval_expr(
             let previous_moved = state.moved_bindings.get(binder).copied();
             state.moved_bindings.remove(binder);
             let result = eval_expr(body, state, trace);
+            let keep = result_resource(&result);
+            let bound = current_frame(state).values.get(binder).cloned();
+            let cleanup = bound
+                .as_ref()
+                .map(|value| drop_value_if_owned(value, keep, state, trace))
+                .unwrap_or(Ok(()));
             match previous {
                 Some(previous) => {
                     current_frame(state).values.insert(*binder, previous);
@@ -247,7 +337,11 @@ fn eval_expr(
                     state.moved_bindings.remove(binder);
                 }
             }
-            result
+            match (result, cleanup) {
+                (Err(error), _) => Err(error),
+                (Ok(_), Err(error)) => Err(error),
+                (Ok(value), Ok(())) => Ok(value),
+            }
         }
         ResolvedExprKind::If {
             cond,
@@ -263,9 +357,18 @@ fn eval_expr(
         ResolvedExprKind::Begin(exprs) => {
             let mut first_error = None;
             let mut last = Value::Unit;
-            for expr in exprs {
+            for (index, expr) in exprs.iter().enumerate() {
                 match eval_expr(expr, state, trace) {
-                    Ok(value) => last = value,
+                    Ok(value) => {
+                        let is_last = index + 1 == exprs.len();
+                        if is_last {
+                            last = value;
+                        } else if let Err(error) = drop_value_if_owned(&value, None, state, trace) {
+                            if first_error.is_none() {
+                                first_error = Some(error);
+                            }
+                        }
+                    }
                     Err(error) => {
                         if first_error.is_none() {
                             first_error = Some(error);
@@ -472,6 +575,28 @@ pub fn runtime_value_matches_type(value: &Value, ty: &Type, state: &State) -> bo
     validate_runtime_value(value, ty, state).is_ok()
 }
 
+pub fn live_resources(state: &State) -> HashSet<ResourceId> {
+    state
+        .ownership
+        .iter()
+        .filter_map(|(id, state)| match state {
+            ResourceState::Owned => Some(*id),
+            ResourceState::Deleted => None,
+        })
+        .collect()
+}
+
+pub fn reachable_resources(value: &Value) -> HashSet<ResourceId> {
+    match value {
+        Value::Handle(resource) | Value::Borrow { resource, .. } => HashSet::from([*resource]),
+        _ => HashSet::new(),
+    }
+}
+
+pub fn terminal_resources_match(state: &State, value: &Value) -> bool {
+    live_resources(state) == reachable_resources(value)
+}
+
 pub fn eval(expr: &Expr) -> EvalOutcome {
     let resolved = match resolve(expr) {
         Ok(resolved) => resolved,
@@ -487,6 +612,13 @@ pub fn eval(expr: &Expr) -> EvalOutcome {
     state.frames.push(Frame::default());
     let mut trace = Trace::default();
     let result = eval_expr(&resolved, &mut state, &mut trace);
+    let keep = result_resource(&result);
+    let cleanup = cleanup_frame(keep, &mut state, &mut trace);
+    let result = match (result, cleanup) {
+        (Err(error), _) => Err(error),
+        (Ok(_), Err(error)) => Err(error),
+        (Ok(value), Ok(())) => Ok(value),
+    };
     EvalOutcome {
         result,
         trace,
@@ -533,6 +665,13 @@ pub fn eval_module(module: &Module) -> EvalOutcome {
     let result = match declaration_error {
         Some(result) => result,
         None => eval_expr(&resolved.body, &mut state, &mut trace),
+    };
+    let keep = result_resource(&result);
+    let cleanup = cleanup_globals(keep, &mut state, &mut trace);
+    let result = match (result, cleanup) {
+        (Err(error), _) => Err(error),
+        (Ok(_), Err(error)) => Err(error),
+        (Ok(value), Ok(())) => Ok(value),
     };
     EvalOutcome {
         result,
