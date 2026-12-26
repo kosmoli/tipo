@@ -181,7 +181,7 @@ fn generated_modules() -> Vec<Module> {
             }
         }
     }
-    assert!(sources.len() >= 800, "only {} modules", sources.len());
+    assert_eq!(sources.len(), 904);
     sources
         .into_iter()
         .map(|source| parse_module(&source).unwrap())
