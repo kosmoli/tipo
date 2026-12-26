@@ -128,6 +128,9 @@ pub enum TypeError {
     ClosureNotSupported(BindingId),
     ArityMismatch { expected: usize, found: usize },
     OwnedArgumentRequired,
+    TopLevelAffineResource(BindingId),
+    InvalidHandleOwnership(BindingId),
+    HandleReturnRequiresOwnership,
 }
 
 impl std::fmt::Display for TypeError {
@@ -162,6 +165,18 @@ impl std::fmt::Display for TypeError {
                 )
             }
             TypeError::OwnedArgumentRequired => write!(f, "function requires an owned argument"),
+            TypeError::TopLevelAffineResource(id) => {
+                write!(
+                    f,
+                    "top-level affine resource {id:?} is not supported in M1.3"
+                )
+            }
+            TypeError::InvalidHandleOwnership(id) => {
+                write!(f, "invalid ownership for handle {id:?}")
+            }
+            TypeError::HandleReturnRequiresOwnership => {
+                write!(f, "function returning Handle must return an owned value")
+            }
         }
     }
 }
@@ -235,6 +250,9 @@ impl Checker {
                 match binding.state {
                     BindingState::Owned if binding.ty == Type::Handle => {
                         return Err(TypeError::HandleRequiresMove(*id))
+                    }
+                    BindingState::Plain if binding.ty == Type::Handle => {
+                        return Err(TypeError::InvalidHandleOwnership(*id))
                     }
                     BindingState::Moved => return Err(TypeError::UseAfterMove(*id)),
                     BindingState::Deleted => return Err(TypeError::UseAfterDelete(*id)),
@@ -570,6 +588,9 @@ impl Checker {
                     found: body.ty,
                 });
             }
+            if **result == Type::Handle && body.ownership != Ownership::Owned {
+                return Err(TypeError::HandleReturnRequiresOwnership);
+            }
             return Ok(TypedExpr {
                 kind: TypedExprKind::Lambda {
                     param: *param,
@@ -604,7 +625,7 @@ fn type_contains_region(ty: &Type, region: RegionId) -> bool {
     matches!(ty, Type::Ref(found) if *found == region)
 }
 
-fn type_from_expr(expr: &TypeExpr) -> Result<Type, TypeError> {
+pub(crate) fn type_from_expr(expr: &TypeExpr) -> Result<Type, TypeError> {
     match expr {
         TypeExpr::Int => Ok(Type::Int),
         TypeExpr::Bool => Ok(Type::Bool),
@@ -635,6 +656,9 @@ pub fn check_module(module: &crate::ast::Module) -> Result<TypedModule, TypeErro
     let mut declarations = Vec::with_capacity(resolved.declarations.len());
     for decl in resolved.declarations {
         let ty = type_from_expr(&decl.ty)?;
+        if ty == Type::Handle {
+            return Err(TypeError::TopLevelAffineResource(decl.binder));
+        }
         let value = checker.check_expr_expected(&decl.value, &ty)?;
         checker.global_bindings.insert(decl.binder);
         checker.bindings.insert(

@@ -90,6 +90,7 @@ struct ValidationState {
     deleted: HashSet<ResourceId>,
     loans: HashMap<LoanId, ResourceId>,
     active_by_resource: HashMap<ResourceId, HashSet<LoanId>>,
+    seen_loans: HashSet<LoanId>,
 }
 
 impl ValidationState {
@@ -148,7 +149,7 @@ pub fn validate_trace(trace: &Trace) -> Result<(), TraceValidationError> {
             }
             TraceEvent::BorrowStart { resource, loan } => {
                 state.require_live(*resource)?;
-                if state.loans.contains_key(loan) {
+                if !state.seen_loans.insert(*loan) {
                     return Err(TraceValidationError::DuplicateLoan(*loan));
                 }
                 state.loans.insert(*loan, *resource);

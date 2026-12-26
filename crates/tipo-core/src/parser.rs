@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use tipo_syntax::{parse_all, Datum, DatumKind, Span};
 
 use crate::ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
@@ -173,6 +175,7 @@ pub fn parse_type_expr(datum: &Datum) -> Result<TypeExpr, ParseExprError> {
 pub fn parse_module(input: &str) -> Result<Module, String> {
     let datums = parse_all(input).map_err(|error| error.to_string())?;
     let mut declarations = Vec::new();
+    let mut declared_names = HashSet::new();
     let mut pending: Option<(String, TypeExpr)> = None;
     let mut body = None;
 
@@ -191,6 +194,9 @@ pub fn parse_module(input: &str) -> Result<Module, String> {
             let head = symbol(&items[0]).map_err(|error| error.to_string())?;
             match head {
                 "declare" => {
+                    if body.is_some() {
+                        return Err("declaration after module body".into());
+                    }
                     if pending.is_some() {
                         return Err("declare before previous define".into());
                     }
@@ -200,10 +206,16 @@ pub fn parse_module(input: &str) -> Result<Module, String> {
                     let name = symbol(&items[1])
                         .map_err(|error| error.to_string())?
                         .to_string();
+                    if !declared_names.insert(name.clone()) {
+                        return Err(format!("duplicate declare '{name}'"));
+                    }
                     let ty = parse_type_expr(&items[2]).map_err(|error| error.to_string())?;
                     pending = Some((name, ty));
                 }
                 "define" => {
+                    if body.is_some() {
+                        return Err("declaration after module body".into());
+                    }
                     if items.len() != 3 {
                         return Err("define requires name and value".into());
                     }

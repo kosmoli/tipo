@@ -6,7 +6,10 @@ mod trace;
 mod typecheck;
 
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
-pub use eval::{eval, eval_module, EvalError, EvalOutcome, ResourceState, State, Value};
+pub use eval::{
+    eval, eval_module, runtime_value_matches_type, validate_runtime_value, EvalError, EvalOutcome,
+    Frame, ResourceState, RuntimeTypeError, State, Value,
+};
 pub use parser::{parse_expr, parse_module, parse_type_expr, ParseExprError};
 pub use resolve::{
     resolve, resolve_module, BindingId, ResolveError, ResolvedExpr, ResolvedExprKind,
