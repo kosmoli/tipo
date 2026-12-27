@@ -95,6 +95,76 @@ fn cli_checks_module_with_signature() {
 }
 
 #[test]
+fn cli_verify_erasure_round_trip() {
+    let source = format!(
+        "{}/tipo-m24-erasure-source-{}.scm",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    let certificate = format!(
+        "{}/tipo-m24-erasure-cert-{}.json",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    let contract = format!(
+        "{}/tipo-m24-erasure-contract-{}.scm",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    std::fs::write(&source, "(let ((h (new-handle))) (unit))").unwrap();
+    std::fs::write(
+        &contract,
+        "(contract unit-result (require #t) (ensure (result) (= result (unit))))",
+    )
+    .unwrap();
+    let output = run(&["certify", &source, &contract], "");
+    assert!(output.status.success(), "{:?}", output.stderr);
+    std::fs::write(&certificate, output.stdout).unwrap();
+    let verified = run(&["verify-erasure", &source, &certificate, &contract], "");
+    assert!(verified.status.success(), "{:?}", verified.stderr);
+    let json = String::from_utf8_lossy(&verified.stdout);
+    assert!(json.contains("\"trace_equal\": true"));
+    assert!(json.contains("\"specification_satisfied\": true"));
+    std::fs::remove_file(source).unwrap();
+    std::fs::remove_file(certificate).unwrap();
+    std::fs::remove_file(contract).unwrap();
+}
+
+#[test]
+fn cli_verify_erasure_rejects_forged_certificate() {
+    let source = format!(
+        "{}/tipo-m24-erasure-forged-source-{}.scm",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    let certificate = format!(
+        "{}/tipo-m24-erasure-forged-cert-{}.json",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    let contract = format!(
+        "{}/tipo-m24-erasure-forged-contract-{}.scm",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    std::fs::write(&source, "(let ((h (new-handle))) (unit))").unwrap();
+    std::fs::write(
+        &contract,
+        "(contract unit-result (require #t) (ensure (result) (= result (unit))))",
+    )
+    .unwrap();
+    let output = run(&["forge", &source, &contract, "--kind", "omit-drop"], "");
+    assert!(output.status.success(), "{:?}", output.stderr);
+    std::fs::write(&certificate, output.stdout).unwrap();
+    let verified = run(&["verify-erasure", &source, &certificate, &contract], "");
+    assert!(!verified.status.success());
+    assert!(String::from_utf8_lossy(&verified.stderr).contains("ownership IR digest mismatch"));
+    std::fs::remove_file(source).unwrap();
+    std::fs::remove_file(certificate).unwrap();
+    std::fs::remove_file(contract).unwrap();
+}
+
+#[test]
 fn cli_runs_module_function() {
     let output = run(
         &["run-module"],

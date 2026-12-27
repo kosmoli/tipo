@@ -3,11 +3,14 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as Sha2Digest, Sha256};
 
-use crate::contract::{check_contract, specification_digest, Contract, ContractError};
+use crate::contract::{
+    check_contract, specification_digest, Contract, ContractError, ContractReport,
+};
 use crate::coverage::{check_coverage_expr, CoverageError, CoverageReport};
-use crate::eval::{eval_typed, validate_execution};
+use crate::eval::{eval_typed, validate_execution, EvalOutcome};
 use crate::lower::lower_typed;
 use crate::ownership::{OwnedExpr, OwnedExprKind, OwnedStmt};
+use crate::trace::ValidatedTrace;
 use crate::typecheck::TypedExpr;
 
 pub type Digest = [u8; 32];
@@ -90,6 +93,7 @@ pub enum CertificateError {
     CoverageDigestMismatch,
     Coverage(CoverageError),
     Contract(ContractError),
+    ErasureMismatch(String),
     Execution(String),
 }
 
@@ -108,6 +112,7 @@ impl fmt::Display for CertificateError {
             CertificateError::CoverageDigestMismatch => write!(f, "coverage digest mismatch"),
             CertificateError::Coverage(error) => write!(f, "coverage failure: {error}"),
             CertificateError::Contract(error) => write!(f, "contract failure: {error}"),
+            CertificateError::ErasureMismatch(message) => write!(f, "erasure mismatch: {message}"),
             CertificateError::Execution(error) => {
                 write!(f, "execution validation failure: {error}")
             }
@@ -127,6 +132,16 @@ pub struct CertificateReport {
     pub result_type: String,
     pub specification_bound: bool,
     pub specification_satisfied: bool,
+}
+
+pub struct ProgramCorrect {
+    pub report: CertificateReport,
+    pub specification_digest: Digest,
+    pub typed: TypedExpr,
+    pub ownership_ir: OwnedExpr,
+    pub outcome: EvalOutcome,
+    pub validated_trace: ValidatedTrace,
+    pub contract_report: ContractReport,
 }
 
 fn digest_bytes(bytes: &[u8]) -> Digest {
@@ -355,12 +370,12 @@ pub fn forge_certificate(
     certificate
 }
 
-pub fn check_certificate(
+pub fn check_program_correct(
     typed: &TypedExpr,
     env: &Env,
     contract: &Contract,
     certificate: &Certificate,
-) -> Result<CertificateReport, CertificateError> {
+) -> Result<ProgramCorrect, CertificateError> {
     if certificate.version != CERTIFICATE_VERSION {
         return Err(CertificateError::VersionMismatch);
     }
@@ -393,9 +408,10 @@ pub fn check_certificate(
         return Err(CertificateError::CoverageDigestMismatch);
     }
     let outcome = eval_typed(typed);
-    validate_execution(&outcome, &typed.ty).map_err(CertificateError::Execution)?;
+    let validated_trace =
+        validate_execution(&outcome, &typed.ty).map_err(CertificateError::Execution)?;
     let contract_report = check_contract(typed, contract).map_err(CertificateError::Contract)?;
-    Ok(CertificateReport {
+    let report = CertificateReport {
         typed_ir_digest,
         ownership_ir_digest,
         coverage_digest,
@@ -405,5 +421,23 @@ pub fn check_certificate(
         specification_bound: true,
         specification_satisfied: contract_report.require_satisfied
             && contract_report.ensure_satisfied,
+    };
+    Ok(ProgramCorrect {
+        report,
+        specification_digest: certificate.specification_digest,
+        typed: typed.clone(),
+        ownership_ir: ir,
+        outcome,
+        validated_trace,
+        contract_report,
     })
+}
+
+pub fn check_certificate(
+    typed: &TypedExpr,
+    env: &Env,
+    contract: &Contract,
+    certificate: &Certificate,
+) -> Result<CertificateReport, CertificateError> {
+    Ok(check_program_correct(typed, env, contract, certificate)?.report)
 }

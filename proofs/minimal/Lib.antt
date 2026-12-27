@@ -1020,3 +1020,25 @@ coveredBeginDropLowering =
     accounted-nil
     beginDropLowering
     (accounted-deleted mem-head accounted-nil)
+
+data SemanticSafety : Ops → State → RVal → State → List Nat → Type 0 where
+  semantic-safe :
+    {ops : Ops} {s sf : State} {v : RVal} {allowed : List Nat} {outcome : Outcome} →
+    (run : RawRuns ops s outcome) →
+    NoDuplicateFreeFrom s.deleted (runTrace run) →
+    LiveRVal v sf →
+    Accounted allowed sf.allocated sf.deleted →
+    SemanticSafety ops s v sf allowed
+
+programCorrectSemanticSafety :
+  {ctx ctx' : Ctx} {e : Expr} {s sf : State} {ops : Ops} {v : RVal}
+  {outcome : Outcome} →
+  CoveredLower ctx e s ops v sf ctx' →
+  (run : RawRuns ops s outcome) →
+  SemanticSafety ops s v sf (append Nat (ownedIds ctx') (escape v))
+programCorrectSemanticSafety (covered-lower input lowering output) run =
+  semantic-safe
+    run
+    (well_typed_raw_sound (loweringWellTyped lowering) run).1
+    (loweringResultLive lowering)
+    output

@@ -7,7 +7,7 @@ use tipo_core::{
     check, check_certificate, check_contract, check_module, check_resolved, eval, eval_module,
     eval_typed, eval_typed_module, forge_certificate, generate_certificate, no_double_delete,
     parse_contract, parse_module, parse_program, resolve, resource_safe, validate_execution,
-    Certificate, Env, EvalOutcome, Forgery, Type,
+    verify_erasure, Certificate, Env, EvalOutcome, Forgery, Type,
 };
 
 fn read_input(path: Option<&str>) -> Result<String, String> {
@@ -72,7 +72,7 @@ fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         return Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|forge> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge> [args]".into(),
         );
     }
     let mode = args[0].as_str();
@@ -105,7 +105,7 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
 
-    if mode == "verify" {
+    if matches!(mode, "verify" | "verify-erasure") {
         let source = args
             .get(1)
             .ok_or_else(|| "missing source file".to_string())?;
@@ -126,11 +126,19 @@ fn run() -> Result<(), String> {
                 .map_err(|error| format!("{certificate_path}: {error}"))?,
         )
         .map_err(|error| format!("invalid certificate JSON: {error}"))?;
-        let report = check_certificate(&typed, &Env::default(), &contract, &certificate)
-            .map_err(|error| error.to_string())?;
+        let value = if mode == "verify" {
+            let report = check_certificate(&typed, &Env::default(), &contract, &certificate)
+                .map_err(|error| error.to_string())?;
+            serde_json::to_value(report)
+        } else {
+            let report = verify_erasure(&typed, &contract, &certificate)
+                .map_err(|error| error.to_string())?;
+            serde_json::to_value(report)
+        }
+        .map_err(|error| error.to_string())?;
         println!(
             "{}",
-            serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
+            serde_json::to_string_pretty(&value).map_err(|error| error.to_string())?
         );
         return Ok(());
     }
@@ -165,7 +173,7 @@ fn run() -> Result<(), String> {
         }
         "run-raw-module" => raw_execute(eval_module(&parse_module(&input)?)),
         _ => Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|forge> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge> [args]".into(),
         ),
     }
 }

@@ -25,18 +25,18 @@ pub enum Value {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum ResourceState {
     Owned,
     Deleted,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Frame {
     pub values: HashMap<BindingId, Value>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct State {
     pub globals: HashMap<BindingId, Value>,
     pub frames: Vec<Frame>,
@@ -48,7 +48,7 @@ pub struct State {
     pub next_loan_id: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct EvalError {
     pub message: String,
 }
@@ -61,7 +61,7 @@ impl std::fmt::Display for EvalError {
 
 impl std::error::Error for EvalError {}
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct EvalOutcome {
     pub result: Result<Value, EvalError>,
     pub trace: Trace,

@@ -7,7 +7,7 @@ pub struct ResourceId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct LoanId(pub u64);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum TraceEvent {
     Allocate(ResourceId),
     Move(ResourceId),
@@ -27,7 +27,7 @@ pub enum TraceEvent {
     UseAfterBorrowEnd { resource: ResourceId, loan: LoanId },
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct Trace {
     pub events: Vec<TraceEvent>,
 }

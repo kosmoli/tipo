@@ -1,0 +1,129 @@
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as Sha2Digest, Sha256};
+
+use crate::certificate::{
+    check_program_correct, digest_ownership, digest_typed, Certificate, CertificateError, Digest,
+    Env, ProgramCorrect,
+};
+use crate::contract::{check_contract, specification_digest, Contract};
+use crate::eval::{
+    eval_typed, runtime_value_matches_type, terminal_resources_match, validate_execution,
+    EvalOutcome,
+};
+use crate::lower::lower_typed;
+use crate::trace::validate_trace;
+use crate::typecheck::TypedExpr;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SemanticSafety {
+    pub trace_safe: bool,
+    pub runtime_type_safe: bool,
+    pub terminal_resources_match: bool,
+    pub specification_satisfied: bool,
+}
+
+impl SemanticSafety {
+    pub fn all(&self) -> bool {
+        self.trace_safe
+            && self.runtime_type_safe
+            && self.terminal_resources_match
+            && self.specification_satisfied
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ErasedProgram {
+    pub typed_ir_digest: Digest,
+    pub ownership_ir_digest: Digest,
+    pub specification_digest: Digest,
+    pub computational_digest: Digest,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ErasureReport {
+    pub erased: ErasedProgram,
+    pub trace_equal: bool,
+    pub result_equal: bool,
+    pub terminal_state_equal: bool,
+    pub semantic_safety: SemanticSafety,
+}
+
+pub fn computational_digest(outcome: &EvalOutcome) -> Digest {
+    let bytes = serde_json::to_vec(outcome).expect("evaluation outcome must serialize");
+    Sha256::digest(bytes).into()
+}
+
+pub fn derive_semantic_safety(correct: &ProgramCorrect) -> SemanticSafety {
+    let result = correct.outcome.result.as_ref().ok();
+    SemanticSafety {
+        trace_safe: validate_trace(&correct.outcome.trace).is_ok(),
+        runtime_type_safe: result
+            .map(|value| {
+                runtime_value_matches_type(
+                    value,
+                    &correct.typed.ty,
+                    &correct.outcome.terminal_state,
+                )
+            })
+            .unwrap_or(false),
+        terminal_resources_match: result
+            .map(|value| terminal_resources_match(&correct.outcome.terminal_state, value))
+            .unwrap_or(false),
+        specification_satisfied: correct.contract_report.require_satisfied
+            && correct.contract_report.ensure_satisfied,
+    }
+}
+
+pub fn erase_program_correct(correct: &ProgramCorrect) -> ErasedProgram {
+    ErasedProgram {
+        typed_ir_digest: digest_typed(&correct.typed),
+        ownership_ir_digest: digest_ownership(&correct.ownership_ir),
+        specification_digest: correct.specification_digest,
+        computational_digest: computational_digest(&correct.outcome),
+    }
+}
+
+pub fn verify_erasure(
+    typed: &TypedExpr,
+    contract: &Contract,
+    certificate: &Certificate,
+) -> Result<ErasureReport, CertificateError> {
+    let correct = check_program_correct(typed, &Env::default(), contract, certificate)?;
+    let erased = erase_program_correct(&correct);
+    let outcome = eval_typed(typed);
+    validate_execution(&outcome, &typed.ty).map_err(CertificateError::Execution)?;
+    check_contract(typed, contract).map_err(CertificateError::Contract)?;
+    let ir = lower_typed(typed);
+    let recomputed = ErasedProgram {
+        typed_ir_digest: digest_typed(typed),
+        ownership_ir_digest: digest_ownership(&ir),
+        specification_digest: specification_digest(contract),
+        computational_digest: computational_digest(&outcome),
+    };
+    if erased != recomputed {
+        return Err(CertificateError::ErasureMismatch(
+            "erased commitments changed after re-execution".into(),
+        ));
+    }
+    let trace_equal = correct.outcome.trace == outcome.trace;
+    let result_equal = correct.outcome.result == outcome.result;
+    let terminal_state_equal = correct.outcome.terminal_state == outcome.terminal_state;
+    if !trace_equal || !result_equal || !terminal_state_equal {
+        return Err(CertificateError::ErasureMismatch(
+            "computational evidence changed after proof erasure".into(),
+        ));
+    }
+    let semantic_safety = derive_semantic_safety(&correct);
+    if !semantic_safety.all() {
+        return Err(CertificateError::ErasureMismatch(
+            "semantic safety is incomplete".into(),
+        ));
+    }
+    Ok(ErasureReport {
+        erased: recomputed,
+        trace_equal,
+        result_equal,
+        terminal_state_equal,
+        semantic_safety,
+    })
+}

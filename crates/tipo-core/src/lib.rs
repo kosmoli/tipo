@@ -8,15 +8,16 @@ mod lower;
 mod ownership;
 mod parser;
 mod resolve;
+mod safety;
 mod trace;
 mod typecheck;
 
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
 pub use certificate::{
-    check_certificate, digest_coverage, digest_ownership, digest_to_hex, digest_typed,
-    forge_certificate, generate_certificate, parse_digest_hex, required_obligations, Certificate,
-    CertificateError, CertificateReport, Digest, Env, Forgery, ProofObligation,
-    CERTIFICATE_THEOREM, CERTIFICATE_VERSION,
+    check_certificate, check_program_correct, digest_coverage, digest_ownership, digest_to_hex,
+    digest_typed, forge_certificate, generate_certificate, parse_digest_hex, required_obligations,
+    Certificate, CertificateError, CertificateReport, Digest, Env, Forgery, ProgramCorrect,
+    ProofObligation, CERTIFICATE_THEOREM, CERTIFICATE_VERSION,
 };
 pub use contract::{
     check_contract, parse_contract, specification_digest, Contract, ContractError, ContractExpr,
@@ -40,6 +41,10 @@ pub use parser::{parse_expr, parse_module, parse_type_expr, ParseExprError};
 pub use resolve::{
     resolve, resolve_module, BindingId, ResolveError, ResolvedExpr, ResolvedExprKind,
     ResolvedModule, ResolvedModuleDecl,
+};
+pub use safety::{
+    computational_digest, derive_semantic_safety, erase_program_correct, verify_erasure,
+    ErasedProgram, ErasureReport, SemanticSafety,
 };
 pub use trace::{
     no_double_delete, replay_trace, resource_safe, validate_trace, LoanId, ResourceId, Trace,
