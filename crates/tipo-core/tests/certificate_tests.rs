@@ -92,6 +92,46 @@ fn wrong_specification_is_rejected() {
 }
 
 #[test]
+fn unsupported_version_is_rejected() {
+    let typed = typed("(let ((h (new-handle))) (unit))");
+    let env = Env::default();
+    let mut cert = generate_certificate(&typed, &env, spec());
+    cert.version += 1;
+    assert!(matches!(
+        check_certificate(&typed, &env, spec(), &cert),
+        Err(CertificateError::VersionMismatch)
+    ));
+}
+
+#[test]
+fn typed_ir_digest_mismatch_is_rejected() {
+    let typed = typed("(let ((h (new-handle))) (unit))");
+    let env = Env::default();
+    let mut cert = generate_certificate(&typed, &env, spec());
+    cert.typed_ir_digest[0] ^= 0xff;
+    assert!(matches!(
+        check_certificate(&typed, &env, spec(), &cert),
+        Err(CertificateError::TypedIrDigestMismatch)
+    ));
+}
+
+#[test]
+fn invalid_execution_certificate_is_rejected() {
+    let typed = tipo_core::TypedExpr {
+        kind: tipo_core::TypedExprKind::NewHandle,
+        ty: tipo_core::Type::Unit,
+        ownership: tipo_core::Ownership::Owned,
+        span: tipo_syntax::Span { start: 0, end: 1 },
+    };
+    let env = Env::default();
+    let cert = generate_certificate(&typed, &env, spec());
+    assert!(matches!(
+        check_certificate(&typed, &env, spec(), &cert),
+        Err(CertificateError::Execution(_))
+    ));
+}
+
+#[test]
 fn certificate_json_round_trip_preserves_verification() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();

@@ -1,4 +1,4 @@
-# M2.1 formalization matrix
+# M2.2 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -14,6 +14,8 @@
 | Rust ownership/borrow safety | Tested | Resource, module, and generated-program tests |
 | PureDrop scheduling | Tested | Explicit Ownership IR cleanup plans plus scope/parameter/temporary/raw-error cases |
 | Rust lowering coverage | Tested | `check_coverage_expr` and `check_coverage_module` reject missing, duplicate, and misplaced cleanup |
+| Independent derivation checker | Tested | Certificate forgery suite rejects omitted drop, tampered lowering, forged coverage, environment, obligation, and specification changes |
+| Certificate JSON round-trip | Tested | Serialized certificates verify identically after decoding |
 | Terminal reachability | Tested | 4,000 expressions, 904 modules, and 128 handle-return modules |
 | Trace/terminal consistency | Tested | `replay_trace` and `validate_execution` compare replayed and runtime liveness |
 | Runtime result type validity | Tested | `validate_runtime_value` and module property tests |
@@ -23,8 +25,10 @@
 | General borrow safety | Deferred | Requires expression-level AnTT semantics |
 | PureDrop has no external effect | Partially tested | Trace model records only `Drop`; no external-effect model yet |
 | Checker/evaluator correctness | Deferred | Requires a separate correctness relation |
+| Specification satisfaction | Deferred | M2.3 contract parsing and semantic binding |
+| Module certificates | Deferred | Current certificate CLI covers expressions only |
 
 The AnTT development proves an abstract operation machine and a minimal
-expression-lowering contract. It does not prove the Rust resolver, checker,
-Ownership IR lowering, coverage checker, evaluator, trace validator,
-certificate checker, or backend.
+expression-lowering contract. M2.2 adds an executable independent derivation
+checker, but does not prove the Rust resolver, checker, Ownership IR lowering,
+coverage checker, derivation checker, specification satisfaction, or backend.

@@ -1,4 +1,4 @@
-# M2.1 Ownership IR
+# M2.2 Ownership IR
 
 ## Role
 
@@ -52,6 +52,13 @@ Public `eval` and `eval_module` lower Resolved AST and execute the Ownership IR.
 Checked CLI execution lowers the already-checked Typed Core with `eval_typed` or
 `eval_typed_module`, then applies trace replay, runtime type, and terminal
 resource validation.
+
+## Certificate binding
+
+M2.2 certificates commit to the Typed IR digest, canonical Ownership IR digest,
+and coverage digest. The independent checker recomputes all three from the
+authoritative Typed Core; it never trusts a submitted lowering. See
+`specs/certificate.md`.
 
 ## Proof boundary
 

@@ -54,3 +54,7 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-048 | Cleanup coverage is recomputed from Typed Core and compared bijectively with IR cleanup nodes. |
 | ADR-049 | AnTT `CoveredLower` certificates require terminal accounting for every allocated resource. |
 | ADR-050 | The Rust Ownership IR and coverage checker remain tested, not proved. |
+| ADR-051 | Certificates commit to digests and obligations; the checker recomputes canonical artifacts from authoritative Typed Core. |
+| ADR-052 | The untrusted generator is never consulted by the independent checker. |
+| ADR-053 | M2.2 binds an external specification digest but does not yet claim specification satisfaction. |
+| ADR-054 | Certificate CLI coverage is expression-only; module certificates are deferred. |

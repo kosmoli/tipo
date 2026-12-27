@@ -1,4 +1,4 @@
-# M2.1 proof interface
+# M2.2 proof interface
 
 ## Top-level checker interface
 
@@ -53,9 +53,10 @@ enum ProofObligation {
 }
 ```
 
-M2.1 does not implement the certificate checker. It freezes the interface,
-proves total raw execution for the unified free-operation machine, and adds a
-minimal expression-lowering contract with explicit terminal accounting.
+M2.2 implements an executable derivation checker for the current expression
+subset. It recomputes Typed/Ownership IR digests, cleanup coverage, and execution
+validation from authoritative inputs. Specification satisfaction remains
+deferred to M2.3.
 
 ## M0.2 theorem
 
@@ -99,9 +100,21 @@ the contract.
 The contract is proved for a minimal expression language. It does not prove the
 Rust lowering, functions, borrows, raw errors, or lowering uniqueness.
 
+## M2.2 derivation checker
+
+The implemented certificate is a digest-and-obligation commitment. The checker
+does not trust a submitted Ownership IR; it lowers the authoritative Typed Core
+again and compares digests and coverage. See `specs/certificate.md` for the
+schema, rejection order, CLI, and current `Satisfies` limitation.
+
+The checker accepts only the current obligation set:
+`WellTyped`, `OwnershipSafe`, `BorrowSafe`, `EffectSafe`, and
+`LoweringCovered`. A successful report binds the external specification digest
+but reports `specification_satisfied=false` until M2.3.
+
 ## Scope boundary
 
 The AnTT development proves an abstract allocation/free machine and the minimal
-expression-lowering contract. It does
-not yet prove the Rust checker, source-to-IR lowering, macro expander,
-certificate checker, or C backend.
+expression-lowering contract. M2.2 adds an executable independent derivation
+checker, but does not yet prove that checker, specification satisfaction, the
+macro expander, or C backend.
