@@ -16,15 +16,32 @@ data Event : Type 0 where
   ev-delete : Nat → Event
   ev-drop : Nat → Event
   ev-double-delete : Nat → Event
+  ev-double-drop : Nat → Event
   ev-invalid-delete : Nat → Event
+  ev-invalid-drop : Nat → Event
 
 abbrev Trace : Type 0
 Trace = List Event
 
+data FreeKind : Type 0 where
+  explicit-delete : FreeKind
+  implicit-drop : FreeKind
+
+freeEvent : FreeKind → Nat → Event
+freeEvent explicit-delete id = ev-delete id
+freeEvent implicit-drop id = ev-drop id
+
+doubleFreeEvent : FreeKind → Nat → Event
+doubleFreeEvent explicit-delete id = ev-double-delete id
+doubleFreeEvent implicit-drop id = ev-double-drop id
+
+invalidFreeEvent : FreeKind → Nat → Event
+invalidFreeEvent explicit-delete id = ev-invalid-delete id
+invalidFreeEvent implicit-drop id = ev-invalid-drop id
+
 data Op : Type 0 where
   alloc : Op
-  delete : Nat → Op
-  drop : Nat → Op
+  free : FreeKind → Nat → Op
 
 abbrev Ops : Type 0
 Ops = List Op
@@ -39,8 +56,8 @@ initial = record { nextId = zero; allocated = nil; deleted = nil }
 
 data Outcome : Type 0 where
   ok : State → Outcome
-  double-delete : Nat → Outcome
-  invalid-delete : Nat → Outcome
+  double-free : FreeKind → Nat → Outcome
+  invalid-free : FreeKind → Nat → Outcome
 
 data Mem : Nat → List Nat → Type 0 where
   mem-head : {id : Nat} {rest : List Nat} → Mem id (cons id rest)
@@ -49,6 +66,77 @@ data Mem : Nat → List Nat → Type 0 where
 
 abbrev NotMem : Nat → List Nat → Type 0
 NotMem id xs = Mem id xs → ⊥
+
+data NatEq : Nat → Nat → Type 0 where
+  eq-refl : {n : Nat} → NatEq n n
+
+eqSucInj : {i j : Nat} → NatEq (suc i) (suc j) → NatEq i j
+eqSucInj eq-refl = eq-refl
+
+data EqDec : Nat → Nat → Type 0 where
+  eq-yes : {n : Nat} → EqDec n n
+  eq-no : {i j : Nat} → (NatEq i j → ⊥) → EqDec i j
+
+eqDecSuc : {i j : Nat} → EqDec i j → EqDec (suc i) (suc j)
+eqDecSuc eq-yes = eq-yes
+eqDecSuc (eq-no neq) = eq-no (λ h. neq (eqSucInj h))
+
+eqDec : (i j : Nat) → EqDec i j
+eqDec zero zero = eq-yes
+eqDec zero (suc j) = eq-no (λ h. elim h [ ])
+eqDec (suc i) zero = eq-no (λ h. elim h [ ])
+eqDec (suc i) (suc j) = eqDecSuc (eqDec i j)
+
+data DecMem : Nat → List Nat → Type 0 where
+  dec-mem-yes : {id : Nat} {xs : List Nat} → Mem id xs → DecMem id xs
+  dec-mem-no : {id : Nat} {xs : List Nat} → NotMem id xs → DecMem id xs
+
+memZeroSucTail : {y : Nat} {rest : List Nat} →
+  Mem zero (cons (suc y) rest) → Mem zero rest
+memZeroSucTail (mem-tail mem) = mem
+
+memSucZeroTail : {i : Nat} {rest : List Nat} →
+  Mem (suc i) (cons zero rest) → Mem (suc i) rest
+memSucZeroTail (mem-tail mem) = mem
+
+memSucSucTailNe : {i j : Nat} {rest : List Nat} →
+  (NatEq i j → ⊥) →
+  Mem (suc i) (cons (suc j) rest) → Mem (suc i) rest
+memSucSucTailNe neq mem-head = elim (neq eq-refl) [ ]
+memSucSucTailNe neq (mem-tail mem) = mem
+
+notMemZeroConsSuc : {y : Nat} {rest : List Nat} →
+  NotMem zero rest → NotMem zero (cons (suc y) rest)
+notMemZeroConsSuc notMem mem = notMem (memZeroSucTail mem)
+
+notMemSucConsZero : {i : Nat} {rest : List Nat} →
+  NotMem (suc i) rest → NotMem (suc i) (cons zero rest)
+notMemSucConsZero notMem mem = notMem (memSucZeroTail mem)
+
+memDecZeroConsSuc : {y : Nat} {rest : List Nat} →
+  DecMem zero rest → DecMem zero (cons (suc y) rest)
+memDecZeroConsSuc (dec-mem-yes mem) = dec-mem-yes (mem-tail mem)
+memDecZeroConsSuc (dec-mem-no notMem) = dec-mem-no (notMemZeroConsSuc notMem)
+
+memDecSucConsZero : {i : Nat} {rest : List Nat} →
+  DecMem (suc i) rest → DecMem (suc i) (cons zero rest)
+memDecSucConsZero (dec-mem-yes mem) = dec-mem-yes (mem-tail mem)
+memDecSucConsZero (dec-mem-no notMem) = dec-mem-no (notMemSucConsZero notMem)
+
+memDecSucConsSuc : {i j : Nat} {rest : List Nat} →
+  EqDec i j → DecMem (suc i) rest → DecMem (suc i) (cons (suc j) rest)
+memDecSucConsSuc eq-yes tail = dec-mem-yes mem-head
+memDecSucConsSuc (eq-no neq) (dec-mem-yes mem) = dec-mem-yes (mem-tail mem)
+memDecSucConsSuc (eq-no neq) (dec-mem-no notMem) =
+  dec-mem-no (λ h. notMem (memSucSucTailNe neq h))
+
+memDec : (id : Nat) → (xs : List Nat) → DecMem id xs
+memDec id nil = dec-mem-no (λ h. elim h [ ])
+memDec zero (cons zero rest) = dec-mem-yes mem-head
+memDec zero (cons (suc y) rest) = memDecZeroConsSuc (memDec zero rest)
+memDec (suc i) (cons zero rest) = memDecSucConsZero (memDec (suc i) rest)
+memDec (suc i) (cons (suc j) rest) =
+  memDecSucConsSuc (eqDec i j) (memDec (suc i) rest)
 
 data NoDuplicates : List Nat → Type 0 where
   unique-nil : NoDuplicates nil
@@ -84,15 +172,10 @@ data RawStep : Op → State → State → Type 0 where
         nextId = suc s.nextId;
         allocated = cons s.nextId s.allocated;
       })
-  raw-delete : {id : Nat} {s : State} →
+  raw-free : {kind : FreeKind} {id : Nat} {s : State} →
     Mem id s.allocated →
     NotMem id s.deleted →
-    RawStep (delete id) s
-      (record s { deleted = cons id s.deleted })
-  raw-drop : {id : Nat} {s : State} →
-    Mem id s.allocated →
-    NotMem id s.deleted →
-    RawStep (drop id) s
+    RawStep (free kind id) s
       (record s { deleted = cons id s.deleted })
 
 subsetInsert : {xs ys : List Nat} {y : Nat} →
@@ -172,9 +255,7 @@ rawStepPreservesWellFormed : {op : Op} {s mid : State} →
   WellFormedState mid
 rawStepPreservesWellFormed raw-alloc wf =
   rawAllocPreservesWellFormed wf
-rawStepPreservesWellFormed (raw-delete mem notMem) wf =
-  rawDeletePreservesWellFormed mem notMem wf
-rawStepPreservesWellFormed (raw-drop mem notMem) wf =
+rawStepPreservesWellFormed (raw-free mem notMem) wf =
   rawDeletePreservesWellFormed mem notMem wf
 
 initialWellFormed : WellFormedState initial
@@ -182,8 +263,8 @@ initialWellFormed = well-formed unique-nil unique-nil subset-nil all-below-nil
 
 stepEvent : (op : Op) → {s mid : State} → RawStep op s mid → Event
 stepEvent alloc {s} raw-alloc = ev-allocate s.nextId
-stepEvent (delete id) (raw-delete mem notMem) = ev-delete id
-stepEvent (drop id) (raw-drop mem notMem) = ev-drop id
+stepEvent (free explicit-delete id) (raw-free mem notMem) = ev-delete id
+stepEvent (free implicit-drop id) (raw-free mem notMem) = ev-drop id
 
 data RawOk : Ops → State → State → Type 0 where
   raw-ok-nil : {s : State} → RawOk nil s s
@@ -195,21 +276,21 @@ data RawOk : Ops → State → State → Type 0 where
 data RawRuns : Ops → State → Outcome → Type 0 where
   raw-success : {ops : Ops} {s final : State} →
     RawOk ops s final → RawRuns ops s (ok final)
-  raw-double-stop : (id : Nat) {ops : Ops} {s : State} →
+  raw-double-stop : (kind : FreeKind) (id : Nat) {ops : Ops} {s : State} →
     Mem id s.allocated →
     Mem id s.deleted →
-    RawRuns (cons (delete id) ops) s (double-delete id)
-  raw-double-next : {op : Op} {ops : Ops} {s mid : State} {id : Nat} →
+    RawRuns (cons (free kind id) ops) s (double-free kind id)
+  raw-double-next : {op : Op} {ops : Ops} {s mid : State} {kind : FreeKind} {id : Nat} →
     RawStep op s mid →
-    RawRuns ops mid (double-delete id) →
-    RawRuns (cons op ops) s (double-delete id)
-  raw-invalid-stop : (id : Nat) {ops : Ops} {s : State} →
+    RawRuns ops mid (double-free kind id) →
+    RawRuns (cons op ops) s (double-free kind id)
+  raw-invalid-stop : (kind : FreeKind) (id : Nat) {ops : Ops} {s : State} →
     NotMem id s.allocated →
-    RawRuns (cons (delete id) ops) s (invalid-delete id)
-  raw-invalid-next : {op : Op} {ops : Ops} {s mid : State} {id : Nat} →
+    RawRuns (cons (free kind id) ops) s (invalid-free kind id)
+  raw-invalid-next : {op : Op} {ops : Ops} {s mid : State} {kind : FreeKind} {id : Nat} →
     RawStep op s mid →
-    RawRuns ops mid (invalid-delete id) →
-    RawRuns (cons op ops) s (invalid-delete id)
+    RawRuns ops mid (invalid-free kind id) →
+    RawRuns (cons op ops) s (invalid-free kind id)
 
 okTrace : {ops : Ops} {s final : State} → RawOk ops s final → Trace
 okTrace raw-ok-nil = nil
@@ -218,10 +299,30 @@ okTrace (raw-ok-cons step rest) = cons (stepEvent _ step) (okTrace rest)
 runTrace : {ops : Ops} {s : State} {outcome : Outcome} →
   RawRuns ops s outcome → Trace
 runTrace (raw-success run) = okTrace run
-runTrace (raw-double-stop id mem memDeleted) = cons (ev-double-delete id) nil
+runTrace (raw-double-stop explicit-delete id mem memDeleted) =
+  cons (ev-double-delete id) nil
+runTrace (raw-double-stop implicit-drop id mem memDeleted) =
+  cons (ev-double-drop id) nil
 runTrace (raw-double-next step rest) = cons (stepEvent _ step) (runTrace rest)
-runTrace (raw-invalid-stop id notAllocated) = cons (ev-invalid-delete id) nil
+runTrace (raw-invalid-stop explicit-delete id notAllocated) =
+  cons (ev-invalid-delete id) nil
+runTrace (raw-invalid-stop implicit-drop id notAllocated) =
+  cons (ev-invalid-drop id) nil
 runTrace (raw-invalid-next step rest) = cons (stepEvent _ step) (runTrace rest)
+
+rawStepNext : {op : Op} {ops : Ops} {s mid : State} {outcome : Outcome} →
+  RawStep op s mid →
+  RawRuns ops mid outcome →
+  RawRuns (cons op ops) s outcome
+rawStepNext step (raw-success rest) = raw-success (raw-ok-cons step rest)
+rawStepNext step (raw-double-stop kind id mem memDeleted) =
+  raw-double-next step (raw-double-stop kind id mem memDeleted)
+rawStepNext step (raw-double-next step' rest) =
+  raw-double-next step (raw-double-next step' rest)
+rawStepNext step (raw-invalid-stop kind id notAllocated) =
+  raw-invalid-next step (raw-invalid-stop kind id notAllocated)
+rawStepNext step (raw-invalid-next step' rest) =
+  raw-invalid-next step (raw-invalid-next step' rest)
 
 data WellTypedFrom : State → Ops → State → Type 0 where
   wt-nil : {s : State} → WellTypedFrom s nil s
@@ -234,16 +335,11 @@ data WellTypedFrom : State → Ops → State → Type 0 where
       ops
       final →
     WellTypedFrom s (cons alloc ops) final
-  wt-delete : {id : Nat} {s : State} {ops : Ops} {final : State} →
+  wt-free : {kind : FreeKind} {id : Nat} {s : State} {ops : Ops} {final : State} →
     Mem id s.allocated →
     NotMem id s.deleted →
     WellTypedFrom (record s { deleted = cons id s.deleted }) ops final →
-    WellTypedFrom s (cons (delete id) ops) final
-  wt-drop : {id : Nat} {s : State} {ops : Ops} {final : State} →
-    Mem id s.allocated →
-    NotMem id s.deleted →
-    WellTypedFrom (record s { deleted = cons id s.deleted }) ops final →
-    WellTypedFrom s (cons (drop id) ops) final
+    WellTypedFrom s (cons (free kind id) ops) final
 
 wellTypedPreservesWellFormed :
   {ops : Ops} {s final : State} →
@@ -253,9 +349,7 @@ wellTypedPreservesWellFormed :
 wellTypedPreservesWellFormed wt-nil wf = wf
 wellTypedPreservesWellFormed (wt-alloc ih) wf =
   wellTypedPreservesWellFormed ih (rawAllocPreservesWellFormed wf)
-wellTypedPreservesWellFormed (wt-delete mem notMem ih) wf =
-  wellTypedPreservesWellFormed ih (rawDeletePreservesWellFormed mem notMem wf)
-wellTypedPreservesWellFormed (wt-drop mem notMem ih) wf =
+wellTypedPreservesWellFormed (wt-free mem notMem ih) wf =
   wellTypedPreservesWellFormed ih (rawDeletePreservesWellFormed mem notMem wf)
 
 data Finished : Outcome → State → Type 0 where
@@ -278,6 +372,14 @@ data NoDuplicateFreeFrom : List Nat → Trace → Type 0 where
 abbrev ResourceSafe : Trace → Type 0
 ResourceSafe trace = NoDuplicateFreeFrom nil trace
 
+ndFree : (kind : FreeKind) → {id : Nat} {deleted : List Nat} {rest : Trace} →
+  NotMem id deleted →
+  NoDuplicateFreeFrom (cons id deleted) rest →
+  NoDuplicateFreeFrom deleted (cons (freeEvent kind id) rest)
+unfolding freeEvent
+ndFree explicit-delete notMem rest = nd-delete notMem rest
+ndFree implicit-drop notMem rest = nd-drop notMem rest
+
 well_typed_raw_sound :
   {ops : Ops} {s final : State} {outcome : Outcome} →
   WellTypedFrom s ops final →
@@ -295,31 +397,25 @@ well_typed_raw_sound (wt-alloc {s} ih)
 well_typed_raw_sound (wt-alloc {s} ih)
     (raw-invalid-next raw-alloc bad) =
   elim (well_typed_raw_sound ih bad).0 [ ]
-well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
-    (raw-success (raw-ok-cons (raw-delete mem' notMem') rest)) =
+well_typed_raw_sound (wt-free {kind = explicit-delete} {id} {s} mem notMem ih)
+    (raw-success (raw-ok-cons (raw-free mem' notMem') rest)) =
   let result = well_typed_raw_sound ih (raw-success rest) in
   (result.0, nd-delete notMem result.1)
-well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
-    (raw-double-stop _ mem' memDeleted) =
-  elim (notMem memDeleted) [ ]
-well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
-    (raw-double-next (raw-delete mem' notMem') bad) =
-  elim (well_typed_raw_sound ih bad).0 [ ]
-well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
-    (raw-invalid-stop _ notAllocated) =
-  elim (notAllocated mem) [ ]
-well_typed_raw_sound (wt-delete {id} {s} mem notMem ih)
-    (raw-invalid-next (raw-delete mem' notMem') bad) =
-  elim (well_typed_raw_sound ih bad).0 [ ]
-well_typed_raw_sound (wt-drop {id} {s} mem notMem ih)
-    (raw-success (raw-ok-cons (raw-drop mem' notMem') rest)) =
+well_typed_raw_sound (wt-free {kind = implicit-drop} {id} {s} mem notMem ih)
+    (raw-success (raw-ok-cons (raw-free mem' notMem') rest)) =
   let result = well_typed_raw_sound ih (raw-success rest) in
   (result.0, nd-drop notMem result.1)
-well_typed_raw_sound (wt-drop {id} {s} mem notMem ih)
-    (raw-double-next (raw-drop mem' notMem') bad) =
+well_typed_raw_sound (wt-free {kind} {id} {s} mem notMem ih)
+    (raw-double-stop kind' id' mem' memDeleted) =
+  elim (notMem memDeleted) [ ]
+well_typed_raw_sound (wt-free {kind} {id} {s} mem notMem ih)
+    (raw-double-next (raw-free mem' notMem') bad) =
   elim (well_typed_raw_sound ih bad).0 [ ]
-well_typed_raw_sound (wt-drop {id} {s} mem notMem ih)
-    (raw-invalid-next (raw-drop mem' notMem') bad) =
+well_typed_raw_sound (wt-free {kind} {id} {s} mem notMem ih)
+    (raw-invalid-stop kind' id' notAllocated) =
+  elim (notAllocated mem) [ ]
+well_typed_raw_sound (wt-free {kind} {id} {s} mem notMem ih)
+    (raw-invalid-next (raw-free mem' notMem') bad) =
   elim (well_typed_raw_sound ih bad).0 [ ]
 
 well_typed_resource_safe :
@@ -336,10 +432,8 @@ well_typed_ok_executes :
 well_typed_ok_executes wt-nil = raw-ok-nil
 well_typed_ok_executes (wt-alloc ih) =
   raw-ok-cons raw-alloc (well_typed_ok_executes ih)
-well_typed_ok_executes (wt-delete {id} mem notMem ih) =
-  raw-ok-cons (raw-delete mem notMem) (well_typed_ok_executes ih)
-well_typed_ok_executes (wt-drop {id} mem notMem ih) =
-  raw-ok-cons (raw-drop mem notMem) (well_typed_ok_executes ih)
+well_typed_ok_executes (wt-free {id} mem notMem ih) =
+  raw-ok-cons (raw-free mem notMem) (well_typed_ok_executes ih)
 
 well_typed_executes :
   {ops : Ops} {s final : State} →
@@ -361,18 +455,18 @@ abbrev state2 : State
 state2 = record state1 { deleted = cons zero nil }
 
 abbrev badOps : Ops
-badOps = cons alloc (cons (delete zero) (cons (delete zero) nil))
+badOps = cons alloc (cons (free explicit-delete zero) (cons (free explicit-delete zero) nil))
 
 notMemZeroNil : NotMem zero nil
 notMemZeroNil = λ h. elim h [ ]
 
-badRawExecution : RawRuns badOps state0 (double-delete zero)
+badRawExecution : RawRuns badOps state0 (double-free explicit-delete zero)
 badRawExecution =
   raw-double-next
     (raw-alloc {s = state0})
     (raw-double-next
-      (raw-delete {id = zero} {s = state1} mem-head notMemZeroNil)
-      (raw-double-stop zero mem-head mem-head))
+      (raw-free {kind = explicit-delete} {id = zero} {s = state1} mem-head notMemZeroNil)
+      (raw-double-stop explicit-delete zero mem-head mem-head))
 
 abbrev badTrace : Trace
 badTrace = runTrace badRawExecution
@@ -381,6 +475,10 @@ no_safe_double_delete : {deleted : List Nat} {id : Nat} {rest : Trace} →
   NoDuplicateFreeFrom deleted (cons (ev-double-delete id) rest) → ⊥
 no_safe_double_delete h = elim h [ ]
 
+no_safe_double_drop : {deleted : List Nat} {id : Nat} {rest : Trace} →
+  NoDuplicateFreeFrom deleted (cons (ev-double-drop id) rest) → ⊥
+no_safe_double_drop h = elim h [ ]
+
 badTraceNotSafe : ResourceSafe badTrace → ⊥
 unfolding runTrace stepEvent badRawExecution
 badTraceNotSafe (nd-allocate (nd-delete notMem h)) =
@@ -388,11 +486,11 @@ badTraceNotSafe (nd-allocate (nd-delete notMem h)) =
 
 -- Concrete ill-typed operation sequence: deleting an unallocated ID.
 abbrev invalidOps : Ops
-invalidOps = cons (delete zero) nil
+invalidOps = cons (free explicit-delete zero) nil
 
 invalidOpsNotWellTyped : {final : State} →
   WellTypedFrom initial invalidOps final → ⊥
-invalidOpsNotWellTyped (wt-delete mem notMem ih) = elim mem [ ]
+invalidOpsNotWellTyped (wt-free mem notMem ih) = elim mem [ ]
 
 duplicateDeleteTrace : Trace
 duplicateDeleteTrace = cons (ev-delete zero) (cons (ev-delete zero) nil)
@@ -406,8 +504,8 @@ badOpsNotWellTyped : {final : State} →
   WellTypedFrom initial badOps final → ⊥
 badOpsNotWellTyped
     (wt-alloc
-      (wt-delete mem notMem
-        (wt-delete mem' notMem' rest))) =
+      (wt-free mem notMem
+        (wt-free mem' notMem' rest))) =
   elim (notMem' mem-head) [ ]
 
 dropTrace : Trace
@@ -426,9 +524,95 @@ duplicateDropNotSafe (nd-drop notMem (nd-drop notMem' rest)) =
   elim (notMem' mem-head) [ ]
 
 invalidDropOps : Ops
-invalidDropOps = cons (drop zero) nil
+invalidDropOps = cons (free implicit-drop zero) nil
 
 invalidDropOpsNotWellTyped : {final : State} →
   WellTypedFrom initial invalidDropOps final → ⊥
 unfolding invalidDropOps
-invalidDropOpsNotWellTyped (wt-drop mem notMem ih) = elim mem [ ]
+invalidDropOpsNotWellTyped (wt-free mem notMem ih) = elim mem [ ]
+
+data FreeDecision : FreeKind → Nat → State → Type 0 where
+  free-invalid : {kind : FreeKind} {id : Nat} {s : State} →
+    NotMem id s.allocated → FreeDecision kind id s
+  free-double : {kind : FreeKind} {id : Nat} {s : State} →
+    Mem id s.allocated → Mem id s.deleted → FreeDecision kind id s
+  free-step : {kind : FreeKind} {id : Nat} {s : State} →
+    Mem id s.allocated → NotMem id s.deleted → FreeDecision kind id s
+
+freeDecisionDeleted : {kind : FreeKind} {id : Nat} {s : State} →
+  Mem id s.allocated → DecMem id s.deleted → FreeDecision kind id s
+freeDecisionDeleted memAllocated (dec-mem-yes memDeleted) =
+  free-double memAllocated memDeleted
+freeDecisionDeleted memAllocated (dec-mem-no notDeleted) =
+  free-step memAllocated notDeleted
+
+freeDecisionAllocated : {kind : FreeKind} {id : Nat} {s : State} →
+  DecMem id s.allocated → FreeDecision kind id s
+freeDecisionAllocated {id} {s} (dec-mem-no notAllocated) = free-invalid notAllocated
+freeDecisionAllocated {id} {s} (dec-mem-yes memAllocated) =
+  freeDecisionDeleted memAllocated (memDec id s.deleted)
+
+freeDecision : (kind : FreeKind) → (id : Nat) → (s : State) → FreeDecision kind id s
+freeDecision kind id s = freeDecisionAllocated (memDec id s.allocated)
+
+rawTotal : (ops : Ops) → (s : State) → (outcome : Outcome) × RawRuns ops s outcome
+rawTotal nil s = (ok s, raw-success raw-ok-nil)
+rawTotal (cons alloc ops) s =
+  let result = rawTotal ops (record s {
+    nextId = suc s.nextId;
+    allocated = cons s.nextId s.allocated;
+  }) in
+  (result.0, rawStepNext raw-alloc result.1)
+rawTotal (cons (free kind id) ops) s =
+  rawTotalFreeDecision (λ state. rawTotal ops state) (freeDecision kind id s)
+    where
+      rawTotalFreeDecision :
+        ((state : State) → (outcome : Outcome) × RawRuns ops state outcome) →
+        FreeDecision kind id s →
+        (outcome : Outcome) × RawRuns (cons (free kind id) ops) s outcome
+      rawTotalFreeDecision rec (free-invalid notAllocated) =
+        (invalid-free kind id, raw-invalid-stop kind id notAllocated)
+      rawTotalFreeDecision rec (free-double memAllocated memDeleted) =
+        (double-free kind id, raw-double-stop kind id memAllocated memDeleted)
+      rawTotalFreeDecision rec (free-step memAllocated notDeleted) =
+        let result = rec (record s { deleted = cons id s.deleted }) in
+        (result.0, rawStepNext (raw-free memAllocated notDeleted) result.1)
+
+badDropOps : Ops
+badDropOps = cons alloc (cons (free implicit-drop zero) (cons (free implicit-drop zero) nil))
+
+badDropRawExecution : RawRuns badDropOps state0 (double-free implicit-drop zero)
+unfolding badDropOps
+badDropRawExecution =
+  raw-double-next
+    (raw-alloc {s = state0})
+    (raw-double-next
+      (raw-free {kind = implicit-drop} {id = zero} {s = state1} mem-head notMemZeroNil)
+      (raw-double-stop implicit-drop zero mem-head mem-head))
+
+badDropTraceNotSafe : ResourceSafe (runTrace badDropRawExecution) → ⊥
+unfolding runTrace stepEvent badDropRawExecution
+badDropTraceNotSafe (nd-allocate (nd-drop notMem h)) =
+  no_safe_double_drop h
+
+invalidDropRawExecution : RawRuns invalidDropOps initial (invalid-free implicit-drop zero)
+unfolding invalidDropOps
+invalidDropRawExecution = raw-invalid-stop implicit-drop zero notMemZeroNil
+
+mixedFreeOps : Ops
+mixedFreeOps = cons alloc
+  (cons (free explicit-delete zero) (cons (free implicit-drop zero) nil))
+
+mixedFreeRawExecution : RawRuns mixedFreeOps state0 (double-free implicit-drop zero)
+unfolding mixedFreeOps
+mixedFreeRawExecution =
+  raw-double-next
+    (raw-alloc {s = state0})
+    (raw-double-next
+      (raw-free {kind = explicit-delete} {id = zero} {s = state1} mem-head notMemZeroNil)
+      (raw-double-stop implicit-drop zero mem-head mem-head))
+
+mixedFreeTraceNotSafe : ResourceSafe (runTrace mixedFreeRawExecution) → ⊥
+unfolding runTrace stepEvent mixedFreeRawExecution
+mixedFreeTraceNotSafe (nd-allocate (nd-delete notMem h)) =
+  no_safe_double_drop h
