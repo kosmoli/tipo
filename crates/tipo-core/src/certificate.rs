@@ -3,6 +3,10 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as Sha2Digest, Sha256};
 
+use crate::antt::{
+    check_antt_proof, verify_antt_receipt, AnttConfig, AnttError, AnttReceipt,
+    ANTT_SAFETY_THEOREM_FRAGMENT,
+};
 use crate::contract::{
     check_contract, specification_digest, Contract, ContractError, ContractReport,
 };
@@ -17,7 +21,6 @@ pub type Digest = [u8; 32];
 
 pub const CERTIFICATE_VERSION: u32 = 1;
 pub const CERTIFICATE_THEOREM: &str = "DerivationCorrect/1";
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Env {
     pub dependency_digest: Digest,
@@ -59,6 +62,16 @@ pub fn required_obligations() -> Vec<ProofObligation> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnttBinding {
+    pub typed_ir_digest: Digest,
+    pub ownership_ir_digest: Digest,
+    pub specification_digest: Digest,
+    pub coverage_digest: Digest,
+    pub theorem_fragment: String,
+    pub receipt: AnttReceipt,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Certificate {
     pub version: u32,
     pub declaration_id: u64,
@@ -70,6 +83,8 @@ pub struct Certificate {
     pub env: Env,
     pub obligations: Vec<ProofObligation>,
     pub theorem: String,
+    #[serde(default)]
+    pub antt_binding: Option<AnttBinding>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +108,10 @@ pub enum CertificateError {
     CoverageDigestMismatch,
     Coverage(CoverageError),
     Contract(ContractError),
+    AnttBindingMissing,
+    AnttBindingRequiresFacade,
+    AnttBindingMismatch(String),
+    Antt(AnttError),
     ErasureMismatch(String),
     Execution(String),
 }
@@ -112,6 +131,14 @@ impl fmt::Display for CertificateError {
             CertificateError::CoverageDigestMismatch => write!(f, "coverage digest mismatch"),
             CertificateError::Coverage(error) => write!(f, "coverage failure: {error}"),
             CertificateError::Contract(error) => write!(f, "contract failure: {error}"),
+            CertificateError::AnttBindingMissing => write!(f, "missing AnTT receipt binding"),
+            CertificateError::AnttBindingRequiresFacade => {
+                write!(f, "AnTT binding requires facade verification")
+            }
+            CertificateError::AnttBindingMismatch(message) => {
+                write!(f, "AnTT binding mismatch: {message}")
+            }
+            CertificateError::Antt(error) => write!(f, "AnTT facade failure: {error}"),
             CertificateError::ErasureMismatch(message) => write!(f, "erasure mismatch: {message}"),
             CertificateError::Execution(error) => {
                 write!(f, "execution validation failure: {error}")
@@ -142,6 +169,7 @@ pub struct ProgramCorrect {
     pub outcome: EvalOutcome,
     pub validated_trace: ValidatedTrace,
     pub contract_report: ContractReport,
+    pub antt_binding_verified: bool,
 }
 
 fn digest_bytes(bytes: &[u8]) -> Digest {
@@ -337,7 +365,37 @@ pub fn generate_certificate(typed: &TypedExpr, env: &Env, contract: &Contract) -
         env: env.clone(),
         obligations: required_obligations(),
         theorem: CERTIFICATE_THEOREM.into(),
+        antt_binding: None,
     }
+}
+
+pub fn generate_certificate_with_antt(
+    typed: &TypedExpr,
+    env: &Env,
+    contract: &Contract,
+    config: &AnttConfig,
+    proof_source: &str,
+    theorem: &str,
+) -> Result<Certificate, CertificateError> {
+    let mut certificate = generate_certificate(typed, env, contract);
+    let receipt =
+        check_antt_proof(config, proof_source, theorem).map_err(CertificateError::Antt)?;
+    if receipt.theorem_name != theorem
+        || !receipt.theorem_type.contains(ANTT_SAFETY_THEOREM_FRAGMENT)
+    {
+        return Err(CertificateError::AnttBindingMismatch(
+            "requested theorem does not have the expected safety fragment".into(),
+        ));
+    }
+    certificate.antt_binding = Some(AnttBinding {
+        typed_ir_digest: certificate.typed_ir_digest,
+        ownership_ir_digest: certificate.ownership_ir_digest,
+        specification_digest: certificate.specification_digest,
+        coverage_digest: certificate.coverage_digest,
+        theorem_fragment: ANTT_SAFETY_THEOREM_FRAGMENT.into(),
+        receipt,
+    });
+    Ok(certificate)
 }
 
 pub fn forge_certificate(
@@ -430,6 +488,7 @@ pub fn check_program_correct(
         outcome,
         validated_trace,
         contract_report,
+        antt_binding_verified: false,
     })
 }
 
@@ -439,5 +498,69 @@ pub fn check_certificate(
     contract: &Contract,
     certificate: &Certificate,
 ) -> Result<CertificateReport, CertificateError> {
+    if certificate.antt_binding.is_some() {
+        return Err(CertificateError::AnttBindingRequiresFacade);
+    }
     Ok(check_program_correct(typed, env, contract, certificate)?.report)
+}
+
+pub fn check_program_correct_with_antt(
+    typed: &TypedExpr,
+    env: &Env,
+    contract: &Contract,
+    certificate: &Certificate,
+    config: &AnttConfig,
+    proof_source: &str,
+    theorem: &str,
+) -> Result<ProgramCorrect, CertificateError> {
+    let mut correct = check_program_correct(typed, env, contract, certificate)?;
+    let binding = certificate
+        .antt_binding
+        .as_ref()
+        .ok_or(CertificateError::AnttBindingMissing)?;
+    if binding.typed_ir_digest != correct.report.typed_ir_digest
+        || binding.ownership_ir_digest != correct.report.ownership_ir_digest
+        || binding.specification_digest != correct.specification_digest
+        || binding.coverage_digest != correct.report.coverage_digest
+    {
+        return Err(CertificateError::AnttBindingMismatch(
+            "binding digests do not match authoritative program commitments".into(),
+        ));
+    }
+    if binding.theorem_fragment != ANTT_SAFETY_THEOREM_FRAGMENT
+        || binding.receipt.theorem_name != theorem
+        || !binding
+            .receipt
+            .theorem_type
+            .contains(ANTT_SAFETY_THEOREM_FRAGMENT)
+    {
+        return Err(CertificateError::AnttBindingMismatch(
+            "binding theorem claim does not match the requested safety theorem".into(),
+        ));
+    }
+    verify_antt_receipt(config, proof_source, theorem, &binding.receipt)
+        .map_err(CertificateError::Antt)?;
+    correct.antt_binding_verified = true;
+    Ok(correct)
+}
+
+pub fn check_certificate_with_antt(
+    typed: &TypedExpr,
+    env: &Env,
+    contract: &Contract,
+    certificate: &Certificate,
+    config: &AnttConfig,
+    proof_source: &str,
+    theorem: &str,
+) -> Result<CertificateReport, CertificateError> {
+    Ok(check_program_correct_with_antt(
+        typed,
+        env,
+        contract,
+        certificate,
+        config,
+        proof_source,
+        theorem,
+    )?
+    .report)
 }

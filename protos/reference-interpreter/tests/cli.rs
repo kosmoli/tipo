@@ -60,6 +60,115 @@ exit 1
 }
 
 #[test]
+fn cli_certify_verify_and_erase_with_antt_binding() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("tipo-cli-binding-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let binary = dir.join("fake-antt");
+    std::fs::write(
+        &binary,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1" == "--version" ]]; then
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+  exit 0
+fi
+if [[ "$1" == "check" ]]; then
+  echo "Lib.antt: 2 declaration(s) admitted, 0 rejected, 0 with holes"
+  exit 0
+fi
+if [[ "$1" == "type" ]]; then
+  echo "SemanticSafety"
+  exit 0
+fi
+exit 1
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let source = dir.join("program.scm");
+    let contract = dir.join("contract.scm");
+    let proof = dir.join("proof.antt");
+    let certificate = dir.join("certificate.json");
+    std::fs::write(&source, "(let ((h (new-handle))) (unit))").unwrap();
+    std::fs::write(
+        &contract,
+        "(contract unit-result (require #t) (ensure (result) (= result (unit))))",
+    )
+    .unwrap();
+    std::fs::write(&proof, "data Toy : Type 0 where\n  toy : Toy\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        .args([
+            "certify",
+            source.to_str().unwrap(),
+            contract.to_str().unwrap(),
+            "--antt-proof",
+            proof.to_str().unwrap(),
+            "--theorem",
+            "toy",
+        ])
+        .env("ANTT_BIN", &binary)
+        .env_remove("ANTT_SOURCE")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let json = String::from_utf8_lossy(&output.stdout);
+    assert!(json.contains("antt_binding"));
+    std::fs::write(&certificate, json.as_bytes()).unwrap();
+
+    let verified = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        .args([
+            "verify",
+            source.to_str().unwrap(),
+            certificate.to_str().unwrap(),
+            contract.to_str().unwrap(),
+            "--antt-proof",
+            proof.to_str().unwrap(),
+            "--theorem",
+            "toy",
+        ])
+        .env("ANTT_BIN", &binary)
+        .env_remove("ANTT_SOURCE")
+        .output()
+        .unwrap();
+    assert!(verified.status.success(), "{:?}", verified.stderr);
+
+    let erased = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        .args([
+            "verify-erasure",
+            source.to_str().unwrap(),
+            certificate.to_str().unwrap(),
+            contract.to_str().unwrap(),
+            "--antt-proof",
+            proof.to_str().unwrap(),
+            "--theorem",
+            "toy",
+        ])
+        .env("ANTT_BIN", &binary)
+        .env_remove("ANTT_SOURCE")
+        .output()
+        .unwrap();
+    assert!(erased.status.success(), "{:?}", erased.stderr);
+    assert!(String::from_utf8_lossy(&erased.stdout).contains("specification_satisfied"));
+
+    let without_facade = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        .args([
+            "verify",
+            source.to_str().unwrap(),
+            certificate.to_str().unwrap(),
+            contract.to_str().unwrap(),
+        ])
+        .env_remove("ANTT_BIN")
+        .env_remove("ANTT_SOURCE")
+        .output()
+        .unwrap();
+    assert!(!without_facade.status.success());
+    assert!(String::from_utf8_lossy(&without_facade.stderr).contains("requires facade"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn cli_checks_valid_program() {
     let output = run(&["check"], "(let ((h (new-handle))) (delete h))");
     assert!(output.status.success());

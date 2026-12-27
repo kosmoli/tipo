@@ -11,6 +11,7 @@ use sha2::{Digest as Sha2Digest, Sha256};
 pub const ANTT_EXPECTED_VERSION: &str =
     "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.";
 pub const ANTT_EXPECTED_COMMIT: &str = "3237c1496bb7566637d2bacf51c67d8c984d4e56";
+pub const ANTT_SAFETY_THEOREM_FRAGMENT: &str = "SemanticSafety";
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 

@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as Sha2Digest, Sha256};
 
+use crate::antt::AnttConfig;
 use crate::certificate::{
-    check_program_correct, digest_ownership, digest_typed, Certificate, CertificateError, Digest,
-    Env, ProgramCorrect,
+    check_program_correct, check_program_correct_with_antt, digest_ownership, digest_typed,
+    Certificate, CertificateError, Digest, Env, ProgramCorrect,
 };
 use crate::contract::{check_contract, specification_digest, Contract};
 use crate::eval::{
@@ -88,7 +89,38 @@ pub fn verify_erasure(
     contract: &Contract,
     certificate: &Certificate,
 ) -> Result<ErasureReport, CertificateError> {
+    if certificate.antt_binding.is_some() {
+        return Err(CertificateError::AnttBindingRequiresFacade);
+    }
     let correct = check_program_correct(typed, &Env::default(), contract, certificate)?;
+    verify_erasure_from_correct(correct, typed, contract)
+}
+
+pub fn verify_erasure_with_antt(
+    typed: &TypedExpr,
+    contract: &Contract,
+    certificate: &Certificate,
+    config: &AnttConfig,
+    proof_source: &str,
+    theorem: &str,
+) -> Result<ErasureReport, CertificateError> {
+    let correct = check_program_correct_with_antt(
+        typed,
+        &Env::default(),
+        contract,
+        certificate,
+        config,
+        proof_source,
+        theorem,
+    )?;
+    verify_erasure_from_correct(correct, typed, contract)
+}
+
+fn verify_erasure_from_correct(
+    correct: ProgramCorrect,
+    typed: &TypedExpr,
+    contract: &Contract,
+) -> Result<ErasureReport, CertificateError> {
     let erased = erase_program_correct(&correct);
     let outcome = eval_typed(typed);
     validate_execution(&outcome, &typed.ty).map_err(CertificateError::Execution)?;

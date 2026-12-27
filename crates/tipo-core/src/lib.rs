@@ -15,14 +15,16 @@ mod typecheck;
 
 pub use antt::{
     check_antt_proof, verify_antt_receipt, AnttConfig, AnttError, AnttReceipt,
-    ANTT_EXPECTED_COMMIT, ANTT_EXPECTED_VERSION,
+    ANTT_EXPECTED_COMMIT, ANTT_EXPECTED_VERSION, ANTT_SAFETY_THEOREM_FRAGMENT,
 };
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
 pub use certificate::{
-    check_certificate, check_program_correct, digest_coverage, digest_ownership, digest_to_hex,
-    digest_typed, forge_certificate, generate_certificate, parse_digest_hex, required_obligations,
-    Certificate, CertificateError, CertificateReport, Digest, Env, Forgery, ProgramCorrect,
-    ProofObligation, CERTIFICATE_THEOREM, CERTIFICATE_VERSION,
+    check_certificate, check_certificate_with_antt, check_program_correct,
+    check_program_correct_with_antt, digest_coverage, digest_ownership, digest_to_hex,
+    digest_typed, forge_certificate, generate_certificate, generate_certificate_with_antt,
+    parse_digest_hex, required_obligations, AnttBinding, Certificate, CertificateError,
+    CertificateReport, Digest, Env, Forgery, ProgramCorrect, ProofObligation, CERTIFICATE_THEOREM,
+    CERTIFICATE_VERSION,
 };
 pub use contract::{
     check_contract, parse_contract, specification_digest, Contract, ContractError, ContractExpr,
@@ -49,7 +51,7 @@ pub use resolve::{
 };
 pub use safety::{
     computational_digest, derive_semantic_safety, erase_program_correct, verify_erasure,
-    ErasedProgram, ErasureReport, SemanticSafety,
+    verify_erasure_with_antt, ErasedProgram, ErasureReport, SemanticSafety,
 };
 pub use trace::{
     no_double_delete, replay_trace, resource_safe, validate_trace, LoanId, ResourceId, Trace,
