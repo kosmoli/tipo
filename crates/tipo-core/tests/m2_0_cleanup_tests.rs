@@ -39,3 +39,11 @@ fn raw_error_discards_handle_condition() {
 fn raw_error_discards_non_function_argument() {
     assert_raw_error_cleans_all_resources("(let ((f 1)) (f (new-handle)))", 1);
 }
+
+#[test]
+fn raw_error_discards_argument_after_callee_error() {
+    assert_raw_error_cleans_all_resources(
+        "(let ((f (new-handle))) (begin (move f) (f (new-handle))))",
+        2,
+    );
+}

@@ -37,6 +37,21 @@ fn trace_replay_rejects_returned_handle_mismatch() {
 }
 
 #[test]
+fn trace_replay_rejects_unreachable_live_resource() {
+    let mut state = State::default();
+    state.ownership.insert(ResourceId(0), ResourceState::Owned);
+    let mut trace = Trace::default();
+    trace.events.push(TraceEvent::Allocate(ResourceId(0)));
+    let outcome = EvalOutcome {
+        trace,
+        result: Ok(Value::Unit),
+        terminal_state: state,
+    };
+    let error = validate_execution(&outcome, &Type::Unit).unwrap_err();
+    assert!(error.contains("terminal resources"), "{error}");
+}
+
+#[test]
 fn replay_trace_exposes_allocated_freed_and_active_loans() {
     let mut trace = Trace::default();
     trace.events.push(TraceEvent::Allocate(ResourceId(0)));
