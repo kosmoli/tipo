@@ -69,6 +69,38 @@ fn erased_program_contains_no_proof_obligations() {
 }
 
 #[test]
+fn semantic_safety_projection_rejects_corrupted_evidence() {
+    let typed = typed("(let ((h (new-handle))) (unit))");
+    let contract = contract();
+    let cert = tipo_core::generate_certificate(&typed, &Env::default(), &contract);
+
+    let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    correct
+        .outcome
+        .trace
+        .events
+        .push(tipo_core::TraceEvent::Drop(tipo_core::ResourceId(999)));
+    assert!(!derive_semantic_safety(&correct).trace_safe);
+
+    let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    correct.typed.ty = tipo_core::Type::Handle;
+    assert!(!derive_semantic_safety(&correct).runtime_type_safe);
+
+    let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    correct
+        .outcome
+        .terminal_state
+        .ownership
+        .insert(tipo_core::ResourceId(0), tipo_core::ResourceState::Owned);
+    assert!(!derive_semantic_safety(&correct).terminal_resources_match);
+
+    let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    correct.contract_report.ensure_satisfied = false;
+    assert!(!derive_semantic_safety(&correct).specification_satisfied);
+    assert!(!derive_semantic_safety(&correct).all());
+}
+
+#[test]
 fn erasure_rejects_forged_certificate() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();

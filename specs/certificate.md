@@ -1,4 +1,4 @@
-# M2.3 certificate and derivation checker
+# M2.4 certificate and derivation checker
 
 ## Trust model
 
@@ -81,18 +81,25 @@ A successful report states `specification_bound=true` and
 `specification_satisfied=true`. Satisfaction is currently limited to closed
 expressions; see `specs/contracts.md`.
 
+`check_program_correct` retains the full evidence as `ProgramCorrect`.
+`verify_erasure` removes proof-layer fields, re-executes the authoritative
+program, and requires identical computational commitments; see
+`specs/semantic-safety.md`.
+
 ## CLI
 
 ```sh
 tipo certify program.scm contract.scm
 tipo verify program.scm certificate.json contract.scm
 tipo forge program.scm contract.scm --kind omit-drop
+tipo verify-erasure program.scm certificate.json contract.scm
 ```
 
 ## Proof boundary
 
 The independent checker is executable and mutation-tested, not proved in AnTT.
 The AnTT `CoveredLower` theorem supplies the abstract contract that certified
-lowerings must satisfy, but M2.3 does not prove that the Rust checker implements
-that contract, that every source program has a certificate, or that closed
-expression satisfaction generalizes to function contracts.
+lowerings must satisfy, but M2.4 does not prove that the Rust checker implements
+that contract, that every source program has a certificate, that closed
+expression satisfaction generalizes to function contracts, or that proof
+erasure verifies a C backend.

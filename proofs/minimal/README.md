@@ -1,4 +1,4 @@
-# M2.1 AnTT proof
+# M2.4 AnTT proof
 
 `Lib.antt` proves:
 
@@ -52,11 +52,14 @@ The file also contains machine-checked non-vacuity probes:
 - `omittedDropNoContract`: an alloc-only lowering of a dropped let is rejected.
 - `coveredMoveLowering`, `coveredDeleteLowering`, and
   `coveredBeginDropLowering`: positive coverage probes.
+- `programCorrectSemanticSafety`: `CoveredLower` plus `RawRuns` yields
+  no-duplicate-free evidence, result liveness, and terminal accounting.
 
 The Rust interpreter is an executable model of the same resource rules. The
-AnTT development also proves a minimal expression-lowering contract, but it
-does not prove the Rust checker, Ownership IR lowering, coverage checker, macro
-expander, or C backend.
+AnTT development proves a minimal expression-lowering contract and the abstract
+`ProgramCorrect -> SemanticSafety` connection, but it does not prove the Rust
+checker, Ownership IR lowering, coverage checker, derivation checker, contract
+checker, proof-erasure checker, macro expander, or C backend.
 
 Machine-check command:
 
@@ -68,5 +71,5 @@ ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m21" \
 Verified result:
 
 ```text
-Lib.antt: 150 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 152 declaration(s) admitted, 0 rejected, 0 with holes
 ```

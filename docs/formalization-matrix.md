@@ -1,4 +1,4 @@
-# M2.3 formalization matrix
+# M2.4 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -10,6 +10,7 @@
 | Minimal expression lowering well-typedness | Proved | AnTT `loweringWellTyped` |
 | Certified lowering terminal accounting | Proved | AnTT `CoveredLower`, `coveredLowerCorrect`, `closedLoweringCorrect` |
 | Missing-Drop rejection | Proved | AnTT `omittedDropNoContract` |
+| Abstract ProgramCorrect → SemanticSafety | Proved | AnTT `programCorrectSemanticSafety` |
 | Rust trace safety | Tested | `validate_trace` state machine and 15 trace tests |
 | Rust ownership/borrow safety | Tested | Resource, module, and generated-program tests |
 | PureDrop scheduling | Tested | Explicit Ownership IR cleanup plans plus scope/parameter/temporary/raw-error cases |
@@ -18,6 +19,8 @@
 | Certificate JSON round-trip | Tested | Serialized certificates verify identically after decoding |
 | Closed-expression contract parsing | Tested | Valid contracts accepted; malformed, unknown, unbound, and require-result forms rejected |
 | Closed-expression satisfaction | Tested | `require`/`ensure` evaluation and certificate `Satisfies` obligation |
+| Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract checks |
+| Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | Terminal reachability | Tested | 4,000 expressions, 904 modules, and 128 handle-return modules |
 | Trace/terminal consistency | Tested | `replay_trace` and `validate_execution` compare replayed and runtime liveness |
 | Runtime result type validity | Tested | `validate_runtime_value` and module property tests |
@@ -29,9 +32,11 @@
 | Checker/evaluator correctness | Deferred | Requires a separate correctness relation |
 | Quantified function contracts | Deferred | Requires specification quantification and proof rules |
 | Module contract attachment | Deferred | Current contract CLI covers closed expressions only |
+| C backend proof erasure | Deferred | No C backend artifact exists yet |
 
-The AnTT development proves an abstract operation machine and a minimal
-expression-lowering contract. M2.3 adds executable closed-expression contract
-satisfaction, but does not prove the Rust resolver, checker, Ownership IR
-lowering, coverage checker, derivation checker, contract checker, quantified
-function contracts, or backend.
+The AnTT development proves an abstract operation machine, a minimal
+expression-lowering contract, and the abstract
+`ProgramCorrect -> SemanticSafety` connection. M2.4 adds executable proof
+erasure, but does not prove the Rust resolver, checker, Ownership IR lowering,
+coverage checker, derivation checker, contract checker, erasure checker,
+quantified function contracts, or backend.

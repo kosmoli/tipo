@@ -61,3 +61,6 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-055 | M2.3 contracts support closed expressions with require/ensure and a result variable. |
 | ADR-056 | Satisfies is a required certificate obligation evaluated from the external contract. |
 | ADR-057 | Contract satisfaction is executable and tested, not a quantified function proof. |
+| ADR-058 | ProgramCorrect retains authoritative computational evidence after independent checking. |
+| ADR-059 | Proof erasure removes certificate and obligation fields, then re-executes and compares all computational commitments. |
+| ADR-060 | The abstract CoveredLower + RawRuns → SemanticSafety connection is proved; the Rust projection remains tested. |

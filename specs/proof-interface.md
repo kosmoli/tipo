@@ -1,4 +1,4 @@
-# M2.3 proof interface
+# M2.4 proof interface
 
 ## Top-level checker interface
 
@@ -53,10 +53,10 @@ enum ProofObligation {
 }
 ```
 
-M2.3 implements an executable derivation checker for the current expression
-subset, including closed-expression `require`/`ensure` satisfaction. It
-recomputes Typed/Ownership IR digests, cleanup coverage, execution validation,
-and the external contract result from authoritative inputs.
+M2.4 implements an executable derivation checker for the current expression
+subset, including closed-expression `require`/`ensure` satisfaction,
+`ProgramCorrect` evidence, `SemanticSafety` projection, and proof-erasure
+re-execution.
 
 ## M0.2 theorem
 
@@ -112,9 +112,14 @@ The checker accepts the obligation set `WellTyped`, `OwnershipSafe`,
 report binds the external contract and sets `specification_satisfied=true` for
 the closed-expression fragment. See `specs/contracts.md`.
 
+The abstract theorem `programCorrectSemanticSafety` connects `CoveredLower`
+and `RawRuns` to `SemanticSafety`, which carries no-duplicate-free evidence,
+result liveness, and terminal accounting. See `specs/semantic-safety.md`.
+
 ## Scope boundary
 
 The AnTT development proves an abstract allocation/free machine and the minimal
-expression-lowering contract. M2.3 adds closed-expression contract satisfaction,
-but does not prove the Rust derivation checker, quantified function contracts,
-module certificates, the macro expander, or C backend.
+expression-lowering contract. M2.4 adds the abstract
+`ProgramCorrect -> SemanticSafety` connection and executable proof erasure, but
+does not prove the Rust derivation checker, quantified function contracts,
+module certificates, C backend erasure, the macro expander, or code generation.
