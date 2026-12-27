@@ -278,9 +278,20 @@ fn eval_expr(
             ty: None,
         }),
         ResolvedExprKind::Apply { func, arg } => {
-            let func = eval_expr(func, state, trace)?;
-            let arg = eval_expr(arg, state, trace)?;
+            let func_result = eval_expr(func, state, trace);
+            let arg_result = eval_expr(arg, state, trace);
+            let func = match func_result {
+                Ok(func) => func,
+                Err(error) => {
+                    if let Ok(arg) = arg_result {
+                        let _ = drop_value_if_owned(&arg, None, state, trace);
+                    }
+                    return Err(error);
+                }
+            };
+            let arg = arg_result?;
             let Value::Function { param, body, .. } = func else {
+                let _ = drop_value_if_owned(&arg, None, state, trace);
                 return Err(eval_error("attempted to call a non-function"));
             };
             let caller_frames = std::mem::replace(&mut state.frames, vec![Frame::default()]);
@@ -347,12 +358,16 @@ fn eval_expr(
             cond,
             then_expr,
             else_expr,
-        } => match eval_expr(cond, state, trace)? {
-            Value::Bool(true) => eval_expr(then_expr, state, trace),
-            Value::Bool(false) => eval_expr(else_expr, state, trace),
-            other => Err(eval_error(format!(
-                "if condition is not boolean: {other:?}"
-            ))),
+        } => match eval_expr(cond, state, trace) {
+            Ok(Value::Bool(true)) => eval_expr(then_expr, state, trace),
+            Ok(Value::Bool(false)) => eval_expr(else_expr, state, trace),
+            Ok(other) => {
+                let _ = drop_value_if_owned(&other, None, state, trace);
+                Err(eval_error(format!(
+                    "if condition is not boolean: {other:?}"
+                )))
+            }
+            Err(error) => Err(error),
         },
         ResolvedExprKind::Begin(exprs) => {
             let mut first_error = None;
@@ -377,7 +392,10 @@ fn eval_expr(
                 }
             }
             match first_error {
-                Some(error) => Err(error),
+                Some(error) => {
+                    let _ = drop_value_if_owned(&last, None, state, trace);
+                    Err(error)
+                }
                 None => Ok(last),
             }
         }
