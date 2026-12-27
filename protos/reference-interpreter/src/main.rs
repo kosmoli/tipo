@@ -4,10 +4,11 @@ use std::io::{self, Read};
 use std::process::ExitCode;
 
 use tipo_core::{
-    check, check_certificate, check_contract, check_module, check_resolved, eval, eval_module,
-    eval_typed, eval_typed_module, forge_certificate, generate_certificate, no_double_delete,
-    parse_contract, parse_module, parse_program, resolve, resource_safe, validate_execution,
-    verify_erasure, Certificate, Env, EvalOutcome, Forgery, Type,
+    check, check_antt_proof, check_certificate, check_contract, check_module, check_resolved, eval,
+    eval_module, eval_typed, eval_typed_module, forge_certificate, generate_certificate,
+    no_double_delete, parse_contract, parse_module, parse_program, resolve, resource_safe,
+    validate_execution, verify_erasure, AnttConfig, Certificate, Env, EvalOutcome, Forgery, Type,
+    ANTT_EXPECTED_COMMIT,
 };
 
 fn read_input(path: Option<&str>) -> Result<String, String> {
@@ -72,10 +73,32 @@ fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         return Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge|check-antt> [args]".into(),
         );
     }
     let mode = args[0].as_str();
+
+    if mode == "check-antt" {
+        let path = args
+            .get(1)
+            .ok_or_else(|| "missing proof file".to_string())?;
+        let theorem = args
+            .get(2)
+            .ok_or_else(|| "missing theorem name".to_string())?;
+        let source = read_input(Some(path))?;
+        let mut config = AnttConfig::new(env::var("ANTT_BIN").unwrap_or_else(|_| "antt".into()));
+        if let Ok(source_path) = env::var("ANTT_SOURCE") {
+            config.source = Some(source_path.into());
+            config.expected_commit = Some(ANTT_EXPECTED_COMMIT.into());
+        }
+        let receipt =
+            check_antt_proof(&config, &source, theorem).map_err(|error| error.to_string())?;
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&receipt).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
 
     if matches!(mode, "certify" | "forge") {
         let path = args
@@ -173,7 +196,7 @@ fn run() -> Result<(), String> {
         }
         "run-raw-module" => raw_execute(eval_module(&parse_module(&input)?)),
         _ => Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge|check-antt> [args]".into(),
         ),
     }
 }

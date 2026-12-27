@@ -16,6 +16,50 @@ fn run(args: &[&str], input: &str) -> std::process::Output {
 }
 
 #[test]
+fn cli_check_antt_emits_receipt() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("tipo-cli-antt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let binary = dir.join("fake-antt");
+    std::fs::write(
+        &binary,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1" == "--version" ]]; then
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+  exit 0
+fi
+if [[ "$1" == "check" ]]; then
+  echo "Lib.antt: 2 declaration(s) admitted, 0 rejected, 0 with holes"
+  exit 0
+fi
+if [[ "$1" == "type" ]]; then
+  echo "Nat → Nat"
+  exit 0
+fi
+exit 1
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let proof = dir.join("Toy.antt");
+    std::fs::write(&proof, "data Toy : Type 0 where\n  toy : Toy\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        .args(["check-antt", proof.to_str().unwrap(), "toy"])
+        .env("ANTT_BIN", &binary)
+        .env_remove("ANTT_SOURCE")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let json = String::from_utf8_lossy(&output.stdout);
+    assert!(json.contains("\"admitted\": 2"));
+    assert!(json.contains("\"theorem_name\": \"toy\""));
+    assert!(json.contains("Nat → Nat"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn cli_checks_valid_program() {
     let output = run(&["check"], "(let ((h (new-handle))) (delete h))");
     assert!(output.status.success());

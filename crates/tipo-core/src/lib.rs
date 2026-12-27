@@ -1,3 +1,4 @@
+mod antt;
 mod ast;
 mod certificate;
 mod contract;
@@ -12,6 +13,10 @@ mod safety;
 mod trace;
 mod typecheck;
 
+pub use antt::{
+    check_antt_proof, verify_antt_receipt, AnttConfig, AnttError, AnttReceipt,
+    ANTT_EXPECTED_COMMIT, ANTT_EXPECTED_VERSION,
+};
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
 pub use certificate::{
     check_certificate, check_program_correct, digest_coverage, digest_ownership, digest_to_hex,
