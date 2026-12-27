@@ -1,6 +1,6 @@
-# M2.6 trust model
+# M2.7 trust model
 
-Trusted in M2.6:
+Trusted in M2.7:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -22,7 +22,8 @@ Implemented but not formally trusted:
 - `ProgramCorrect` evidence and `SemanticSafety` projection;
 - proof-erasure re-execution and commitment comparison;
 - the isolated AnTT facade, pinned checker identity, and receipt comparison;
-- structural AnTT receipt binding to program/spec/IR commitments.
+- structural AnTT receipt binding to program/spec/IR commitments;
+- canonical correspondence generation for the supported resource fragment.
 
 Not yet trusted or implemented:
 
@@ -34,14 +35,14 @@ Not yet trusted or implemented:
 - a proof that the Rust derivation checker implements the AnTT contract;
 - macro expander;
 - C backend proof erasure or artifact verification;
-- semantic receipt-to-program correspondence;
-- a proof that the external checker, facade, or binding checker is correct;
+- full-language canonical correspondence;
+- a proof that the Rust encoder or byte-equality checker is correct;
 - FFI.
 
 The AnTT development proves the abstract allocation/free machine, total raw
 execution, state invariants, the minimal expression-lowering contract, and
-`CoveredLower + RawRuns -> SemanticSafety`. The M2.6 derivation, contract,
-erasure, AnTT facade, and receipt-binding checks are executable and tested, but
-not proved. They do not cover receipt-to-program semantic correspondence,
-quantified function contracts, module certificates, C backend artifacts, or
-generated executables.
+`CoveredLower + RawRuns -> SemanticSafety`. The M2.7 derivation, contract,
+erasure, AnTT facade, receipt-binding, and canonical-correspondence checks are
+executable and tested, but not proved. They do not cover full-language
+correspondence, quantified function contracts, module certificates, C backend
+artifacts, or generated executables.

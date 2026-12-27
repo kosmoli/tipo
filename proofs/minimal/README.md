@@ -1,4 +1,4 @@
-# M2.6 AnTT proof
+# M2.7 AnTT proof
 
 `Lib.antt` proves:
 
@@ -54,16 +54,18 @@ The file also contains machine-checked non-vacuity probes:
   `coveredBeginDropLowering`: positive coverage probes.
 - `programCorrectSemanticSafety`: `CoveredLower` plus `RawRuns` yields
   no-duplicate-free evidence, result liveness, and terminal accounting.
+- `ProgramCommitment` / `CommittedSemanticSafety`: schema for canonical
+  program-specific correspondence theorems.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.6 facade checks this file in a fresh temporary project and returns a receipt
-for the requested theorem. M2.6 can bind that receipt to authoritative
-Typed/Ownership IR, specification, and coverage commitments. The AnTT
-development proves a minimal expression-lowering contract and the abstract
+M2.7 facade checks this file in a fresh temporary project and returns a receipt
+for the requested theorem. M2.7 can also generate canonical
+`tipoCovered`/`tipoSemanticSafety` proofs for six resource-fragment shapes. The
+AnTT development proves a minimal expression-lowering contract and the abstract
 `ProgramCorrect -> SemanticSafety` connection, but it does not prove the Rust
 checker, Ownership IR lowering, coverage checker, derivation checker, contract
-checker, proof-erasure checker, external facade, receipt-to-program semantic
-correspondence, macro expander, or C backend.
+checker, proof-erasure checker, external facade, full-language correspondence,
+macro expander, or C backend.
 
 Machine-check command:
 
@@ -76,5 +78,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 152 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 154 declaration(s) admitted, 0 rejected, 0 with holes
 ```

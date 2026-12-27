@@ -77,18 +77,38 @@ fn encodes_let_drop_manifest() {
     assert_eq!(manifest.result, "r-unit");
     assert_eq!(manifest.final_state, "state2");
     assert_eq!(manifest.theorem_name, THEOREM);
+    assert!(manifest.lowering.contains("clean-drop"));
+    assert!(manifest.accounting.contains("accounted-deleted"));
+}
+
+#[test]
+fn encodes_move_and_begin_shapes() {
+    let handle =
+        parse_contract("(contract handle-result (require #t) (ensure (result) (= result result)))")
+            .unwrap();
+    let moved =
+        encode_correspondence(&typed("(let ((h (new-handle))) (move h))"), &handle).unwrap();
+    assert_eq!(moved.expression, "e-let e-new (e-move zero)");
+    assert_eq!(moved.result, "r-handle zero");
+    assert!(moved.accounting.contains("accounted-allowed"));
+
+    let unit =
+        parse_contract("(contract unit-result (require #t) (ensure (result) (= result (unit))))")
+            .unwrap();
+    let begun = encode_correspondence(&typed("(begin (new-handle) (unit))"), &unit).unwrap();
+    assert_eq!(begun.expression, "e-begin e-new e-unit");
+    assert!(begun.lowering.contains("discard-handle"));
+    assert!(begun.accounting.contains("accounted-deleted"));
 }
 
 #[test]
 fn encodes_supported_resource_shapes() {
-    let unit = parse_contract(
-        "(contract unit-result (require #t) (ensure (result) (= result (unit))))",
-    )
-    .unwrap();
-    let handle = parse_contract(
-        "(contract handle-result (require #t) (ensure (result) (= result result)))",
-    )
-    .unwrap();
+    let unit =
+        parse_contract("(contract unit-result (require #t) (ensure (result) (= result (unit))))")
+            .unwrap();
+    let handle =
+        parse_contract("(contract handle-result (require #t) (ensure (result) (= result result)))")
+            .unwrap();
     for (source, contract) in [
         ("(unit)", &unit),
         ("(new-handle)", &handle),
@@ -96,7 +116,10 @@ fn encodes_supported_resource_shapes() {
         ("(let ((h (new-handle))) (delete h))", &unit),
         ("(begin (new-handle) (unit))", &unit),
     ] {
-        assert!(encode_correspondence(&typed(source), contract).is_ok(), "{source}");
+        assert!(
+            encode_correspondence(&typed(source), contract).is_ok(),
+            "{source}"
+        );
     }
 }
 

@@ -1,4 +1,4 @@
-# M2.6 AnTT receipt binding
+# M2.7 AnTT receipt binding
 
 ## Purpose
 
@@ -61,9 +61,14 @@ tipo verify-erasure program.scm certificate.json contract.scm \
 
 `--antt-proof` and `--theorem` must be supplied together.
 
+M2.7 adds canonical correspondence mode. Instead of accepting an arbitrary
+proof source, the checker regenerates a concrete `CoveredLower` proof from the
+authoritative Typed Core and contract, then verifies the receipt against that
+exact source. See `specs/program-correspondence.md`.
+
 ## Proof boundary
 
-The binding checker is executable and mutation-tested, not proved. Digest
-equality and theorem-fragment matching do not establish semantic correspondence
-between the AnTT statement and the tipo program. That correspondence remains a
-separate correctness relation and is not claimed by M2.6.
+The binding checker is executable and mutation-tested, not proved. Arbitrary
+receipt binding remains structural. Canonical correspondence mode proves a
+concrete lowering for the supported resource fragment, but the Rust encoder and
+byte-equality wiring are still tested rather than proved.

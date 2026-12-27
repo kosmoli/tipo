@@ -1,4 +1,4 @@
-# M2.6 certificate and derivation checker
+# M2.7 certificate and derivation checker
 
 ## Trust model
 
@@ -86,10 +86,10 @@ expressions; see `specs/contracts.md`.
 program, and requires identical computational commitments; see
 `specs/semantic-safety.md`.
 
-M2.6 adds optional `Certificate::antt_binding`. Bound certificates require
-`check_certificate_with_antt` or `verify_erasure_with_antt`, which re-run the
-AnTT facade and compare the receipt with Typed IR, Ownership IR, specification,
-and coverage commitments. See `specs/antt-binding.md`.
+M2.7 adds canonical correspondence mode. `generate_certificate_with_correspondence`
+and `check_certificate_with_correspondence` regenerate a concrete AnTT proof
+from authoritative Typed Core and contract, then verify the receipt against
+that exact source. See `specs/program-correspondence.md`.
 
 ## CLI
 
@@ -101,14 +101,16 @@ tipo verify-erasure program.scm certificate.json contract.scm
 tipo certify program.scm contract.scm --antt-proof proof.antt --theorem name
 tipo verify program.scm certificate.json contract.scm --antt-proof proof.antt --theorem name
 tipo verify-erasure program.scm certificate.json contract.scm --antt-proof proof.antt --theorem name
+tipo certify program.scm contract.scm --correspondence --base-proof base.antt --theorem tipoSemanticSafety
+tipo verify program.scm certificate.json contract.scm --correspondence --base-proof base.antt --theorem tipoSemanticSafety
+tipo verify-erasure program.scm certificate.json contract.scm --correspondence --base-proof base.antt --theorem tipoSemanticSafety
 ```
 
 ## Proof boundary
 
 The independent checker is executable and mutation-tested, not proved in AnTT.
 The AnTT `CoveredLower` theorem supplies the abstract contract that certified
-lowerings must satisfy, but M2.6 does not prove that the Rust checker implements
+lowerings must satisfy, but M2.7 does not prove that the Rust checker implements
 that contract, that every source program has a certificate, that closed
 expression satisfaction generalizes to function contracts, that proof erasure
-verifies a C backend, or that a bound AnTT receipt semantically corresponds to
-the tipo program.
+verifies a C backend, or that the canonical encoder covers the full language.

@@ -1,4 +1,4 @@
-# M2.6 formalization matrix
+# M2.7 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -26,6 +26,8 @@
 | AnTT receipt verification | Tested | Re-running the facade must reproduce the exact receipt |
 | AnTT receipt binding | Tested | Binding digests must match authoritative Typed/Ownership/spec/coverage commitments |
 | Bound-certificate facade bypass rejection | Tested | Base verify and erasure reject certificates carrying an AnTT binding |
+| Canonical resource-fragment correspondence | Proved + tested | Generated `tipoCovered`/`tipoSemanticSafety` checked by AnTT; Rust regeneration tested |
+| Canonical proof-source tampering rejection | Tested | Byte-identical regeneration required before facade verification |
 | Terminal reachability | Tested | 4,000 expressions, 904 modules, and 128 handle-return modules |
 | Trace/terminal consistency | Tested | `replay_trace` and `validate_execution` compare replayed and runtime liveness |
 | Runtime result type validity | Tested | `validate_runtime_value` and module property tests |
@@ -38,12 +40,13 @@
 | Quantified function contracts | Deferred | Requires specification quantification and proof rules |
 | Module contract attachment | Deferred | Current contract CLI covers closed expressions only |
 | C backend proof erasure | Deferred | No C backend artifact exists yet |
+| Full-language canonical correspondence | Deferred | Encoder currently supports six resource-fragment shapes |
 | AnTT receipt-to-program correspondence | Deferred | Structural digest binding is tested; semantic correspondence is unproved |
 
 The AnTT development proves an abstract operation machine, a minimal
 expression-lowering contract, and the abstract
-`ProgramCorrect -> SemanticSafety` connection. M2.6 adds structural AnTT
-receipt binding, but does not prove the Rust resolver, checker, Ownership IR
-lowering, coverage checker, derivation checker, contract checker, erasure
-checker, external facade, receipt-to-program semantic correspondence,
+`ProgramCorrect -> SemanticSafety` connection. M2.7 adds canonical correspondence
+for a restricted resource fragment, but does not prove the Rust resolver,
+checker, Ownership IR lowering, coverage checker, derivation checker, contract
+checker, erasure checker, external facade, full-language correspondence,
 quantified function contracts, or backend.

@@ -1,4 +1,4 @@
-# M2.6 proof interface
+# M2.7 proof interface
 
 ## Top-level checker interface
 
@@ -53,10 +53,10 @@ enum ProofObligation {
 }
 ```
 
-M2.6 binds AnTT receipts to authoritative Typed IR, Ownership IR, specification,
-and coverage commitments. Bound certificates require AnTT-aware verification,
-which re-runs the facade and checks exact receipt equality. This is a structural
-binding, not a proof of semantic correspondence.
+M2.7 adds canonical program-correspondence proof generation for a restricted
+resource fragment. The checker regenerates a concrete `CoveredLower` proof from
+authoritative Typed Core and contract, requires byte-identical proof source,
+and verifies the resulting AnTT receipt. See `specs/program-correspondence.md`.
 
 ## M0.2 theorem
 
@@ -123,4 +123,4 @@ expression-lowering contract. M2.4 adds the abstract
 `ProgramCorrect -> SemanticSafety` connection and executable proof erasure, but
 does not prove the Rust derivation checker, quantified function contracts,
 module certificates, C backend erasure, the macro expander, code generation, the
-external AnTT facade, or receipt-to-program semantic correspondence.
+external AnTT facade, or full-language canonical correspondence.
