@@ -1,6 +1,6 @@
-# M2.4 trust model
+# M2.5 trust model
 
-Trusted in M2.4:
+Trusted in M2.5:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -20,7 +20,8 @@ Implemented but not formally trusted:
 - the independent derivation checker and SHA-256 digest commitments;
 - closed-expression contract parsing and satisfaction checking;
 - `ProgramCorrect` evidence and `SemanticSafety` projection;
-- proof-erasure re-execution and commitment comparison.
+- proof-erasure re-execution and commitment comparison;
+- the isolated AnTT facade, pinned checker identity, and receipt comparison.
 
 Not yet trusted or implemented:
 
@@ -32,11 +33,13 @@ Not yet trusted or implemented:
 - a proof that the Rust derivation checker implements the AnTT contract;
 - macro expander;
 - C backend proof erasure or artifact verification;
+- binding an AnTT receipt into a tipo certificate;
+- a proof that the external checker or facade is correct;
 - FFI.
 
 The AnTT development proves the abstract allocation/free machine, total raw
 execution, state invariants, the minimal expression-lowering contract, and
-`CoveredLower + RawRuns -> SemanticSafety`. The M2.4 derivation, contract, and
-erasure checkers are executable and tested, but not proved. They do not cover
-quantified function contracts, module certificates, C backend artifacts, or
-generated executables.
+`CoveredLower + RawRuns -> SemanticSafety`. The M2.5 derivation, contract,
+erasure, and AnTT facade checks are executable and tested, but not proved. They
+do not cover receipt-to-program correspondence, quantified function contracts,
+module certificates, C backend artifacts, or generated executables.

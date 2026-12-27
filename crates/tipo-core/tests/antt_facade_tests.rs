@@ -98,12 +98,69 @@ if [[ "$1" == "check" ]]; then
   echo "Lib.antt: 2 declaration(s) admitted, 1 rejected, 0 with holes"
   exit 0
 fi
+if [[ "$1" == "type" ]]; then
+  echo "Nat"
+  exit 0
+fi
 exit 1
 "#,
     );
     assert!(matches!(
         check_antt_proof(&config(binary), "data Toy", "identity"),
         Err(AnttError::CheckFailed(_))
+    ));
+}
+
+#[test]
+fn facade_rejects_holes() {
+    let dir = temp_dir("holes");
+    let binary = fake_checker(
+        &dir,
+        r#"
+if [[ "$1" == "--version" ]]; then
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+  exit 0
+fi
+if [[ "$1" == "check" ]]; then
+  echo "Lib.antt: 1 declaration(s) admitted, 0 rejected, 1 with holes"
+  exit 0
+fi
+if [[ "$1" == "type" ]]; then
+  echo "Nat"
+  exit 0
+fi
+exit 1
+"#,
+    );
+    assert!(matches!(
+        check_antt_proof(&config(binary), "data Toy", "identity"),
+        Err(AnttError::CheckFailed(_))
+    ));
+}
+
+#[test]
+fn facade_rejects_empty_theorem_type() {
+    let dir = temp_dir("empty-type");
+    let binary = fake_checker(
+        &dir,
+        r#"
+if [[ "$1" == "--version" ]]; then
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+  exit 0
+fi
+if [[ "$1" == "check" ]]; then
+  echo "Lib.antt: 1 declaration(s) admitted, 0 rejected, 0 with holes"
+  exit 0
+fi
+if [[ "$1" == "type" ]]; then
+  exit 0
+fi
+exit 1
+"#,
+    );
+    assert!(matches!(
+        check_antt_proof(&config(binary), "data Toy", "identity"),
+        Err(AnttError::TheoremCheckFailed(_))
     ));
 }
 

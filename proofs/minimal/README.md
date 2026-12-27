@@ -1,4 +1,4 @@
-# M2.4 AnTT proof
+# M2.5 AnTT proof
 
 `Lib.antt` proves:
 
@@ -56,16 +56,19 @@ The file also contains machine-checked non-vacuity probes:
   no-duplicate-free evidence, result liveness, and terminal accounting.
 
 The Rust interpreter is an executable model of the same resource rules. The
-AnTT development proves a minimal expression-lowering contract and the abstract
+M2.5 facade checks this file in a fresh temporary project and returns a receipt
+for the requested theorem. The AnTT development proves a minimal
+expression-lowering contract and the abstract
 `ProgramCorrect -> SemanticSafety` connection, but it does not prove the Rust
 checker, Ownership IR lowering, coverage checker, derivation checker, contract
-checker, proof-erasure checker, macro expander, or C backend.
+checker, proof-erasure checker, external facade, macro expander, or C backend.
 
 Machine-check command:
 
 ```sh
-ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m21" \
-  /path/to/antt check --no-cache Lib.antt
+ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
+  cargo run -q -p tipo-reference-interpreter -- \
+  check-antt proofs/minimal/Lib.antt programCorrectSemanticSafety
 ```
 
 Verified result:

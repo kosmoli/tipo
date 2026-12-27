@@ -64,3 +64,6 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-058 | ProgramCorrect retains authoritative computational evidence after independent checking. |
 | ADR-059 | Proof erasure removes certificate and obligation fields, then re-executes and compares all computational commitments. |
 | ADR-060 | The abstract CoveredLower + RawRuns → SemanticSafety connection is proved; the Rust projection remains tested. |
+| ADR-061 | Every AnTT facade invocation uses a fresh temporary project and cache directory. |
+| ADR-062 | AnTT receipts commit to proof source, theorem type, counts, checker version, and optional source commit. |
+| ADR-063 | AnTT receipts are not yet bound into tipo certificates or proved to correspond to a program. |

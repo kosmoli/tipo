@@ -1,4 +1,4 @@
-# M2.4 formalization matrix
+# M2.5 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -21,6 +21,9 @@
 | Closed-expression satisfaction | Tested | `require`/`ensure` evaluation and certificate `Satisfies` obligation |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
+| AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
+| AnTT cache isolation | Tested | Repeated invocations use distinct cache directories |
+| AnTT receipt verification | Tested | Re-running the facade must reproduce the exact receipt |
 | Terminal reachability | Tested | 4,000 expressions, 904 modules, and 128 handle-return modules |
 | Trace/terminal consistency | Tested | `replay_trace` and `validate_execution` compare replayed and runtime liveness |
 | Runtime result type validity | Tested | `validate_runtime_value` and module property tests |
@@ -33,10 +36,12 @@
 | Quantified function contracts | Deferred | Requires specification quantification and proof rules |
 | Module contract attachment | Deferred | Current contract CLI covers closed expressions only |
 | C backend proof erasure | Deferred | No C backend artifact exists yet |
+| AnTT receipt-to-program correspondence | Deferred | Receipt currently binds proof source and theorem type only |
 
 The AnTT development proves an abstract operation machine, a minimal
 expression-lowering contract, and the abstract
-`ProgramCorrect -> SemanticSafety` connection. M2.4 adds executable proof
-erasure, but does not prove the Rust resolver, checker, Ownership IR lowering,
-coverage checker, derivation checker, contract checker, erasure checker,
-quantified function contracts, or backend.
+`ProgramCorrect -> SemanticSafety` connection. M2.5 adds an isolated AnTT
+facade and receipt verification, but does not prove the Rust resolver, checker,
+Ownership IR lowering, coverage checker, derivation checker, contract checker,
+erasure checker, external facade, receipt-to-program correspondence, quantified
+function contracts, or backend.
