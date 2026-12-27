@@ -3,7 +3,7 @@ use tipo_syntax::Span;
 use crate::resolve::BindingId;
 use crate::typecheck::Type;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub enum CleanupReason {
     LetScope,
     Parameter,
@@ -16,7 +16,7 @@ pub enum CleanupReason {
     ModuleGlobal,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum CleanupAction {
     DropBinding {
         binding: BindingId,
@@ -29,7 +29,7 @@ pub enum CleanupAction {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CleanupNode {
     pub span: Span,
     pub reason: CleanupReason,
@@ -38,13 +38,13 @@ pub struct CleanupNode {
 
 pub type CleanupPlan = Vec<CleanupNode>;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct OwnedExpr {
     pub span: Span,
     pub kind: OwnedExprKind,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum OwnedExprKind {
     Int(i64),
     Bool(bool),
@@ -90,20 +90,20 @@ pub enum OwnedExprKind {
     Read(BindingId),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum OwnedStmt {
     Eval(OwnedExpr),
     Cleanup(CleanupPlan),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct OwnedDecl {
     pub binder: BindingId,
     pub ty: Option<Type>,
     pub value: OwnedExpr,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct OwnedProgram {
     pub declarations: Vec<OwnedDecl>,
     pub body: OwnedExpr,

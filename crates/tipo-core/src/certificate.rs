@@ -1,0 +1,399 @@
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as Sha2Digest, Sha256};
+
+use crate::coverage::{check_coverage_expr, CoverageError, CoverageReport};
+use crate::eval::{eval_typed, validate_execution};
+use crate::lower::lower_typed;
+use crate::ownership::{OwnedExpr, OwnedExprKind, OwnedStmt};
+use crate::typecheck::TypedExpr;
+
+pub type Digest = [u8; 32];
+
+pub const CERTIFICATE_VERSION: u32 = 1;
+pub const CERTIFICATE_THEOREM: &str = "DerivationCorrect/1";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Env {
+    pub dependency_digest: Digest,
+    pub semantics_version: Digest,
+    pub axiom_set: Digest,
+    pub kernel_configuration: Digest,
+}
+
+impl Default for Env {
+    fn default() -> Self {
+        Self {
+            dependency_digest: digest_bytes(b"tipo-dependencies-m2.2-v1"),
+            semantics_version: digest_bytes(b"tipo-semantics-m2.2-v1"),
+            axiom_set: digest_bytes(b"antt-no-extra-axioms"),
+            kernel_configuration: digest_bytes(b"antt-3237c1496bb7566637d2bacf51c67d8c984d4e56"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum ProofObligation {
+    WellTyped,
+    OwnershipSafe,
+    BorrowSafe,
+    EffectSafe,
+    LoweringCovered,
+}
+
+pub fn required_obligations() -> Vec<ProofObligation> {
+    vec![
+        ProofObligation::WellTyped,
+        ProofObligation::OwnershipSafe,
+        ProofObligation::BorrowSafe,
+        ProofObligation::EffectSafe,
+        ProofObligation::LoweringCovered,
+    ]
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Certificate {
+    pub version: u32,
+    pub declaration_id: u64,
+    pub specification_digest: Digest,
+    pub typed_ir_digest: Digest,
+    pub ownership_ir_digest: Digest,
+    pub coverage_digest: Digest,
+    pub env: Env,
+    pub obligations: Vec<ProofObligation>,
+    pub theorem: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Forgery {
+    OmitDrop,
+    TamperLowering,
+    ForgedCoverageDigest,
+    WrongEnv,
+    MissingObligation,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CertificateError {
+    VersionMismatch,
+    EnvironmentMismatch,
+    SpecificationMismatch,
+    ObligationsMismatch,
+    TypedIrDigestMismatch,
+    OwnershipIrDigestMismatch,
+    CoverageDigestMismatch,
+    Coverage(CoverageError),
+    Execution(String),
+}
+
+impl fmt::Display for CertificateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            CertificateError::VersionMismatch => write!(f, "certificate version mismatch"),
+            CertificateError::EnvironmentMismatch => write!(f, "certificate environment mismatch"),
+            CertificateError::SpecificationMismatch => write!(f, "specification digest mismatch"),
+            CertificateError::ObligationsMismatch => write!(f, "proof obligation set mismatch"),
+            CertificateError::TypedIrDigestMismatch => write!(f, "typed IR digest mismatch"),
+            CertificateError::OwnershipIrDigestMismatch => {
+                write!(f, "ownership IR digest mismatch")
+            }
+            CertificateError::CoverageDigestMismatch => write!(f, "coverage digest mismatch"),
+            CertificateError::Coverage(error) => write!(f, "coverage failure: {error}"),
+            CertificateError::Execution(error) => {
+                write!(f, "execution validation failure: {error}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for CertificateError {}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CertificateReport {
+    pub typed_ir_digest: Digest,
+    pub ownership_ir_digest: Digest,
+    pub coverage_digest: Digest,
+    pub cleanup_count: usize,
+    pub trace_events: usize,
+    pub result_type: String,
+    pub specification_bound: bool,
+    pub specification_satisfied: bool,
+}
+
+fn digest_bytes(bytes: &[u8]) -> Digest {
+    Sha256::digest(bytes).into()
+}
+
+fn digest_json<T: Serialize>(value: &T) -> Digest {
+    let bytes = serde_json::to_vec(value).expect("certificate input must serialize");
+    digest_bytes(&bytes)
+}
+
+pub fn digest_typed(typed: &TypedExpr) -> Digest {
+    digest_json(typed)
+}
+
+pub fn digest_ownership(ir: &OwnedExpr) -> Digest {
+    digest_json(ir)
+}
+
+pub fn digest_coverage(report: &CoverageReport) -> Digest {
+    digest_json(&(report.obligations, report.cleanups))
+}
+
+pub fn digest_to_hex(digest: Digest) -> String {
+    let mut output = String::with_capacity(64);
+    for byte in digest {
+        use std::fmt::Write;
+        write!(&mut output, "{byte:02x}").expect("hex write");
+    }
+    output
+}
+
+pub fn parse_digest_hex(input: &str) -> Result<Digest, String> {
+    if input.len() != 64 {
+        return Err("digest must contain exactly 64 hexadecimal characters".into());
+    }
+    let mut output = [0u8; 32];
+    for (index, byte) in output.iter_mut().enumerate() {
+        let start = index * 2;
+        *byte = u8::from_str_radix(&input[start..start + 2], 16)
+            .map_err(|error| format!("invalid digest hex: {error}"))?;
+    }
+    Ok(output)
+}
+
+fn remove_first_cleanup(expr: &mut OwnedExpr) -> bool {
+    match &mut expr.kind {
+        OwnedExprKind::Lambda {
+            return_cleanup,
+            body,
+            ..
+        } => {
+            if !return_cleanup.is_empty() {
+                return_cleanup.remove(0);
+                true
+            } else {
+                remove_first_cleanup(body)
+            }
+        }
+        OwnedExprKind::Apply {
+            on_callee_error,
+            on_non_callable,
+            func,
+            arg,
+            ..
+        } => {
+            if !on_callee_error.is_empty() {
+                on_callee_error.remove(0);
+                true
+            } else if !on_non_callable.is_empty() {
+                on_non_callable.remove(0);
+                true
+            } else {
+                remove_first_cleanup(func) || remove_first_cleanup(arg)
+            }
+        }
+        OwnedExprKind::Let {
+            cleanup,
+            value,
+            body,
+            ..
+        } => {
+            if !cleanup.is_empty() {
+                cleanup.remove(0);
+                true
+            } else {
+                remove_first_cleanup(value) || remove_first_cleanup(body)
+            }
+        }
+        OwnedExprKind::If {
+            bad_cond_cleanup,
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => {
+            if !bad_cond_cleanup.is_empty() {
+                bad_cond_cleanup.remove(0);
+                true
+            } else {
+                remove_first_cleanup(cond)
+                    || remove_first_cleanup(then_expr)
+                    || remove_first_cleanup(else_expr)
+            }
+        }
+        OwnedExprKind::Begin {
+            steps,
+            tail,
+            error_tail_cleanup,
+            ..
+        } => {
+            for step in steps {
+                match step {
+                    OwnedStmt::Eval(expr) => {
+                        if remove_first_cleanup(expr) {
+                            return true;
+                        }
+                    }
+                    OwnedStmt::Cleanup(plan) if !plan.is_empty() => {
+                        plan.remove(0);
+                        return true;
+                    }
+                    _ => {}
+                }
+            }
+            if !error_tail_cleanup.is_empty() {
+                error_tail_cleanup.remove(0);
+                return true;
+            }
+            remove_first_cleanup(tail)
+        }
+        OwnedExprKind::WithBorrow { cleanup, body, .. } => {
+            if !cleanup.is_empty() {
+                cleanup.remove(0);
+                true
+            } else {
+                remove_first_cleanup(body)
+            }
+        }
+        _ => false,
+    }
+}
+
+fn tamper_first_new_handle(expr: &mut OwnedExpr) -> bool {
+    match &mut expr.kind {
+        OwnedExprKind::NewHandle => {
+            expr.kind = OwnedExprKind::Int(0);
+            true
+        }
+        OwnedExprKind::Lambda { body, .. } => tamper_first_new_handle(body),
+        OwnedExprKind::Apply { func, arg, .. } => {
+            tamper_first_new_handle(func) || tamper_first_new_handle(arg)
+        }
+        OwnedExprKind::Let { value, body, .. } => {
+            tamper_first_new_handle(value) || tamper_first_new_handle(body)
+        }
+        OwnedExprKind::If {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => {
+            tamper_first_new_handle(cond)
+                || tamper_first_new_handle(then_expr)
+                || tamper_first_new_handle(else_expr)
+        }
+        OwnedExprKind::Begin { steps, tail, .. } => {
+            for step in steps {
+                if let OwnedStmt::Eval(expr) = step {
+                    if tamper_first_new_handle(expr) {
+                        return true;
+                    }
+                }
+            }
+            tamper_first_new_handle(tail)
+        }
+        OwnedExprKind::WithBorrow { body, .. } => tamper_first_new_handle(body),
+        _ => false,
+    }
+}
+
+pub fn generate_certificate(
+    typed: &TypedExpr,
+    env: &Env,
+    specification_digest: Digest,
+) -> Certificate {
+    let ir = lower_typed(typed);
+    let coverage = check_coverage_expr(typed, &ir).expect("canonical lowering must cover cleanup");
+    Certificate {
+        version: CERTIFICATE_VERSION,
+        declaration_id: 0,
+        specification_digest,
+        typed_ir_digest: digest_typed(typed),
+        ownership_ir_digest: digest_ownership(&ir),
+        coverage_digest: digest_coverage(&coverage),
+        env: env.clone(),
+        obligations: required_obligations(),
+        theorem: CERTIFICATE_THEOREM.into(),
+    }
+}
+
+pub fn forge_certificate(
+    typed: &TypedExpr,
+    env: &Env,
+    specification_digest: Digest,
+    forgery: Forgery,
+) -> Certificate {
+    let mut certificate = generate_certificate(typed, env, specification_digest);
+    match forgery {
+        Forgery::OmitDrop => {
+            let mut ir = lower_typed(typed);
+            assert!(remove_first_cleanup(&mut ir));
+            certificate.ownership_ir_digest = digest_ownership(&ir);
+            certificate.coverage_digest[0] ^= 0xff;
+        }
+        Forgery::TamperLowering => {
+            let mut ir = lower_typed(typed);
+            assert!(tamper_first_new_handle(&mut ir));
+            certificate.ownership_ir_digest = digest_ownership(&ir);
+        }
+        Forgery::ForgedCoverageDigest => certificate.coverage_digest[0] ^= 0xff,
+        Forgery::WrongEnv => certificate.env.semantics_version[0] ^= 0xff,
+        Forgery::MissingObligation => {
+            certificate
+                .obligations
+                .retain(|obligation| *obligation != ProofObligation::LoweringCovered);
+        }
+    }
+    certificate
+}
+
+pub fn check_certificate(
+    typed: &TypedExpr,
+    env: &Env,
+    specification_digest: Digest,
+    certificate: &Certificate,
+) -> Result<CertificateReport, CertificateError> {
+    if certificate.version != CERTIFICATE_VERSION {
+        return Err(CertificateError::VersionMismatch);
+    }
+    if &certificate.env != env {
+        return Err(CertificateError::EnvironmentMismatch);
+    }
+    if certificate.specification_digest != specification_digest {
+        return Err(CertificateError::SpecificationMismatch);
+    }
+    let mut obligations = certificate.obligations.clone();
+    obligations.sort();
+    if obligations != required_obligations() {
+        return Err(CertificateError::ObligationsMismatch);
+    }
+    let typed_ir_digest = digest_typed(typed);
+    if certificate.typed_ir_digest != typed_ir_digest {
+        return Err(CertificateError::TypedIrDigestMismatch);
+    }
+    let ir = lower_typed(typed);
+    let coverage = check_coverage_expr(typed, &ir).map_err(CertificateError::Coverage)?;
+    let ownership_ir_digest = digest_ownership(&ir);
+    if certificate.ownership_ir_digest != ownership_ir_digest {
+        return Err(CertificateError::OwnershipIrDigestMismatch);
+    }
+    let coverage_digest = digest_coverage(&coverage);
+    if certificate.coverage_digest != coverage_digest {
+        return Err(CertificateError::CoverageDigestMismatch);
+    }
+    let outcome = eval_typed(typed);
+    validate_execution(&outcome, &typed.ty).map_err(CertificateError::Execution)?;
+    Ok(CertificateReport {
+        typed_ir_digest,
+        ownership_ir_digest,
+        coverage_digest,
+        cleanup_count: coverage.cleanups,
+        trace_events: outcome.trace.events.len(),
+        result_type: format!("{:?}", typed.ty),
+        specification_bound: true,
+        specification_satisfied: false,
+    })
+}

@@ -103,3 +103,56 @@ fn cli_runs_module_function() {
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("result=Ok(Int(42))"));
 }
+
+#[test]
+fn cli_certify_and_verify_round_trip() {
+    let source = format!(
+        "{}/tipo-m22-source-{}.scm",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    let certificate = format!(
+        "{}/tipo-m22-cert-{}.json",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    std::fs::write(&source, "(let ((h (new-handle))) (unit))").unwrap();
+    let spec = "11".repeat(32);
+    let output = run(&["certify", &source, "--spec", &spec], "");
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let json = String::from_utf8_lossy(&output.stdout);
+    assert!(json.contains("ownership_ir_digest"));
+    std::fs::write(&certificate, json.as_bytes()).unwrap();
+    let verified = run(&["verify", &source, &certificate, "--spec", &spec], "");
+    assert!(verified.status.success(), "{:?}", verified.stderr);
+    assert!(String::from_utf8_lossy(&verified.stdout).contains("specification_bound"));
+    std::fs::remove_file(source).unwrap();
+    std::fs::remove_file(certificate).unwrap();
+}
+
+#[test]
+fn cli_forged_certificate_is_rejected() {
+    let source = format!(
+        "{}/tipo-m22-forged-source-{}.scm",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    let certificate = format!(
+        "{}/tipo-m22-forged-cert-{}.json",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    std::fs::write(&source, "(let ((h (new-handle))) (unit))").unwrap();
+    let spec = "11".repeat(32);
+    let output = run(
+        &["forge", &source, "--kind", "omit-drop", "--spec", &spec],
+        "",
+    );
+    assert!(output.status.success(), "{:?}", output.stderr);
+    std::fs::write(&certificate, output.stdout).unwrap();
+    let verified = run(&["verify", &source, &certificate, "--spec", &spec], "");
+    assert!(!verified.status.success());
+    assert!(String::from_utf8_lossy(&verified.stderr).contains("ownership IR digest mismatch"));
+    std::fs::remove_file(source).unwrap();
+    std::fs::remove_file(certificate).unwrap();
+}

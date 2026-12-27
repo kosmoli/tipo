@@ -1,4 +1,5 @@
 mod ast;
+mod certificate;
 mod coverage;
 mod eval;
 mod eval_ownership;
@@ -10,6 +11,12 @@ mod trace;
 mod typecheck;
 
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
+pub use certificate::{
+    check_certificate, digest_coverage, digest_ownership, digest_to_hex, digest_typed,
+    forge_certificate, generate_certificate, parse_digest_hex, required_obligations, Certificate,
+    CertificateError, CertificateReport, Digest, Env, Forgery, ProofObligation,
+    CERTIFICATE_THEOREM, CERTIFICATE_VERSION,
+};
 pub use coverage::{
     check_coverage_expr, check_coverage_module, CleanupKey, CoverageError, CoverageReport,
 };

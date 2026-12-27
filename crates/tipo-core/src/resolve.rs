@@ -4,7 +4,7 @@ use tipo_syntax::Span;
 
 use crate::ast::{Expr, ExprKind, Module, TypeExpr};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct BindingId(pub u64);
 
 #[derive(Clone, Debug, PartialEq, Eq)]

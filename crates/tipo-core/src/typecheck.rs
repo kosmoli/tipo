@@ -7,10 +7,10 @@ use crate::resolve::{
     resolve, resolve_module, BindingId, ResolveError, ResolvedExpr, ResolvedExprKind,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct RegionId(pub u64);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Type {
     Int,
     Bool,
@@ -32,14 +32,14 @@ impl Type {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Ownership {
     Copy,
     Owned,
     Borrowed(RegionId),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TypedExpr {
     pub kind: TypedExprKind,
     pub ty: Type,
@@ -47,7 +47,7 @@ pub struct TypedExpr {
     pub span: Span,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum TypedExprKind {
     Int(i64),
     Bool(bool),
@@ -83,14 +83,14 @@ pub enum TypedExprKind {
     Read(BindingId),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TypedModuleDecl {
     pub binder: BindingId,
     pub ty: Type,
     pub value: TypedExpr,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TypedModule {
     pub declarations: Vec<TypedModuleDecl>,
     pub body: TypedExpr,

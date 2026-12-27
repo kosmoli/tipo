@@ -4,9 +4,10 @@ use std::io::{self, Read};
 use std::process::ExitCode;
 
 use tipo_core::{
-    check, check_module, check_resolved, eval, eval_module, eval_typed, eval_typed_module,
-    no_double_delete, parse_module, parse_program, resolve, resource_safe, validate_execution,
-    EvalOutcome, Type,
+    check, check_certificate, check_module, check_resolved, eval, eval_module, eval_typed,
+    eval_typed_module, forge_certificate, generate_certificate, no_double_delete, parse_digest_hex,
+    parse_module, parse_program, resolve, resource_safe, validate_execution, Certificate, Env,
+    EvalOutcome, Forgery, Type,
 };
 
 fn read_input(path: Option<&str>) -> Result<String, String> {
@@ -46,14 +47,85 @@ fn checked_execute(outcome: EvalOutcome, ty: &Type) -> Result<(), String> {
     Ok(())
 }
 
+fn flag_value(args: &[String], flag: &str) -> Result<String, String> {
+    let index = args
+        .iter()
+        .position(|arg| arg == flag)
+        .ok_or_else(|| format!("missing {flag}"))?;
+    args.get(index + 1)
+        .cloned()
+        .ok_or_else(|| format!("missing value for {flag}"))
+}
+
+fn parse_forgery(input: &str) -> Result<Forgery, String> {
+    match input {
+        "omit-drop" => Ok(Forgery::OmitDrop),
+        "tamper-lowering" => Ok(Forgery::TamperLowering),
+        "forged-coverage" => Ok(Forgery::ForgedCoverageDigest),
+        "wrong-env" => Ok(Forgery::WrongEnv),
+        "missing-obligation" => Ok(Forgery::MissingObligation),
+        _ => Err(format!("unknown forgery kind: {input}")),
+    }
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         return Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module> [file]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|forge> [args]".into(),
         );
     }
     let mode = args[0].as_str();
+
+    if matches!(mode, "certify" | "forge") {
+        let path = args
+            .get(1)
+            .ok_or_else(|| "missing source file".to_string())?;
+        let input = read_input(Some(path))?;
+        let program = parse_program(&input)?;
+        let resolved = resolve(&program).map_err(|error| error.to_string())?;
+        let typed = check_resolved(&resolved).map_err(|error| error.to_string())?;
+        let spec = parse_digest_hex(&flag_value(&args, "--spec")?)?;
+        let env = Env::default();
+        let certificate = if mode == "forge" {
+            let kind = parse_forgery(&flag_value(&args, "--kind")?)?;
+            forge_certificate(&typed, &env, spec, kind)
+        } else {
+            generate_certificate(&typed, &env, spec)
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&certificate).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+
+    if mode == "verify" {
+        let source = args
+            .get(1)
+            .ok_or_else(|| "missing source file".to_string())?;
+        let certificate_path = args
+            .get(2)
+            .ok_or_else(|| "missing certificate file".to_string())?;
+        let input = read_input(Some(source))?;
+        let program = parse_program(&input)?;
+        let resolved = resolve(&program).map_err(|error| error.to_string())?;
+        let typed = check_resolved(&resolved).map_err(|error| error.to_string())?;
+        let certificate: Certificate = serde_json::from_str(
+            &fs::read_to_string(certificate_path)
+                .map_err(|error| format!("{certificate_path}: {error}"))?,
+        )
+        .map_err(|error| format!("invalid certificate JSON: {error}"))?;
+        let spec = parse_digest_hex(&flag_value(&args, "--spec")?)?;
+        let report = check_certificate(&typed, &Env::default(), spec, &certificate)
+            .map_err(|error| error.to_string())?;
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+
     let path = args.get(1).map(String::as_str);
     let input = read_input(path)?;
 
@@ -84,7 +156,7 @@ fn run() -> Result<(), String> {
         }
         "run-raw-module" => raw_execute(eval_module(&parse_module(&input)?)),
         _ => Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module> [file]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|forge> [args]".into(),
         ),
     }
 }
