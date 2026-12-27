@@ -4,10 +4,10 @@ use std::io::{self, Read};
 use std::process::ExitCode;
 
 use tipo_core::{
-    check, check_certificate, check_module, check_resolved, eval, eval_module, eval_typed,
-    eval_typed_module, forge_certificate, generate_certificate, no_double_delete, parse_digest_hex,
-    parse_module, parse_program, resolve, resource_safe, validate_execution, Certificate, Env,
-    EvalOutcome, Forgery, Type,
+    check, check_certificate, check_contract, check_module, check_resolved, eval, eval_module,
+    eval_typed, eval_typed_module, forge_certificate, generate_certificate, no_double_delete,
+    parse_contract, parse_module, parse_program, resolve, resource_safe, validate_execution,
+    Certificate, Env, EvalOutcome, Forgery, Type,
 };
 
 fn read_input(path: Option<&str>) -> Result<String, String> {
@@ -81,17 +81,22 @@ fn run() -> Result<(), String> {
         let path = args
             .get(1)
             .ok_or_else(|| "missing source file".to_string())?;
+        let contract_path = args
+            .get(2)
+            .ok_or_else(|| "missing contract file".to_string())?;
         let input = read_input(Some(path))?;
+        let contract_input = read_input(Some(contract_path))?;
         let program = parse_program(&input)?;
         let resolved = resolve(&program).map_err(|error| error.to_string())?;
         let typed = check_resolved(&resolved).map_err(|error| error.to_string())?;
-        let spec = parse_digest_hex(&flag_value(&args, "--spec")?)?;
+        let contract = parse_contract(&contract_input).map_err(|error| error.to_string())?;
         let env = Env::default();
         let certificate = if mode == "forge" {
             let kind = parse_forgery(&flag_value(&args, "--kind")?)?;
-            forge_certificate(&typed, &env, spec, kind)
+            forge_certificate(&typed, &env, &contract, kind)
         } else {
-            generate_certificate(&typed, &env, spec)
+            check_contract(&typed, &contract).map_err(|error| error.to_string())?;
+            generate_certificate(&typed, &env, &contract)
         };
         println!(
             "{}",
@@ -107,17 +112,21 @@ fn run() -> Result<(), String> {
         let certificate_path = args
             .get(2)
             .ok_or_else(|| "missing certificate file".to_string())?;
+        let contract_path = args
+            .get(3)
+            .ok_or_else(|| "missing contract file".to_string())?;
         let input = read_input(Some(source))?;
+        let contract_input = read_input(Some(contract_path))?;
         let program = parse_program(&input)?;
         let resolved = resolve(&program).map_err(|error| error.to_string())?;
         let typed = check_resolved(&resolved).map_err(|error| error.to_string())?;
+        let contract = parse_contract(&contract_input).map_err(|error| error.to_string())?;
         let certificate: Certificate = serde_json::from_str(
             &fs::read_to_string(certificate_path)
                 .map_err(|error| format!("{certificate_path}: {error}"))?,
         )
         .map_err(|error| format!("invalid certificate JSON: {error}"))?;
-        let spec = parse_digest_hex(&flag_value(&args, "--spec")?)?;
-        let report = check_certificate(&typed, &Env::default(), spec, &certificate)
+        let report = check_certificate(&typed, &Env::default(), &contract, &certificate)
             .map_err(|error| error.to_string())?;
         println!(
             "{}",

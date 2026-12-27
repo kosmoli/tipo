@@ -112,22 +112,33 @@ fn cli_certify_and_verify_round_trip() {
         std::process::id()
     );
     let certificate = format!(
-        "{}/tipo-m22-cert-{}.json",
+        "{}/tipo-m23-cert-{}.json",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    let contract = format!(
+        "{}/tipo-m23-contract-{}.scm",
         std::env::temp_dir().display(),
         std::process::id()
     );
     std::fs::write(&source, "(let ((h (new-handle))) (unit))").unwrap();
-    let spec = "11".repeat(32);
-    let output = run(&["certify", &source, "--spec", &spec], "");
+    std::fs::write(
+        &contract,
+        "(contract unit-result (require #t) (ensure (result) (= result (unit))))",
+    )
+    .unwrap();
+    let output = run(&["certify", &source, &contract], "");
     assert!(output.status.success(), "{:?}", output.stderr);
     let json = String::from_utf8_lossy(&output.stdout);
     assert!(json.contains("ownership_ir_digest"));
+    assert!(json.contains("Satisfies"));
     std::fs::write(&certificate, json.as_bytes()).unwrap();
-    let verified = run(&["verify", &source, &certificate, "--spec", &spec], "");
+    let verified = run(&["verify", &source, &certificate, &contract], "");
     assert!(verified.status.success(), "{:?}", verified.stderr);
-    assert!(String::from_utf8_lossy(&verified.stdout).contains("specification_bound"));
+    assert!(String::from_utf8_lossy(&verified.stdout).contains("specification_satisfied"));
     std::fs::remove_file(source).unwrap();
     std::fs::remove_file(certificate).unwrap();
+    std::fs::remove_file(contract).unwrap();
 }
 
 #[test]
@@ -138,21 +149,28 @@ fn cli_forged_certificate_is_rejected() {
         std::process::id()
     );
     let certificate = format!(
-        "{}/tipo-m22-forged-cert-{}.json",
+        "{}/tipo-m23-forged-cert-{}.json",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    let contract = format!(
+        "{}/tipo-m23-forged-contract-{}.scm",
         std::env::temp_dir().display(),
         std::process::id()
     );
     std::fs::write(&source, "(let ((h (new-handle))) (unit))").unwrap();
-    let spec = "11".repeat(32);
-    let output = run(
-        &["forge", &source, "--kind", "omit-drop", "--spec", &spec],
-        "",
-    );
+    std::fs::write(
+        &contract,
+        "(contract unit-result (require #t) (ensure (result) (= result (unit))))",
+    )
+    .unwrap();
+    let output = run(&["forge", &source, &contract, "--kind", "omit-drop"], "");
     assert!(output.status.success(), "{:?}", output.stderr);
     std::fs::write(&certificate, output.stdout).unwrap();
-    let verified = run(&["verify", &source, &certificate, "--spec", &spec], "");
+    let verified = run(&["verify", &source, &certificate, &contract], "");
     assert!(!verified.status.success());
     assert!(String::from_utf8_lossy(&verified.stderr).contains("ownership IR digest mismatch"));
     std::fs::remove_file(source).unwrap();
     std::fs::remove_file(certificate).unwrap();
+    std::fs::remove_file(contract).unwrap();
 }

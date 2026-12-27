@@ -1,6 +1,7 @@
 use tipo_core::{
     check_certificate, check_resolved, digest_to_hex, forge_certificate, generate_certificate,
-    parse_digest_hex, parse_program, resolve, CertificateError, Env, Forgery, ProofObligation,
+    parse_contract, parse_program, resolve, specification_digest, CertificateError, Contract, Env,
+    Forgery, ProofObligation,
 };
 
 fn typed(source: &str) -> tipo_core::TypedExpr {
@@ -9,28 +10,37 @@ fn typed(source: &str) -> tipo_core::TypedExpr {
     check_resolved(&resolved).unwrap()
 }
 
-fn spec() -> [u8; 32] {
-    parse_digest_hex(&"11".repeat(32)).unwrap()
+fn contract() -> Contract {
+    parse_contract("(contract unit-result (require #t) (ensure (result) (= result (unit))))")
+        .unwrap()
+}
+
+fn other_contract() -> Contract {
+    parse_contract("(contract unit-result (require #t) (ensure (result) #f))").unwrap()
 }
 
 #[test]
 fn valid_certificate_is_accepted() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();
-    let cert = generate_certificate(&typed, &env, spec());
-    let report = check_certificate(&typed, &env, spec(), &cert).unwrap();
+    let contract = contract();
+    let cert = generate_certificate(&typed, &env, &contract);
+    let report = check_certificate(&typed, &env, &contract, &cert).unwrap();
     assert_eq!(report.cleanup_count, 1);
     assert_eq!(report.trace_events, 2);
+    assert!(report.specification_satisfied);
     assert!(cert.obligations.contains(&ProofObligation::LoweringCovered));
+    assert!(cert.obligations.contains(&ProofObligation::Satisfies));
 }
 
 #[test]
 fn omitted_drop_certificate_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();
-    let cert = forge_certificate(&typed, &env, spec(), Forgery::OmitDrop);
+    let contract = contract();
+    let cert = forge_certificate(&typed, &env, &contract, Forgery::OmitDrop);
     assert!(matches!(
-        check_certificate(&typed, &env, spec(), &cert),
+        check_certificate(&typed, &env, &contract, &cert),
         Err(CertificateError::OwnershipIrDigestMismatch)
     ));
 }
@@ -39,9 +49,10 @@ fn omitted_drop_certificate_is_rejected() {
 fn tampered_lowering_certificate_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();
-    let cert = forge_certificate(&typed, &env, spec(), Forgery::TamperLowering);
+    let contract = contract();
+    let cert = forge_certificate(&typed, &env, &contract, Forgery::TamperLowering);
     assert!(matches!(
-        check_certificate(&typed, &env, spec(), &cert),
+        check_certificate(&typed, &env, &contract, &cert),
         Err(CertificateError::OwnershipIrDigestMismatch)
     ));
 }
@@ -50,9 +61,10 @@ fn tampered_lowering_certificate_is_rejected() {
 fn forged_coverage_digest_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();
-    let cert = forge_certificate(&typed, &env, spec(), Forgery::ForgedCoverageDigest);
+    let contract = contract();
+    let cert = forge_certificate(&typed, &env, &contract, Forgery::ForgedCoverageDigest);
     assert!(matches!(
-        check_certificate(&typed, &env, spec(), &cert),
+        check_certificate(&typed, &env, &contract, &cert),
         Err(CertificateError::CoverageDigestMismatch)
     ));
 }
@@ -61,9 +73,10 @@ fn forged_coverage_digest_is_rejected() {
 fn wrong_environment_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();
-    let cert = forge_certificate(&typed, &env, spec(), Forgery::WrongEnv);
+    let contract = contract();
+    let cert = forge_certificate(&typed, &env, &contract, Forgery::WrongEnv);
     assert!(matches!(
-        check_certificate(&typed, &env, spec(), &cert),
+        check_certificate(&typed, &env, &contract, &cert),
         Err(CertificateError::EnvironmentMismatch)
     ));
 }
@@ -72,9 +85,24 @@ fn wrong_environment_is_rejected() {
 fn missing_obligation_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();
-    let cert = forge_certificate(&typed, &env, spec(), Forgery::MissingObligation);
+    let contract = contract();
+    let cert = forge_certificate(&typed, &env, &contract, Forgery::MissingObligation);
     assert!(matches!(
-        check_certificate(&typed, &env, spec(), &cert),
+        check_certificate(&typed, &env, &contract, &cert),
+        Err(CertificateError::ObligationsMismatch)
+    ));
+}
+
+#[test]
+fn missing_satisfies_obligation_is_rejected() {
+    let typed = typed("(let ((h (new-handle))) (unit))");
+    let env = Env::default();
+    let contract = contract();
+    let mut cert = generate_certificate(&typed, &env, &contract);
+    cert.obligations
+        .retain(|obligation| *obligation != ProofObligation::Satisfies);
+    assert!(matches!(
+        check_certificate(&typed, &env, &contract, &cert),
         Err(CertificateError::ObligationsMismatch)
     ));
 }
@@ -83,11 +111,24 @@ fn missing_obligation_is_rejected() {
 fn wrong_specification_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();
-    let cert = generate_certificate(&typed, &env, spec());
-    let other_spec = parse_digest_hex(&"22".repeat(32)).unwrap();
+    let contract = contract();
+    let cert = generate_certificate(&typed, &env, &contract);
     assert!(matches!(
-        check_certificate(&typed, &env, other_spec, &cert),
+        check_certificate(&typed, &env, &other_contract(), &cert),
         Err(CertificateError::SpecificationMismatch)
+    ));
+}
+
+#[test]
+fn false_ensure_is_rejected() {
+    let typed = typed("(let ((h (new-handle))) (unit))");
+    let env = Env::default();
+    let contract =
+        parse_contract("(contract false-ensure (require #t) (ensure (result) #f))").unwrap();
+    let cert = generate_certificate(&typed, &env, &contract);
+    assert!(matches!(
+        check_certificate(&typed, &env, &contract, &cert),
+        Err(CertificateError::Contract(_))
     ));
 }
 
@@ -95,10 +136,11 @@ fn wrong_specification_is_rejected() {
 fn unsupported_version_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();
-    let mut cert = generate_certificate(&typed, &env, spec());
+    let contract = contract();
+    let mut cert = generate_certificate(&typed, &env, &contract);
     cert.version += 1;
     assert!(matches!(
-        check_certificate(&typed, &env, spec(), &cert),
+        check_certificate(&typed, &env, &contract, &cert),
         Err(CertificateError::VersionMismatch)
     ));
 }
@@ -107,10 +149,11 @@ fn unsupported_version_is_rejected() {
 fn typed_ir_digest_mismatch_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();
-    let mut cert = generate_certificate(&typed, &env, spec());
+    let contract = contract();
+    let mut cert = generate_certificate(&typed, &env, &contract);
     cert.typed_ir_digest[0] ^= 0xff;
     assert!(matches!(
-        check_certificate(&typed, &env, spec(), &cert),
+        check_certificate(&typed, &env, &contract, &cert),
         Err(CertificateError::TypedIrDigestMismatch)
     ));
 }
@@ -124,9 +167,10 @@ fn invalid_execution_certificate_is_rejected() {
         span: tipo_syntax::Span { start: 0, end: 1 },
     };
     let env = Env::default();
-    let cert = generate_certificate(&typed, &env, spec());
+    let contract = contract();
+    let cert = generate_certificate(&typed, &env, &contract);
     assert!(matches!(
-        check_certificate(&typed, &env, spec(), &cert),
+        check_certificate(&typed, &env, &contract, &cert),
         Err(CertificateError::Execution(_))
     ));
 }
@@ -135,10 +179,14 @@ fn invalid_execution_certificate_is_rejected() {
 fn certificate_json_round_trip_preserves_verification() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();
-    let cert = generate_certificate(&typed, &env, spec());
+    let contract = contract();
+    let cert = generate_certificate(&typed, &env, &contract);
     let json = serde_json::to_string(&cert).unwrap();
     let decoded: tipo_core::Certificate = serde_json::from_str(&json).unwrap();
     assert_eq!(cert, decoded);
-    assert!(check_certificate(&typed, &env, spec(), &decoded).is_ok());
-    assert_eq!(digest_to_hex(decoded.specification_digest), "11".repeat(32));
+    assert!(check_certificate(&typed, &env, &contract, &decoded).is_ok());
+    assert_eq!(
+        digest_to_hex(decoded.specification_digest),
+        digest_to_hex(specification_digest(&contract))
+    );
 }

@@ -7,7 +7,7 @@ use crate::resolve::{resolve, resolve_module, BindingId};
 use crate::trace::{replay_trace, LoanId, ResourceId, Trace, TraceEvent, ValidatedTrace};
 use crate::typecheck::{Type, TypedExpr, TypedModule};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Value {
     Int(i64),
     Bool(bool),

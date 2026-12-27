@@ -3,6 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as Sha2Digest, Sha256};
 
+use crate::contract::{check_contract, specification_digest, Contract, ContractError};
 use crate::coverage::{check_coverage_expr, CoverageError, CoverageReport};
 use crate::eval::{eval_typed, validate_execution};
 use crate::lower::lower_typed;
@@ -40,6 +41,7 @@ pub enum ProofObligation {
     BorrowSafe,
     EffectSafe,
     LoweringCovered,
+    Satisfies,
 }
 
 pub fn required_obligations() -> Vec<ProofObligation> {
@@ -49,6 +51,7 @@ pub fn required_obligations() -> Vec<ProofObligation> {
         ProofObligation::BorrowSafe,
         ProofObligation::EffectSafe,
         ProofObligation::LoweringCovered,
+        ProofObligation::Satisfies,
     ]
 }
 
@@ -56,6 +59,7 @@ pub fn required_obligations() -> Vec<ProofObligation> {
 pub struct Certificate {
     pub version: u32,
     pub declaration_id: u64,
+    pub specification_name: String,
     pub specification_digest: Digest,
     pub typed_ir_digest: Digest,
     pub ownership_ir_digest: Digest,
@@ -79,11 +83,13 @@ pub enum CertificateError {
     VersionMismatch,
     EnvironmentMismatch,
     SpecificationMismatch,
+    SpecificationNameMismatch,
     ObligationsMismatch,
     TypedIrDigestMismatch,
     OwnershipIrDigestMismatch,
     CoverageDigestMismatch,
     Coverage(CoverageError),
+    Contract(ContractError),
     Execution(String),
 }
 
@@ -93,6 +99,7 @@ impl fmt::Display for CertificateError {
             CertificateError::VersionMismatch => write!(f, "certificate version mismatch"),
             CertificateError::EnvironmentMismatch => write!(f, "certificate environment mismatch"),
             CertificateError::SpecificationMismatch => write!(f, "specification digest mismatch"),
+            CertificateError::SpecificationNameMismatch => write!(f, "specification name mismatch"),
             CertificateError::ObligationsMismatch => write!(f, "proof obligation set mismatch"),
             CertificateError::TypedIrDigestMismatch => write!(f, "typed IR digest mismatch"),
             CertificateError::OwnershipIrDigestMismatch => {
@@ -100,6 +107,7 @@ impl fmt::Display for CertificateError {
             }
             CertificateError::CoverageDigestMismatch => write!(f, "coverage digest mismatch"),
             CertificateError::Coverage(error) => write!(f, "coverage failure: {error}"),
+            CertificateError::Contract(error) => write!(f, "contract failure: {error}"),
             CertificateError::Execution(error) => {
                 write!(f, "execution validation failure: {error}")
             }
@@ -300,17 +308,14 @@ fn tamper_first_new_handle(expr: &mut OwnedExpr) -> bool {
     }
 }
 
-pub fn generate_certificate(
-    typed: &TypedExpr,
-    env: &Env,
-    specification_digest: Digest,
-) -> Certificate {
+pub fn generate_certificate(typed: &TypedExpr, env: &Env, contract: &Contract) -> Certificate {
     let ir = lower_typed(typed);
     let coverage = check_coverage_expr(typed, &ir).expect("canonical lowering must cover cleanup");
     Certificate {
         version: CERTIFICATE_VERSION,
         declaration_id: 0,
-        specification_digest,
+        specification_name: contract.name.clone(),
+        specification_digest: specification_digest(contract),
         typed_ir_digest: digest_typed(typed),
         ownership_ir_digest: digest_ownership(&ir),
         coverage_digest: digest_coverage(&coverage),
@@ -323,10 +328,10 @@ pub fn generate_certificate(
 pub fn forge_certificate(
     typed: &TypedExpr,
     env: &Env,
-    specification_digest: Digest,
+    contract: &Contract,
     forgery: Forgery,
 ) -> Certificate {
-    let mut certificate = generate_certificate(typed, env, specification_digest);
+    let mut certificate = generate_certificate(typed, env, contract);
     match forgery {
         Forgery::OmitDrop => {
             let mut ir = lower_typed(typed);
@@ -353,7 +358,7 @@ pub fn forge_certificate(
 pub fn check_certificate(
     typed: &TypedExpr,
     env: &Env,
-    specification_digest: Digest,
+    contract: &Contract,
     certificate: &Certificate,
 ) -> Result<CertificateReport, CertificateError> {
     if certificate.version != CERTIFICATE_VERSION {
@@ -362,7 +367,10 @@ pub fn check_certificate(
     if &certificate.env != env {
         return Err(CertificateError::EnvironmentMismatch);
     }
-    if certificate.specification_digest != specification_digest {
+    if certificate.specification_name != contract.name {
+        return Err(CertificateError::SpecificationNameMismatch);
+    }
+    if certificate.specification_digest != specification_digest(contract) {
         return Err(CertificateError::SpecificationMismatch);
     }
     let mut obligations = certificate.obligations.clone();
@@ -386,6 +394,7 @@ pub fn check_certificate(
     }
     let outcome = eval_typed(typed);
     validate_execution(&outcome, &typed.ty).map_err(CertificateError::Execution)?;
+    let contract_report = check_contract(typed, contract).map_err(CertificateError::Contract)?;
     Ok(CertificateReport {
         typed_ir_digest,
         ownership_ir_digest,
@@ -394,6 +403,7 @@ pub fn check_certificate(
         trace_events: outcome.trace.events.len(),
         result_type: format!("{:?}", typed.ty),
         specification_bound: true,
-        specification_satisfied: false,
+        specification_satisfied: contract_report.require_satisfied
+            && contract_report.ensure_satisfied,
     })
 }

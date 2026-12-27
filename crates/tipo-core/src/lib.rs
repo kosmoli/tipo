@@ -1,5 +1,6 @@
 mod ast;
 mod certificate;
+mod contract;
 mod coverage;
 mod eval;
 mod eval_ownership;
@@ -16,6 +17,10 @@ pub use certificate::{
     forge_certificate, generate_certificate, parse_digest_hex, required_obligations, Certificate,
     CertificateError, CertificateReport, Digest, Env, Forgery, ProofObligation,
     CERTIFICATE_THEOREM, CERTIFICATE_VERSION,
+};
+pub use contract::{
+    check_contract, parse_contract, specification_digest, Contract, ContractError, ContractExpr,
+    ContractReport,
 };
 pub use coverage::{
     check_coverage_expr, check_coverage_module, CleanupKey, CoverageError, CoverageReport,
