@@ -1,4 +1,4 @@
-# M1.4 minimal core
+# M2.0 minimal core
 
 ## Expressions
 
@@ -50,6 +50,9 @@ M1.1 has single-parameter function types. `Ref` is a lexical read-only borrow.
 - The evaluator executes Resolved AST with lexical `BindingId` environments.
 - Owned handles are implicitly dropped at scope exit, callee return, and
   temporary discard; moved, deleted, and returned handles are preserved.
+- Raw error paths discard owned temporaries that cannot become the result.
+- Checked execution requires trace replay, runtime type, and terminal liveness
+  agreement.
 
 ## Declaration matching
 

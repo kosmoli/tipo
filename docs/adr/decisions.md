@@ -46,3 +46,7 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-040 | Checked execution requires terminal live resources to equal result-reachable resources. |
 | ADR-041 | Raw and checked CLI execution are separate modes. |
 | ADR-042 | AnTT models explicit drop as a free operation tracked by `NoDuplicateFreeFrom`. |
+| ADR-043 | Raw error paths discard owned temporaries that cannot become the result. |
+| ADR-044 | Checked execution requires trace replay, terminal state, and result reachability to agree. |
+| ADR-045 | Every finite abstract operation sequence has a total raw execution. |
+| ADR-046 | The 4,000-expression and 128 handle-return module suites use full execution validation. |

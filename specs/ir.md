@@ -1,4 +1,4 @@
-# M1.4 intermediate representations
+# M2.0 intermediate representations
 
 ## Pipeline
 
@@ -119,10 +119,12 @@ still execute them, preserving its role as an independent semantics.
 
 The evaluator drops owned handles at lexical scope exit, callee return, and
 intermediate temporary discard. Returned handles are excluded from cleanup.
+Raw error paths also discard owned temporaries that cannot become the result.
 `live_resources` and `reachable_resources` expose the terminal liveness
-property, and checked CLI execution validates it.
+property, and `validate_execution` independently replays the trace before
+checking runtime type and three-way resource consistency.
 
 ## Trust boundary
 
 The AnTT development still proves the abstract allocation/deletion machine.
-M1.4 does not prove the resolver, Typed Core, checker, or lowering.
+M2.0 does not prove the resolver, Typed Core, checker, or lowering.

@@ -1,4 +1,4 @@
-# M1.4 AnTT proof
+# M2.0 AnTT proof
 
 `Lib.antt` proves:
 
@@ -15,13 +15,14 @@ drop of the same ID cannot construct a proof.
 The raw semantics is intentionally total:
 
 - `raw-alloc` creates a fresh logical ID.
-- `raw-delete` succeeds only for a live allocated resource.
-- `raw-double-stop` and `raw-invalid-stop` construct failing executions.
-- `raw-drop` frees a live allocated resource and records `ev-drop`.
-- `RawRuns` can therefore end in `ok`, `double-delete`, or `invalid-delete`.
+- `raw-free` frees a live allocated resource and records `ev-delete` or
+  `ev-drop` according to `FreeKind`.
+- `raw-double-stop` and `raw-invalid-stop` construct failing executions for
+  both explicit delete and implicit drop.
+- `RawRuns` can therefore end in `ok`, `double-free`, or `invalid-free`.
 
 `WellTypedFrom` carries the resource context. It only accepts allocation and
-deletion sequences that preserve allocation and liveness.
+free sequences that preserve allocation and liveness.
 
 `WellFormedState` requires no duplicates in `allocated` and `deleted`,
 `deleted ⊆ allocated`, and `AllBelow nextId allocated`. `initialWellFormed`
@@ -41,6 +42,9 @@ The file also contains machine-checked non-vacuity probes:
 - `dropTraceSafe`: allocation followed by PureDrop is safe.
 - `duplicateDropNotSafe`: two successful drop events for one ID are unsafe.
 - `invalidDropOpsNotWellTyped`: dropping an unallocated ID is ill-typed.
+- `badDropTraceNotSafe`: a repeated implicit drop is not safe.
+- `mixedFreeTraceNotSafe`: delete followed by drop of the same ID is unsafe.
+- `rawTotal`: every finite operation sequence has a raw execution.
 
 The Rust interpreter is an executable model of the same resource rules. This
 theorem does not yet prove the Rust checker, source-to-IR lowering, macro
@@ -49,12 +53,12 @@ expander, or C backend.
 Machine-check command:
 
 ```sh
-ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m14" \
+ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m20" \
   /path/to/antt check --no-cache Lib.antt
 ```
 
 Verified result:
 
 ```text
-Lib.antt: 63 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 97 declaration(s) admitted, 0 rejected, 0 with holes
 ```

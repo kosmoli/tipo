@@ -1,4 +1,4 @@
-# M1.4 proof interface
+# M2.0 proof interface
 
 ## Top-level checker interface
 
@@ -53,9 +53,9 @@ enum ProofObligation {
 }
 ```
 
-M1.4 does not implement the certificate checker. It freezes the interface and
-keeps the abstract resource-machine soundness theorem while adding PureDrop,
-terminal reachability, and explicit drop/free operations.
+M2.0 does not implement the certificate checker. It freezes the interface,
+proves total raw execution for the unified free-operation machine, and requires
+three-way trace/terminal/result consistency in checked execution.
 
 ## M0.2 theorem
 
@@ -65,13 +65,25 @@ RawRuns ops s outcome ->
 Finished outcome final × NoDuplicateFreeFrom s.deleted (runTrace run)
 ```
 
-`ResourceSafe trace` is `NoDuplicateFreeFrom nil trace`. The raw semantics can
-fail. The executable model additionally rejects use-after-free,
-delete/move/drop-while-borrowed, use-after-move, invalid-read, and
-use-after-borrow-end events.
+`ResourceSafe trace` is `NoDuplicateFreeFrom nil trace`. `FreeKind` distinguishes
+explicit delete from implicit drop, and `rawTotal` gives a raw execution for
+every finite operation sequence. The executable model additionally rejects
+use-after-free, delete/move/drop-while-borrowed, use-after-move, invalid-read,
+and use-after-borrow-end events.
+
+## Raw totality
+
+```text
+rawTotal : (ops : Ops) -> (s : State) ->
+  (outcome : Outcome) × RawRuns ops s outcome
+```
+
+The proof uses decidable Nat equality and list membership. Invalid and duplicate
+free operations produce explicit failing outcomes rather than leaving the raw
+semantics stuck.
 
 ## Scope boundary
 
-The AnTT development proves an abstract allocation/deletion machine. It does
+The AnTT development proves an abstract allocation/free machine. It does
 not yet prove the Rust checker, source-to-IR lowering, macro expander,
 certificate checker, or C backend.

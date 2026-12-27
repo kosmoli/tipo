@@ -1,15 +1,17 @@
-# M1.4 formalization matrix
+# M2.0 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
 | Abstract no double free | Proved | AnTT `NoDuplicateFreeFrom` covers `ev-delete` and `ev-drop` |
 | Abstract state well-formedness | Proved | `initialWellFormed`, `rawStepPreservesWellFormed`, `wellTypedPreservesWellFormed` |
 | Abstract executability | Proved | `well_typed_executes` |
-| Concrete bad raw executions | Proved | Double-delete execution and ill-typed operation probes |
+| Abstract raw totality | Proved | `rawTotal` covers success, invalid free, and duplicate free |
+| Concrete bad raw executions | Proved | Double-delete, double-drop, mixed delete/drop, and invalid-drop probes |
 | Rust trace safety | Tested | `validate_trace` state machine and 15 trace tests |
 | Rust ownership/borrow safety | Tested | Resource, module, and generated-program tests |
 | PureDrop scheduling | Tested | Scope, parameter, temporary, moved, deleted, returned, and raw-error cases |
-| Terminal reachability | Tested | 904 generated modules assert live = reachable |
+| Terminal reachability | Tested | 4,000 expressions, 904 modules, and 128 handle-return modules |
+| Trace/terminal consistency | Tested | `replay_trace` and `validate_execution` compare replayed and runtime liveness |
 | Runtime result type validity | Tested | `validate_runtime_value` and module property tests |
 | Expression type preservation | Deferred | M2 proof-core work |
 | Expression progress | Deferred | M2 proof-core work |
