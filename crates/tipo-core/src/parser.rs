@@ -32,19 +32,19 @@ fn error(message: impl Into<String>, span: Span) -> ParseExprError {
 fn symbol(datum: &Datum) -> Result<&str, ParseExprError> {
     match &datum.kind {
         DatumKind::Symbol(name) => Ok(name),
-        _ => Err(error("expected symbol", datum.span.clone())),
+        _ => Err(error("expected symbol", datum.span)),
     }
 }
 
 fn list_items(datum: &Datum) -> Result<&[Datum], ParseExprError> {
     match &datum.kind {
         DatumKind::List(items) => Ok(items),
-        _ => Err(error("expected list", datum.span.clone())),
+        _ => Err(error("expected list", datum.span)),
     }
 }
 
 pub fn parse_expr(datum: &Datum) -> Result<Expr, ParseExprError> {
-    let span = datum.span.clone();
+    let span = datum.span;
     let kind = match &datum.kind {
         DatumKind::Int(value) => ExprKind::Int(*value),
         DatumKind::Bool(value) => ExprKind::Bool(*value),
@@ -62,7 +62,7 @@ pub fn parse_expr(datum: &Datum) -> Result<Expr, ParseExprError> {
                     if params.len() != 1 {
                         return Err(error(
                             "M1.1 lambda requires exactly one parameter",
-                            args[0].span.clone(),
+                            args[0].span,
                         ));
                     }
                     let param = symbol(&params[0])?.to_string();
@@ -74,17 +74,11 @@ pub fn parse_expr(datum: &Datum) -> Result<Expr, ParseExprError> {
                 "let" if args.len() == 2 => {
                     let bindings = list_items(&args[0])?;
                     if bindings.len() != 1 {
-                        return Err(error(
-                            "M0 let requires exactly one binding",
-                            args[0].span.clone(),
-                        ));
+                        return Err(error("M0 let requires exactly one binding", args[0].span));
                     }
                     let binding = list_items(&bindings[0])?;
                     if binding.len() != 2 {
-                        return Err(error(
-                            "binding must be (name value)",
-                            bindings[0].span.clone(),
-                        ));
+                        return Err(error("binding must be (name value)", bindings[0].span));
                     }
                     let name = symbol(&binding[0])?.to_string();
                     ExprKind::Let {
@@ -112,7 +106,7 @@ pub fn parse_expr(datum: &Datum) -> Result<Expr, ParseExprError> {
                 _ if args.len() == 1 => ExprKind::Apply {
                     func: Box::new(Expr {
                         kind: ExprKind::Var(head.to_string()),
-                        span: items[0].span.clone(),
+                        span: items[0].span,
                     }),
                     arg: Box::new(parse_expr(&args[0])?),
                 },
@@ -141,7 +135,7 @@ pub fn parse_expr(datum: &Datum) -> Result<Expr, ParseExprError> {
 }
 
 pub fn parse_type_expr(datum: &Datum) -> Result<TypeExpr, ParseExprError> {
-    let span = datum.span.clone();
+    let span = datum.span;
     let kind = match &datum.kind {
         DatumKind::Symbol(name) => match name.as_str() {
             "Int" => TypeExpr::Int,
@@ -235,7 +229,7 @@ pub fn parse_module(input: &str) -> Result<Module, String> {
                         name,
                         ty,
                         value,
-                        span: datum.span.clone(),
+                        span: datum.span,
                     });
                 }
                 _ => unreachable!(),

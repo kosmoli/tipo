@@ -1,8 +1,11 @@
+mod support;
+
 use std::collections::{HashMap, HashSet};
 
 use tipo_core::{
-    check, check_resolved, eval, parse_program, resolve, resource_safe, validate_execution, Expr,
-    ExprKind, LoanId, ResourceId, Trace, TraceEvent,
+    check, check_coverage_expr, check_resolved, eval, eval_owned, eval_typed, lower_resolved,
+    lower_typed, parse_program, resolve, resource_safe, validate_execution, Expr, ExprKind, LoanId,
+    ResourceId, Trace, TraceEvent,
 };
 
 #[test]
@@ -125,17 +128,23 @@ fn bounded_programs_satisfy_checker_evaluator_consistency() {
     for source in programs {
         let program = parse_program(&source)
             .unwrap_or_else(|error| panic!("generator produced invalid syntax: {source}: {error}"));
+        let resolved = resolve(&program).unwrap();
+        let legacy = eval(&program);
+        let owned = eval_owned(&lower_resolved(&resolved));
+        support::assert_same_outcome(&legacy, &owned, &source);
         if check(&program).is_ok() {
             accepted += 1;
-            let resolved = resolve(&program).unwrap();
             let typed = check_resolved(&resolved).unwrap();
-            let outcome = eval(&program);
+            let ir = lower_typed(&typed);
+            check_coverage_expr(&typed, &ir).unwrap();
+            let typed_outcome = eval_typed(&typed);
+            support::assert_same_outcome(&legacy, &typed_outcome, &source);
             assert!(
-                outcome.result.is_ok(),
-                "checker accepted but evaluator failed: {source}\n{outcome:#?}"
+                typed_outcome.result.is_ok(),
+                "checker accepted but evaluator failed: {source}\n{typed_outcome:#?}"
             );
-            validate_execution(&outcome, &typed.ty).unwrap_or_else(|error| {
-                panic!("invalid execution: {source}\n{error}\n{outcome:#?}")
+            validate_execution(&typed_outcome, &typed.ty).unwrap_or_else(|error| {
+                panic!("invalid execution: {source}\n{error}\n{typed_outcome:#?}")
             });
         } else {
             rejected += 1;
@@ -240,7 +249,7 @@ fn alpha_rename(expr: &Expr, names: &mut HashMap<String, String>, next: &mut usi
     };
     Expr {
         kind,
-        span: expr.span.clone(),
+        span: expr.span,
     }
 }
 

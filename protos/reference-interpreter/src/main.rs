@@ -4,8 +4,9 @@ use std::io::{self, Read};
 use std::process::ExitCode;
 
 use tipo_core::{
-    check, check_module, check_resolved, eval, eval_module, no_double_delete, parse_module,
-    parse_program, resolve, resource_safe, validate_execution, EvalOutcome, Type,
+    check, check_module, check_resolved, eval, eval_module, eval_typed, eval_typed_module,
+    no_double_delete, parse_module, parse_program, resolve, resource_safe, validate_execution,
+    EvalOutcome, Type,
 };
 
 fn read_input(path: Option<&str>) -> Result<String, String> {
@@ -67,7 +68,7 @@ fn run() -> Result<(), String> {
             let program = parse_program(&input)?;
             let resolved = resolve(&program).map_err(|error| error.to_string())?;
             let typed = check_resolved(&resolved).map_err(|error| error.to_string())?;
-            checked_execute(eval(&program), &typed.ty)
+            checked_execute(eval_typed(&typed), &typed.ty)
         }
         "run-raw" => raw_execute(eval(&parse_program(&input)?)),
         "check-module" => {
@@ -79,7 +80,7 @@ fn run() -> Result<(), String> {
         "run-module" => {
             let module = parse_module(&input)?;
             let typed = check_module(&module).map_err(|error| error.to_string())?;
-            checked_execute(eval_module(&module), &typed.body.ty)
+            checked_execute(eval_typed_module(&typed), &typed.body.ty)
         }
         "run-raw-module" => raw_execute(eval_module(&parse_module(&input)?)),
         _ => Err(

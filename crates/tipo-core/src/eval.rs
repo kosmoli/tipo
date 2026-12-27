@@ -1,9 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::{Expr, Module};
-use crate::resolve::{resolve, resolve_module, BindingId, ResolvedExpr, ResolvedExprKind};
+use crate::lower::{lower_resolved, lower_resolved_module, lower_typed, lower_typed_module};
+use crate::ownership::{CleanupPlan, OwnedExpr, OwnedProgram};
+use crate::resolve::{resolve, resolve_module, BindingId};
 use crate::trace::{replay_trace, LoanId, ResourceId, Trace, TraceEvent, ValidatedTrace};
-use crate::typecheck::{type_from_expr, Type};
+use crate::typecheck::{Type, TypedExpr, TypedModule};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
@@ -17,8 +19,9 @@ pub enum Value {
     },
     Function {
         param: BindingId,
-        body: Box<ResolvedExpr>,
+        body: Box<OwnedExpr>,
         ty: Option<Type>,
+        return_cleanup: CleanupPlan,
     },
 }
 
@@ -77,47 +80,41 @@ pub enum RuntimeTypeError {
 impl std::fmt::Display for RuntimeTypeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            RuntimeTypeError::TypeMismatch { expected, found } => {
-                write!(
-                    f,
-                    "runtime type mismatch: expected {expected:?}, found {found}"
-                )
-            }
+            RuntimeTypeError::TypeMismatch { expected, found } => write!(
+                f,
+                "runtime type mismatch: expected {expected:?}, found {found}"
+            ),
             RuntimeTypeError::DeadResource(id) => {
                 write!(f, "runtime value uses dead resource {id:?}")
             }
-            RuntimeTypeError::ExpiredLoan { resource, loan } => {
-                write!(
-                    f,
-                    "runtime value uses expired loan {loan:?} on {resource:?}"
-                )
-            }
+            RuntimeTypeError::ExpiredLoan { resource, loan } => write!(
+                f,
+                "runtime value uses expired loan {loan:?} on {resource:?}"
+            ),
             RuntimeTypeError::UnannotatedFunction => {
                 write!(f, "runtime function has no type annotation")
             }
-            RuntimeTypeError::FunctionTypeMismatch { expected, found } => {
-                write!(
-                    f,
-                    "runtime function type mismatch: expected {expected:?}, found {found:?}"
-                )
-            }
+            RuntimeTypeError::FunctionTypeMismatch { expected, found } => write!(
+                f,
+                "runtime function type mismatch: expected {expected:?}, found {found:?}"
+            ),
         }
     }
 }
 
 impl std::error::Error for RuntimeTypeError {}
 
-fn eval_error(message: impl Into<String>) -> EvalError {
+pub(crate) fn eval_error(message: impl Into<String>) -> EvalError {
     EvalError {
         message: message.into(),
     }
 }
 
-fn current_frame(state: &mut State) -> &mut Frame {
+pub(crate) fn current_frame(state: &mut State) -> &mut Frame {
     state.frames.last_mut().expect("runtime frame")
 }
 
-fn lookup(state: &State, trace: &mut Trace, id: BindingId) -> Result<Value, EvalError> {
+pub(crate) fn lookup(state: &State, trace: &mut Trace, id: BindingId) -> Result<Value, EvalError> {
     for frame in state.frames.iter().rev() {
         if let Some(value) = frame.values.get(&id) {
             return Ok(value.clone());
@@ -133,7 +130,7 @@ fn lookup(state: &State, trace: &mut Trace, id: BindingId) -> Result<Value, Eval
     Err(eval_error(format!("unbound binding {id:?}")))
 }
 
-fn take_binding(state: &mut State, id: BindingId) -> Option<Value> {
+pub(crate) fn take_binding(state: &mut State, id: BindingId) -> Option<Value> {
     for frame in state.frames.iter_mut().rev() {
         if let Some(value) = frame.values.remove(&id) {
             return Some(value);
@@ -142,7 +139,7 @@ fn take_binding(state: &mut State, id: BindingId) -> Option<Value> {
     state.globals.remove(&id)
 }
 
-fn check_live(
+pub(crate) fn check_live(
     state: &State,
     trace: &mut Trace,
     value: &Value,
@@ -173,14 +170,14 @@ fn check_live(
     Ok(())
 }
 
-fn result_resource(result: &Result<Value, EvalError>) -> Option<ResourceId> {
+pub(crate) fn result_resource(result: &Result<Value, EvalError>) -> Option<ResourceId> {
     match result {
         Ok(Value::Handle(resource)) => Some(*resource),
         _ => None,
     }
 }
 
-fn drop_value_if_owned(
+pub(crate) fn drop_value_if_owned(
     value: &Value,
     keep: Option<ResourceId>,
     state: &mut State,
@@ -204,333 +201,6 @@ fn drop_value_if_owned(
             Ok(())
         }
         _ => Ok(()),
-    }
-}
-
-fn cleanup_frame(
-    keep: Option<ResourceId>,
-    state: &mut State,
-    trace: &mut Trace,
-) -> Result<(), EvalError> {
-    let values = current_frame(state)
-        .values
-        .values()
-        .cloned()
-        .collect::<Vec<_>>();
-    let mut first_error = None;
-    for value in values {
-        if let Err(error) = drop_value_if_owned(&value, keep, state, trace) {
-            if first_error.is_none() {
-                first_error = Some(error);
-            }
-        }
-    }
-    match first_error {
-        Some(error) => Err(error),
-        None => Ok(()),
-    }
-}
-
-fn cleanup_globals(
-    keep: Option<ResourceId>,
-    state: &mut State,
-    trace: &mut Trace,
-) -> Result<(), EvalError> {
-    let values = state.globals.values().cloned().collect::<Vec<_>>();
-    let mut first_error = None;
-    for value in values {
-        if let Err(error) = drop_value_if_owned(&value, keep, state, trace) {
-            if first_error.is_none() {
-                first_error = Some(error);
-            }
-        }
-    }
-    match first_error {
-        Some(error) => Err(error),
-        None => Ok(()),
-    }
-}
-
-fn eval_expr(
-    expr: &ResolvedExpr,
-    state: &mut State,
-    trace: &mut Trace,
-) -> Result<Value, EvalError> {
-    match &expr.kind {
-        ResolvedExprKind::Int(value) => Ok(Value::Int(*value)),
-        ResolvedExprKind::Bool(value) => Ok(Value::Bool(*value)),
-        ResolvedExprKind::Unit => Ok(Value::Unit),
-        ResolvedExprKind::NewHandle => {
-            let id = ResourceId(state.next_resource_id);
-            state.next_resource_id += 1;
-            state.ownership.insert(id, ResourceState::Owned);
-            trace.push(TraceEvent::Allocate(id));
-            Ok(Value::Handle(id))
-        }
-        ResolvedExprKind::Var(id) => {
-            let value = lookup(state, trace, *id)?;
-            check_live(state, trace, &value, *id)?;
-            Ok(value)
-        }
-        ResolvedExprKind::Lambda { param, body } => Ok(Value::Function {
-            param: *param,
-            body: body.clone(),
-            ty: None,
-        }),
-        ResolvedExprKind::Apply { func, arg } => {
-            let func_result = eval_expr(func, state, trace);
-            let arg_result = eval_expr(arg, state, trace);
-            let func = match func_result {
-                Ok(func) => func,
-                Err(error) => {
-                    if let Ok(arg) = arg_result {
-                        let _ = drop_value_if_owned(&arg, None, state, trace);
-                    }
-                    return Err(error);
-                }
-            };
-            let arg = arg_result?;
-            let Value::Function { param, body, .. } = func else {
-                let _ = drop_value_if_owned(&arg, None, state, trace);
-                return Err(eval_error("attempted to call a non-function"));
-            };
-            let caller_frames = std::mem::replace(&mut state.frames, vec![Frame::default()]);
-            let previous_moved = state.moved_bindings.get(&param).copied();
-            state.moved_bindings.remove(&param);
-            current_frame(state).values.insert(param, arg);
-            let result = eval_expr(&body, state, trace);
-            let keep = result_resource(&result);
-            let cleanup = cleanup_frame(keep, state, trace);
-            state.frames = caller_frames;
-            match previous_moved {
-                Some(previous) => {
-                    state.moved_bindings.insert(param, previous);
-                }
-                None => {
-                    state.moved_bindings.remove(&param);
-                }
-            }
-            match (result, cleanup) {
-                (Err(error), _) => Err(error),
-                (Ok(_), Err(error)) => Err(error),
-                (Ok(value), Ok(())) => Ok(value),
-            }
-        }
-        ResolvedExprKind::Let {
-            binder,
-            value,
-            body,
-        } => {
-            let value = eval_expr(value, state, trace)?;
-            let previous = current_frame(state).values.insert(*binder, value);
-            let previous_moved = state.moved_bindings.get(binder).copied();
-            state.moved_bindings.remove(binder);
-            let result = eval_expr(body, state, trace);
-            let keep = result_resource(&result);
-            let bound = current_frame(state).values.get(binder).cloned();
-            let cleanup = bound
-                .as_ref()
-                .map(|value| drop_value_if_owned(value, keep, state, trace))
-                .unwrap_or(Ok(()));
-            match previous {
-                Some(previous) => {
-                    current_frame(state).values.insert(*binder, previous);
-                }
-                None => {
-                    current_frame(state).values.remove(binder);
-                }
-            }
-            match previous_moved {
-                Some(previous) => {
-                    state.moved_bindings.insert(*binder, previous);
-                }
-                None => {
-                    state.moved_bindings.remove(binder);
-                }
-            }
-            match (result, cleanup) {
-                (Err(error), _) => Err(error),
-                (Ok(_), Err(error)) => Err(error),
-                (Ok(value), Ok(())) => Ok(value),
-            }
-        }
-        ResolvedExprKind::If {
-            cond,
-            then_expr,
-            else_expr,
-        } => match eval_expr(cond, state, trace) {
-            Ok(Value::Bool(true)) => eval_expr(then_expr, state, trace),
-            Ok(Value::Bool(false)) => eval_expr(else_expr, state, trace),
-            Ok(other) => {
-                let _ = drop_value_if_owned(&other, None, state, trace);
-                Err(eval_error(format!(
-                    "if condition is not boolean: {other:?}"
-                )))
-            }
-            Err(error) => Err(error),
-        },
-        ResolvedExprKind::Begin(exprs) => {
-            let mut first_error = None;
-            let mut last = Value::Unit;
-            for (index, expr) in exprs.iter().enumerate() {
-                match eval_expr(expr, state, trace) {
-                    Ok(value) => {
-                        let is_last = index + 1 == exprs.len();
-                        if is_last {
-                            last = value;
-                        } else if let Err(error) = drop_value_if_owned(&value, None, state, trace) {
-                            if first_error.is_none() {
-                                first_error = Some(error);
-                            }
-                        }
-                    }
-                    Err(error) => {
-                        if first_error.is_none() {
-                            first_error = Some(error);
-                        }
-                    }
-                }
-            }
-            match first_error {
-                Some(error) => {
-                    let _ = drop_value_if_owned(&last, None, state, trace);
-                    Err(error)
-                }
-                None => Ok(last),
-            }
-        }
-        ResolvedExprKind::Move(id) => {
-            let value = lookup(state, trace, *id)?;
-            let Value::Handle(resource) = value else {
-                return Err(eval_error(format!("{id:?} is not a handle")));
-            };
-            match state.ownership.get(&resource) {
-                Some(ResourceState::Deleted) => {
-                    trace.push(TraceEvent::UseAfterFree(resource));
-                    return Err(eval_error(format!("move after free: {id:?}")));
-                }
-                Some(ResourceState::Owned) => {}
-                None => {
-                    trace.push(TraceEvent::InvalidDelete(resource));
-                    return Err(eval_error(format!("unknown resource for {id:?}")));
-                }
-            }
-            if state.active_loans.get(&resource).copied().unwrap_or(0) > 0 {
-                trace.push(TraceEvent::MoveWhileBorrowed(resource));
-                return Err(eval_error(format!("move while borrowed: {id:?}")));
-            }
-            take_binding(state, *id);
-            state.moved_bindings.insert(*id, resource);
-            trace.push(TraceEvent::Move(resource));
-            Ok(Value::Handle(resource))
-        }
-        ResolvedExprKind::Delete(id) => {
-            let value = lookup(state, trace, *id)?;
-            let Value::Handle(resource) = value else {
-                return Err(eval_error(format!("{id:?} is not a handle")));
-            };
-            match state.ownership.get(&resource) {
-                Some(ResourceState::Deleted) => {
-                    trace.push(TraceEvent::DoubleDelete(resource));
-                    return Err(eval_error(format!("double delete: {id:?}")));
-                }
-                Some(ResourceState::Owned) => {}
-                None => {
-                    trace.push(TraceEvent::InvalidDelete(resource));
-                    return Err(eval_error(format!("unknown resource for {id:?}")));
-                }
-            }
-            if state.active_loans.get(&resource).copied().unwrap_or(0) > 0 {
-                trace.push(TraceEvent::DeleteWhileBorrowed(resource));
-                state.ownership.insert(resource, ResourceState::Deleted);
-                return Err(eval_error(format!("delete while borrowed: {id:?}")));
-            }
-            state.ownership.insert(resource, ResourceState::Deleted);
-            trace.push(TraceEvent::Delete(resource));
-            Ok(Value::Unit)
-        }
-        ResolvedExprKind::WithBorrow {
-            owner,
-            borrower,
-            body,
-        } => {
-            let value = lookup(state, trace, *owner)?;
-            let Value::Handle(resource) = value else {
-                return Err(eval_error(format!("{owner:?} is not a handle")));
-            };
-            match state.ownership.get(&resource) {
-                Some(ResourceState::Deleted) => {
-                    trace.push(TraceEvent::UseAfterFree(resource));
-                    return Err(eval_error(format!("borrow after free: {owner:?}")));
-                }
-                Some(ResourceState::Owned) => {}
-                None => return Err(eval_error(format!("unknown resource for {owner:?}"))),
-            }
-            let loan = LoanId(state.next_loan_id);
-            state.next_loan_id += 1;
-            *state.active_loans.entry(resource).or_default() += 1;
-            state.active_loan_ids.insert(loan);
-            trace.push(TraceEvent::BorrowStart { resource, loan });
-            let previous = current_frame(state)
-                .values
-                .insert(*borrower, Value::Borrow { resource, loan });
-            let previous_moved = state.moved_bindings.get(borrower).copied();
-            state.moved_bindings.remove(borrower);
-            let result = eval_expr(body, state, trace);
-            state.active_loan_ids.remove(&loan);
-            let remove = if let Some(count) = state.active_loans.get_mut(&resource) {
-                *count -= 1;
-                *count == 0
-            } else {
-                false
-            };
-            if remove {
-                state.active_loans.remove(&resource);
-            }
-            trace.push(TraceEvent::BorrowEnd { resource, loan });
-            match previous {
-                Some(previous) => {
-                    current_frame(state).values.insert(*borrower, previous);
-                }
-                None => {
-                    current_frame(state).values.remove(borrower);
-                }
-            }
-            match previous_moved {
-                Some(previous) => {
-                    state.moved_bindings.insert(*borrower, previous);
-                }
-                None => {
-                    state.moved_bindings.remove(borrower);
-                }
-            }
-            result
-        }
-        ResolvedExprKind::Read(id) => {
-            let value = lookup(state, trace, *id)?;
-            let (resource, loan) = match value {
-                Value::Borrow { resource, loan } => (resource, loan),
-                Value::Handle(resource) => {
-                    trace.push(TraceEvent::InvalidRead(resource));
-                    return Err(eval_error(format!("{id:?} is not a borrow")));
-                }
-                _ => return Err(eval_error(format!("{id:?} is not a borrow"))),
-            };
-            if !state.active_loan_ids.contains(&loan) {
-                trace.push(TraceEvent::UseAfterBorrowEnd { resource, loan });
-                return Err(eval_error(format!("read after borrow end: {id:?}")));
-            }
-            match state.ownership.get(&resource) {
-                Some(ResourceState::Deleted) => {
-                    trace.push(TraceEvent::UseAfterFree(resource));
-                    return Err(eval_error(format!("read after free: {id:?}")));
-                }
-                Some(ResourceState::Owned) => {}
-                None => return Err(eval_error(format!("unknown resource for {id:?}"))),
-            }
-            trace.push(TraceEvent::ReadBorrow { resource, loan });
-            Ok(Value::Unit)
-        }
     }
 }
 
@@ -633,6 +303,22 @@ pub fn validate_execution(outcome: &EvalOutcome, ty: &Type) -> Result<ValidatedT
     Ok(replayed)
 }
 
+pub fn eval_typed(expr: &TypedExpr) -> EvalOutcome {
+    crate::eval_ownership::run_owned_expr(&lower_typed(expr))
+}
+
+pub fn eval_typed_module(module: &TypedModule) -> EvalOutcome {
+    crate::eval_ownership::run_owned_program(&lower_typed_module(module))
+}
+
+pub fn eval_owned(expr: &OwnedExpr) -> EvalOutcome {
+    crate::eval_ownership::run_owned_expr(expr)
+}
+
+pub fn eval_owned_program(program: &OwnedProgram) -> EvalOutcome {
+    crate::eval_ownership::run_owned_program(program)
+}
+
 pub fn eval(expr: &Expr) -> EvalOutcome {
     let resolved = match resolve(expr) {
         Ok(resolved) => resolved,
@@ -644,22 +330,7 @@ pub fn eval(expr: &Expr) -> EvalOutcome {
             }
         }
     };
-    let mut state = State::default();
-    state.frames.push(Frame::default());
-    let mut trace = Trace::default();
-    let result = eval_expr(&resolved, &mut state, &mut trace);
-    let keep = result_resource(&result);
-    let cleanup = cleanup_frame(keep, &mut state, &mut trace);
-    let result = match (result, cleanup) {
-        (Err(error), _) => Err(error),
-        (Ok(_), Err(error)) => Err(error),
-        (Ok(value), Ok(())) => Ok(value),
-    };
-    EvalOutcome {
-        result,
-        trace,
-        terminal_state: state,
-    }
+    eval_owned(&lower_resolved(&resolved))
 }
 
 pub fn eval_module(module: &Module) -> EvalOutcome {
@@ -673,45 +344,5 @@ pub fn eval_module(module: &Module) -> EvalOutcome {
             }
         }
     };
-    let mut state = State::default();
-    state.frames.push(Frame::default());
-    let mut trace = Trace::default();
-    let mut declaration_error = None;
-    for decl in resolved.declarations {
-        let ty = match type_from_expr(&decl.ty) {
-            Ok(ty) => ty,
-            Err(error) => {
-                declaration_error = Some(Err(eval_error(error.to_string())));
-                break;
-            }
-        };
-        match eval_expr(&decl.value, &mut state, &mut trace) {
-            Ok(mut value) => {
-                if let Value::Function { ty: slot, .. } = &mut value {
-                    *slot = Some(ty);
-                }
-                state.globals.insert(decl.binder, value);
-            }
-            Err(error) => {
-                declaration_error = Some(Err(error));
-                break;
-            }
-        }
-    }
-    let result = match declaration_error {
-        Some(result) => result,
-        None => eval_expr(&resolved.body, &mut state, &mut trace),
-    };
-    let keep = result_resource(&result);
-    let cleanup = cleanup_globals(keep, &mut state, &mut trace);
-    let result = match (result, cleanup) {
-        (Err(error), _) => Err(error),
-        (Ok(_), Err(error)) => Err(error),
-        (Ok(value), Ok(())) => Ok(value),
-    };
-    EvalOutcome {
-        result,
-        trace,
-        terminal_state: state,
-    }
+    eval_owned_program(&lower_resolved_module(&resolved))
 }

@@ -1,9 +1,12 @@
+mod support;
+
 use std::collections::{HashMap, HashSet};
 
 use tipo_core::{
-    check_module, eval_module, parse_module, terminal_resources_match, validate_execution,
-    validate_runtime_value, Expr, ExprKind, Module, ModuleDecl, RegionId, ResourceId, State, Type,
-    Value,
+    check_coverage_module, check_module, eval_module, eval_owned_program, eval_typed_module,
+    lower_resolved_module, lower_typed_module, parse_module, resolve_module,
+    terminal_resources_match, validate_execution, validate_runtime_value, Expr, ExprKind, Module,
+    ModuleDecl, RegionId, ResourceId, State, Type, Value,
 };
 
 fn fresh_alpha_name(base: &str, next: &mut usize) -> String {
@@ -90,7 +93,7 @@ fn alpha_rename_expr(expr: &Expr, names: &mut HashMap<String, String>, next: &mu
     };
     Expr {
         kind,
-        span: expr.span.clone(),
+        span: expr.span,
     }
 }
 
@@ -119,7 +122,7 @@ fn alpha_rename_module(
             name: renamed,
             ty: decl.ty.clone(),
             value,
-            span: decl.span.clone(),
+            span: decl.span,
         });
     }
     let body = alpha_rename_expr(&module.body, names, next);
@@ -205,10 +208,17 @@ fn generated_modules_satisfy_checker_evaluator_consistency() {
     let mut accepted = 0;
     let mut rejected = 0;
     for module in modules {
+        let resolved = resolve_module(&module).unwrap();
+        let legacy = eval_module(&module);
+        let owned = eval_owned_program(&lower_resolved_module(&resolved));
+        support::assert_same_outcome(&legacy, &owned, &format!("{module:#?}"));
         match check_module(&module) {
             Ok(typed) => {
                 accepted += 1;
-                let outcome = eval_module(&module);
+                let ir = lower_typed_module(&typed);
+                check_coverage_module(&typed, &ir).unwrap();
+                let outcome = eval_typed_module(&typed);
+                support::assert_same_outcome(&legacy, &outcome, &format!("{module:#?}"));
                 assert!(
                     outcome.result.is_ok(),
                     "checker accepted but evaluator failed: {module:#?}\n{outcome:#?}"
@@ -239,11 +249,7 @@ fn generated_modules_are_execution_alpha_invariant() {
             assert_eq!(left_typed.body.ty, right_typed.body.ty);
             let left = eval_module(&module);
             let right = eval_module(&renamed);
-            assert_eq!(
-                left.result, right.result,
-                "alpha result mismatch: {module:#?}"
-            );
-            assert_eq!(left.trace, right.trace, "alpha trace mismatch: {module:#?}");
+            support::assert_same_outcome(&left, &right, &format!("{module:#?}"));
         }
     }
 }
@@ -279,7 +285,9 @@ fn generated_handle_return_modules_validate_terminal_state() {
         );
         let module = parse_module(&source).unwrap();
         let typed = check_module(&module).unwrap();
-        let outcome = eval_module(&module);
+        let ir = lower_typed_module(&typed);
+        check_coverage_module(&typed, &ir).unwrap();
+        let outcome = eval_typed_module(&typed);
         assert!(matches!(outcome.result, Ok(Value::Handle(_))), "{source}");
         validate_execution(&outcome, &typed.body.ty)
             .unwrap_or_else(|error| panic!("invalid handle-return module: {source}\n{error}"));

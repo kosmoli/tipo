@@ -228,7 +228,7 @@ impl Checker {
     }
 
     fn check_expr(&mut self, expr: &ResolvedExpr) -> Result<TypedExpr, TypeError> {
-        let span = expr.span.clone();
+        let span = expr.span;
         let (kind, ty, ownership) = match &expr.kind {
             ResolvedExprKind::Int(value) => {
                 (TypedExprKind::Int(*value), Type::Int, Ownership::Copy)
@@ -407,7 +407,7 @@ impl Checker {
                     kind: TypedExprKind::Unit,
                     ty: Type::Unit,
                     ownership: Ownership::Copy,
-                    span: span.clone(),
+                    span,
                 };
                 for expr in exprs {
                     last = self.check_expr(expr)?;
@@ -601,7 +601,7 @@ impl Checker {
                 },
                 ty: expected.clone(),
                 ownership: Ownership::Copy,
-                span: expr.span.clone(),
+                span: expr.span,
             });
         }
 

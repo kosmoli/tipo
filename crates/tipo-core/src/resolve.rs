@@ -107,12 +107,12 @@ impl Resolver {
         }
         Err(ResolveError {
             message: format!("unbound variable {name}"),
-            span: span.clone(),
+            span: *span,
         })
     }
 
     fn resolve_expr(&mut self, expr: &Expr) -> Result<ResolvedExpr, ResolveError> {
-        let span = expr.span.clone();
+        let span = expr.span;
         let kind = match &expr.kind {
             ExprKind::Int(value) => ResolvedExprKind::Int(*value),
             ExprKind::Bool(value) => ResolvedExprKind::Bool(*value),

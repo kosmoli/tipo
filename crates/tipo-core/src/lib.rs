@@ -1,15 +1,28 @@
 mod ast;
+mod coverage;
 mod eval;
+mod eval_ownership;
+mod lower;
+mod ownership;
 mod parser;
 mod resolve;
 mod trace;
 mod typecheck;
 
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
+pub use coverage::{
+    check_coverage_expr, check_coverage_module, CleanupKey, CoverageError, CoverageReport,
+};
 pub use eval::{
-    eval, eval_module, live_resources, reachable_resources, runtime_value_matches_type,
-    terminal_resources_match, validate_execution, validate_runtime_value, EvalError, EvalOutcome,
-    Frame, ResourceState, RuntimeTypeError, State, Value,
+    eval, eval_module, eval_owned, eval_owned_program, eval_typed, eval_typed_module,
+    live_resources, reachable_resources, runtime_value_matches_type, terminal_resources_match,
+    validate_execution, validate_runtime_value, EvalError, EvalOutcome, Frame, ResourceState,
+    RuntimeTypeError, State, Value,
+};
+pub use lower::{lower_resolved, lower_resolved_module, lower_typed, lower_typed_module};
+pub use ownership::{
+    CleanupAction, CleanupNode, CleanupPlan, CleanupReason, OwnedDecl, OwnedExpr, OwnedExprKind,
+    OwnedProgram, OwnedStmt,
 };
 pub use parser::{parse_expr, parse_module, parse_type_expr, ParseExprError};
 pub use resolve::{
