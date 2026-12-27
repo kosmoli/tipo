@@ -616,3 +616,407 @@ mixedFreeTraceNotSafe : ResourceSafe (runTrace mixedFreeRawExecution) → ⊥
 unfolding runTrace stepEvent mixedFreeRawExecution
 mixedFreeTraceNotSafe (nd-allocate (nd-delete notMem h)) =
   no_safe_double_drop h
+
+-- M2.1 expression lowering correspondence.
+data RVal : Type 0 where
+  r-unit : RVal
+  r-handle : Nat → RVal
+
+data Slot : Type 0 where
+  slot-none : Slot
+  slot-owned : Nat → Slot
+  slot-moved : Nat → Slot
+  slot-deleted : Nat → Slot
+
+abbrev Ctx : Type 0
+Ctx = List Slot
+
+data Expr : Type 0 where
+  e-unit : Expr
+  e-new : Expr
+  e-let : Expr → Expr → Expr
+  e-begin : Expr → Expr → Expr
+  e-move : Nat → Expr
+  e-delete : Nat → Expr
+
+data At : Nat → Ctx → Slot → Type 0 where
+  at-zero : {ctx : Ctx} {slot : Slot} → At zero (cons slot ctx) slot
+  at-suc : {i : Nat} {ctx : Ctx} {slot head : Slot} →
+    At i ctx slot → At (suc i) (cons head ctx) slot
+
+setAt : (i : Nat) → Slot → Ctx → Ctx
+setAt zero slot (cons head rest) = cons slot rest
+setAt (suc i) slot (cons head rest) = cons head (setAt i slot rest)
+setAt zero slot nil = nil
+setAt (suc i) slot nil = nil
+
+bindSlot : RVal → Slot
+bindSlot r-unit = slot-none
+bindSlot (r-handle id) = slot-owned id
+
+abbrev Live : Nat → State → Type 0
+Live id s = Mem id s.allocated × NotMem id s.deleted
+
+abbrev Fresh : Nat → State → Type 0
+Fresh id s = NotMem id s.allocated × NotMem id s.deleted
+
+data Different : Nat → RVal → Type 0 where
+  diff-unit : {id : Nat} → Different id r-unit
+  diff-handle : {id r : Nat} →
+    (NatEq r id → ⊥) → Different id (r-handle r)
+
+append : (A : Type 0) → List A → List A → List A
+append A nil ys = ys
+append A (cons x xs) ys = cons x (append A xs ys)
+
+data Discard : RVal → State → Ops → State → Type 0 where
+  discard-unit : {s : State} → Discard r-unit s nil s
+  discard-handle : {id : Nat} {s : State} →
+    Live id s →
+    Discard (r-handle id) s
+      (cons (free implicit-drop id) nil)
+      (record s { deleted = cons id s.deleted })
+
+data Clean : Slot → Slot → RVal → Ops → State → State → Type 0 where
+  clean-none : {v : RVal} {s : State} → Clean slot-none slot-none v nil s s
+  clean-moved : {id : Nat} {v : RVal} {s : State} →
+    Clean (slot-owned id) (slot-moved id) v nil s s
+  clean-deleted : {id : Nat} {v : RVal} {s : State} →
+    Clean (slot-owned id) (slot-deleted id) v nil s s
+  clean-keep : {id r : Nat} {s : State} →
+    NatEq id r →
+    Clean (slot-owned id) (slot-owned id) (r-handle r) nil s s
+  clean-drop : {id : Nat} {v : RVal} {s : State} →
+    Different id v →
+    Live id s →
+    Clean (slot-owned id) (slot-owned id) v
+      (cons (free implicit-drop id) nil)
+      s (record s { deleted = cons id s.deleted })
+
+data Lower : Ctx → Expr → State → Ops → RVal → State → Ctx → Type 0 where
+  lower-unit : {ctx : Ctx} {s : State} →
+    Lower ctx e-unit s nil r-unit s ctx
+
+  lower-new : {ctx : Ctx} {s : State} →
+    Fresh s.nextId s →
+    Lower ctx e-new s (cons alloc nil) (r-handle s.nextId)
+      (record s {
+        nextId = suc s.nextId;
+        allocated = cons s.nextId s.allocated;
+      }) ctx
+
+  lower-move : {ctx : Ctx} {s : State} {i id : Nat} →
+    At i ctx (slot-owned id) →
+    Live id s →
+    Lower ctx (e-move i) s nil (r-handle id) s
+      (setAt i (slot-moved id) ctx)
+
+  lower-delete : {ctx : Ctx} {s : State} {i id : Nat} →
+    At i ctx (slot-owned id) →
+    Live id s →
+    Lower ctx (e-delete i) s
+      (cons (free explicit-delete id) nil) r-unit
+      (record s { deleted = cons id s.deleted })
+      (setAt i (slot-deleted id) ctx)
+
+  lower-begin :
+    {ctx ctx1 ctx2 : Ctx} {s mid dm sf : State}
+    {e1 e2 : Expr} {ops1 dops ops2 : Ops} {v w : RVal} →
+    Lower ctx e1 s ops1 v mid ctx1 →
+    Discard v mid dops dm →
+    Lower ctx1 e2 dm ops2 w sf ctx2 →
+    Lower ctx (e-begin e1 e2) s
+      (append Op ops1 (append Op dops ops2)) w sf ctx2
+
+  lower-let :
+    {ctx ctx1 outer : Ctx} {s mid sf cm : State}
+    {e1 e2 : Expr} {ops1 ops2 cops : Ops} {v w : RVal} {slot : Slot} →
+    Lower ctx e1 s ops1 v mid ctx1 →
+    Lower (cons (bindSlot v) ctx1) e2 mid ops2 w sf (cons slot outer) →
+    Clean (bindSlot v) slot w cops sf cm →
+    Lower ctx (e-let e1 e2) s
+      (append Op ops1 (append Op ops2 cops)) w cm outer
+
+wtAppend :
+  {xs ys : Ops} {s mid sf : State} →
+  WellTypedFrom s xs mid →
+  WellTypedFrom mid ys sf →
+  WellTypedFrom s (append Op xs ys) sf
+unfolding append
+wtAppend wt-nil rest = rest
+wtAppend (wt-alloc ih) rest = wt-alloc (wtAppend ih rest)
+wtAppend (wt-free mem notMem ih) rest =
+  wt-free mem notMem (wtAppend ih rest)
+
+discardWellTyped :
+  {v : RVal} {s sf : State} {ops : Ops} →
+  Discard v s ops sf → WellTypedFrom s ops sf
+discardWellTyped discard-unit = wt-nil
+discardWellTyped (discard-handle live) =
+  wt-free live.0 live.1 wt-nil
+
+cleanWellTyped :
+  {slot slot' : Slot} {v : RVal} {s sf : State} {ops : Ops} →
+  Clean slot slot' v ops s sf → WellTypedFrom s ops sf
+cleanWellTyped clean-none = wt-nil
+cleanWellTyped clean-moved = wt-nil
+cleanWellTyped clean-deleted = wt-nil
+cleanWellTyped (clean-keep eq) = wt-nil
+cleanWellTyped (clean-drop different live) =
+  wt-free live.0 live.1 wt-nil
+
+loweringWellTyped :
+  {ctx ctx' : Ctx} {e : Expr} {s sf : State} {ops : Ops} {v : RVal} →
+  Lower ctx e s ops v sf ctx' → WellTypedFrom s ops sf
+loweringWellTyped lower-unit = wt-nil
+loweringWellTyped (lower-new {s} fresh) =
+  wt-alloc (wt-nil {s = record s {
+    nextId = suc s.nextId;
+    allocated = cons s.nextId s.allocated;
+  }})
+loweringWellTyped (lower-move at live) = wt-nil
+loweringWellTyped (lower-delete at live) =
+  wt-free live.0 live.1 wt-nil
+loweringWellTyped (lower-begin first discard second) =
+  wtAppend
+    (loweringWellTyped first)
+    (wtAppend (discardWellTyped discard) (loweringWellTyped second))
+loweringWellTyped (lower-let first second clean) =
+  wtAppend
+    (loweringWellTyped first)
+    (wtAppend (loweringWellTyped second) (cleanWellTyped clean))
+
+loweringExecutes :
+  {ctx ctx' : Ctx} {e : Expr} {s sf : State} {ops : Ops} {v : RVal} →
+  Lower ctx e s ops v sf ctx' → RawRuns ops s (ok sf)
+loweringExecutes lowering = well_typed_executes (loweringWellTyped lowering)
+
+loweringSound :
+  {ctx ctx' : Ctx} {e : Expr} {s sf : State} {ops : Ops} {v : RVal}
+  {outcome : Outcome} →
+  Lower ctx e s ops v sf ctx' →
+  (run : RawRuns ops s outcome) →
+  Finished outcome sf × NoDuplicateFreeFrom s.deleted (runTrace run)
+loweringSound lowering run =
+  well_typed_raw_sound (loweringWellTyped lowering) run
+
+data LiveRVal : RVal → State → Type 0 where
+  live-unit : {s : State} → LiveRVal r-unit s
+  live-handle : {id : Nat} {s : State} →
+    Live id s → LiveRVal (r-handle id) s
+
+notMemConsNe :
+  {id r : Nat} {xs : List Nat} →
+  (NatEq r id → ⊥) → NotMem r xs → NotMem r (cons id xs)
+notMemConsNe neq notMem mem-head = elim (neq eq-refl) [ ]
+notMemConsNe neq notMem (mem-tail mem) = notMem mem
+
+cleanPreservesResultLive :
+  {slot slot' : Slot} {v : RVal} {s sf : State} {ops : Ops} →
+  Clean slot slot' v ops s sf → LiveRVal v s → LiveRVal v sf
+cleanPreservesResultLive clean-none live = live
+cleanPreservesResultLive clean-moved live = live
+cleanPreservesResultLive clean-deleted live = live
+cleanPreservesResultLive (clean-keep eq) live = live
+cleanPreservesResultLive (clean-drop diff live) live-unit = live-unit
+cleanPreservesResultLive (clean-drop (diff-handle neq) live)
+    (live-handle resultLive) =
+  live-handle (resultLive.0, notMemConsNe neq resultLive.1)
+
+loweringResultLive :
+  {ctx ctx' : Ctx} {e : Expr} {s sf : State} {ops : Ops} {v : RVal} →
+  Lower ctx e s ops v sf ctx' → LiveRVal v sf
+loweringResultLive lower-unit = live-unit
+loweringResultLive (lower-new fresh) =
+  live-handle (mem-head, fresh.1)
+loweringResultLive (lower-move at live) = live-handle live
+loweringResultLive (lower-delete at live) = live-unit
+loweringResultLive (lower-begin first discard second) =
+  loweringResultLive second
+loweringResultLive (lower-let first second clean) =
+  cleanPreservesResultLive clean (loweringResultLive second)
+
+ownedIds : Ctx → List Nat
+ownedIds nil = nil
+ownedIds (cons slot-none rest) = ownedIds rest
+ownedIds (cons (slot-owned id) rest) = cons id (ownedIds rest)
+ownedIds (cons (slot-moved id) rest) = ownedIds rest
+ownedIds (cons (slot-deleted id) rest) = ownedIds rest
+
+escape : RVal → List Nat
+escape r-unit = nil
+escape (r-handle id) = cons id nil
+
+data Accounted : List Nat → List Nat → List Nat → Type 0 where
+  accounted-nil : {allowed deleted : List Nat} →
+    Accounted allowed nil deleted
+  accounted-allowed : {id : Nat} {allowed rest deleted : List Nat} →
+    Mem id allowed →
+    Accounted allowed rest deleted →
+    Accounted allowed (cons id rest) deleted
+  accounted-deleted : {id : Nat} {allowed rest deleted : List Nat} →
+    Mem id deleted →
+    Accounted allowed rest deleted →
+    Accounted allowed (cons id rest) deleted
+
+data CoveredLower :
+  Ctx → Expr → State → Ops → RVal → State → Ctx → Type 0 where
+  covered-lower :
+    {ctx ctx' : Ctx} {e : Expr} {s sf : State} {ops : Ops} {v : RVal} →
+    Accounted (ownedIds ctx) s.allocated s.deleted →
+    Lower ctx e s ops v sf ctx' →
+    Accounted (append Nat (ownedIds ctx') (escape v)) sf.allocated sf.deleted →
+    CoveredLower ctx e s ops v sf ctx'
+
+coveredLowerCorrect :
+  {ctx ctx' : Ctx} {e : Expr} {s sf : State} {ops : Ops} {v : RVal} →
+  CoveredLower ctx e s ops v sf ctx' →
+  WellTypedFrom s ops sf × LiveRVal v sf ×
+    Accounted (append Nat (ownedIds ctx') (escape v)) sf.allocated sf.deleted
+coveredLowerCorrect (covered-lower input lowering output) =
+  (loweringWellTyped lowering, loweringResultLive lowering, output)
+
+coveredLowerWellFormed :
+  {ctx ctx' : Ctx} {e : Expr} {s sf : State} {ops : Ops} {v : RVal} →
+  WellFormedState s →
+  CoveredLower ctx e s ops v sf ctx' →
+  WellFormedState sf
+coveredLowerWellFormed wf (covered-lower input lowering output) =
+  wellTypedPreservesWellFormed (loweringWellTyped lowering) wf
+
+closedLoweringCorrect :
+  {e : Expr} {sf : State} {ops : Ops} {v : RVal} →
+  CoveredLower nil e initial ops v sf nil →
+  RawRuns ops initial (ok sf) × LiveRVal v sf ×
+    Accounted (escape v) sf.allocated sf.deleted
+unfolding escape append ownedIds
+closedLoweringCorrect (covered-lower input lowering output) =
+  (loweringExecutes lowering, loweringResultLive lowering, output)
+
+closedLoweringSafe :
+  {e : Expr} {sf : State} {ops : Ops} {v : RVal} {outcome : Outcome} →
+  CoveredLower nil e initial ops v sf nil →
+  (run : RawRuns ops initial outcome) →
+  ResourceSafe (runTrace run)
+closedLoweringSafe covered run =
+  (well_typed_raw_sound (coveredLowerCorrect covered).0 run).1
+
+abbrev dropExpr : Expr
+dropExpr = e-let e-new e-unit
+
+abbrev dropOps : Ops
+dropOps = cons alloc (cons (free implicit-drop zero) nil)
+
+diffZeroUnit : Different zero r-unit
+diffZeroUnit = diff-unit
+
+dropLowering :
+  Lower nil dropExpr initial dropOps r-unit state2 nil
+unfolding dropExpr dropOps bindSlot append
+dropLowering =
+  lower-let
+    (lower-new (notMemZeroNil, notMemZeroNil))
+    lower-unit
+    (clean-drop diffZeroUnit (mem-head, notMemZeroNil))
+
+coveredDropLowering :
+  CoveredLower nil dropExpr initial dropOps r-unit state2 nil
+unfolding dropExpr dropOps escape ownedIds append
+coveredDropLowering =
+  covered-lower
+    accounted-nil
+    dropLowering
+    (accounted-deleted mem-head accounted-nil)
+
+abbrev omittedDropOps : Ops
+omittedDropOps = cons alloc nil
+
+omittedDropNotCovered :
+  Accounted nil state1.allocated state1.deleted → ⊥
+omittedDropNotCovered (accounted-allowed mem rest) = elim mem [ ]
+omittedDropNotCovered (accounted-deleted mem rest) = elim mem [ ]
+
+rejectAllocOnly :
+  {sf : State} →
+  RawOk (cons alloc nil) initial sf →
+  Accounted nil sf.allocated sf.deleted → ⊥
+rejectAllocOnly (raw-ok-cons raw-alloc raw-ok-nil) out =
+  omittedDropNotCovered out
+
+omittedDropNoContract :
+  {sf : State} →
+  CoveredLower nil dropExpr initial omittedDropOps r-unit sf nil → ⊥
+unfolding append ownedIds escape
+omittedDropNoContract (covered-lower input lowering out) =
+  rejectAllocOnly
+    (well_typed_ok_executes (loweringWellTyped lowering))
+    out
+
+abbrev moveExpr : Expr
+moveExpr = e-let e-new (e-move zero)
+
+abbrev moveOps : Ops
+moveOps = cons alloc nil
+
+moveLowering : Lower nil moveExpr initial moveOps (r-handle zero) state1 nil
+unfolding moveExpr moveOps bindSlot append setAt
+moveLowering =
+  lower-let
+    (lower-new (notMemZeroNil, notMemZeroNil))
+    (lower-move at-zero (mem-head, notMemZeroNil))
+    clean-moved
+
+coveredMoveLowering :
+  CoveredLower nil moveExpr initial moveOps (r-handle zero) state1 nil
+unfolding moveExpr moveOps escape ownedIds append
+coveredMoveLowering =
+  covered-lower
+    accounted-nil
+    moveLowering
+    (accounted-allowed mem-head accounted-nil)
+
+abbrev deleteExpr : Expr
+deleteExpr = e-let e-new (e-delete zero)
+
+abbrev deleteOps : Ops
+deleteOps = cons alloc (cons (free explicit-delete zero) nil)
+
+deleteLowering : Lower nil deleteExpr initial deleteOps r-unit state2 nil
+unfolding deleteExpr deleteOps bindSlot append setAt
+deleteLowering =
+  lower-let
+    (lower-new (notMemZeroNil, notMemZeroNil))
+    (lower-delete at-zero (mem-head, notMemZeroNil))
+    clean-deleted
+
+coveredDeleteLowering :
+  CoveredLower nil deleteExpr initial deleteOps r-unit state2 nil
+unfolding deleteExpr deleteOps escape ownedIds append
+coveredDeleteLowering =
+  covered-lower
+    accounted-nil
+    deleteLowering
+    (accounted-deleted mem-head accounted-nil)
+
+abbrev beginDropExpr : Expr
+beginDropExpr = e-begin e-new e-unit
+
+abbrev beginDropOps : Ops
+beginDropOps = cons alloc (cons (free implicit-drop zero) nil)
+
+beginDropLowering : Lower nil beginDropExpr initial beginDropOps r-unit state2 nil
+unfolding beginDropExpr beginDropOps append
+beginDropLowering =
+  lower-begin
+    (lower-new (notMemZeroNil, notMemZeroNil))
+    (discard-handle (mem-head, notMemZeroNil))
+    lower-unit
+
+coveredBeginDropLowering :
+  CoveredLower nil beginDropExpr initial beginDropOps r-unit state2 nil
+unfolding beginDropExpr beginDropOps escape ownedIds append
+coveredBeginDropLowering =
+  covered-lower
+    accounted-nil
+    beginDropLowering
+    (accounted-deleted mem-head accounted-nil)
