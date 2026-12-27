@@ -66,4 +66,7 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-060 | The abstract CoveredLower + RawRuns → SemanticSafety connection is proved; the Rust projection remains tested. |
 | ADR-061 | Every AnTT facade invocation uses a fresh temporary project and cache directory. |
 | ADR-062 | AnTT receipts commit to proof source, theorem type, counts, checker version, and optional source commit. |
-| ADR-063 | AnTT receipts are not yet bound into tipo certificates or proved to correspond to a program. |
+| ADR-063 | M2.5 deferred receipt binding; superseded by ADR-064 and ADR-065. |
+| ADR-064 | AnttBinding commits to Typed IR, Ownership IR, specification, coverage, theorem fragment, and the full receipt. |
+| ADR-065 | Bound certificates require AnTT-aware verification; base verify and erasure reject them. |
+| ADR-066 | Structural receipt binding is tested, not a proof of semantic receipt-to-program correspondence. |

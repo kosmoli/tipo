@@ -1,4 +1,4 @@
-# M2.5 proof interface
+# M2.6 proof interface
 
 ## Top-level checker interface
 
@@ -53,10 +53,10 @@ enum ProofObligation {
 }
 ```
 
-M2.5 adds an isolated external AnTT facade. `check-antt` verifies checker
-identity, runs with a fresh cache, checks declaration counts, prints the
-requested theorem type, and returns a SHA-256 receipt. The receipt is not yet
-bound into tipo certificates.
+M2.6 binds AnTT receipts to authoritative Typed IR, Ownership IR, specification,
+and coverage commitments. Bound certificates require AnTT-aware verification,
+which re-runs the facade and checks exact receipt equality. This is a structural
+binding, not a proof of semantic correspondence.
 
 ## M0.2 theorem
 
@@ -122,5 +122,5 @@ The AnTT development proves an abstract allocation/free machine and the minimal
 expression-lowering contract. M2.4 adds the abstract
 `ProgramCorrect -> SemanticSafety` connection and executable proof erasure, but
 does not prove the Rust derivation checker, quantified function contracts,
-module certificates, C backend erasure, the macro expander, code generation, or
-the external AnTT facade.
+module certificates, C backend erasure, the macro expander, code generation, the
+external AnTT facade, or receipt-to-program semantic correspondence.

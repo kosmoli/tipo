@@ -1,4 +1,4 @@
-# M2.5 AnTT facade and cache isolation
+# M2.6 AnTT facade and cache isolation
 
 ## Purpose
 
@@ -57,6 +57,7 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 
 The facade is executable and mutation-tested, not proved. A receipt establishes
 that the supplied proof source passed the configured external checker and that
-the requested theorem has the printed type. It does not prove that the theorem
-corresponds to a tipo program, that the checker is correct, or that the receipt
-is bound into a tipo certificate. Certificate binding remains later work.
+the requested theorem has the printed type. M2.6 can bind that receipt to
+program/spec/IR commitments; see `specs/antt-binding.md`. It does not prove that
+the theorem corresponds to a tipo program, that the checker is correct, or that
+the binding is semantically sound.

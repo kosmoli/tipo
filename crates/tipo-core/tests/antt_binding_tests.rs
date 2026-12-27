@@ -157,6 +157,21 @@ fn wrong_theorem_fragment_is_rejected() {
 }
 
 #[test]
+fn bound_certificate_with_wrong_fragment_is_rejected() {
+    let typed = typed("(let ((h (new-handle))) (unit))");
+    let contract = contract();
+    let env = Env::default();
+    let config = fake_checker("SemanticSafety");
+    let mut cert =
+        generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM).unwrap();
+    cert.antt_binding.as_mut().unwrap().theorem_fragment = "Other".into();
+    assert!(matches!(
+        check_certificate_with_antt(&typed, &env, &contract, &cert, &config, PROOF, THEOREM),
+        Err(CertificateError::AnttBindingMismatch(_))
+    ));
+}
+
+#[test]
 fn bound_certificate_requires_facade() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();

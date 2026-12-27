@@ -1,4 +1,4 @@
-# M2.4 certificate and derivation checker
+# M2.6 certificate and derivation checker
 
 ## Trust model
 
@@ -86,6 +86,11 @@ expressions; see `specs/contracts.md`.
 program, and requires identical computational commitments; see
 `specs/semantic-safety.md`.
 
+M2.6 adds optional `Certificate::antt_binding`. Bound certificates require
+`check_certificate_with_antt` or `verify_erasure_with_antt`, which re-run the
+AnTT facade and compare the receipt with Typed IR, Ownership IR, specification,
+and coverage commitments. See `specs/antt-binding.md`.
+
 ## CLI
 
 ```sh
@@ -93,13 +98,17 @@ tipo certify program.scm contract.scm
 tipo verify program.scm certificate.json contract.scm
 tipo forge program.scm contract.scm --kind omit-drop
 tipo verify-erasure program.scm certificate.json contract.scm
+tipo certify program.scm contract.scm --antt-proof proof.antt --theorem name
+tipo verify program.scm certificate.json contract.scm --antt-proof proof.antt --theorem name
+tipo verify-erasure program.scm certificate.json contract.scm --antt-proof proof.antt --theorem name
 ```
 
 ## Proof boundary
 
 The independent checker is executable and mutation-tested, not proved in AnTT.
 The AnTT `CoveredLower` theorem supplies the abstract contract that certified
-lowerings must satisfy, but M2.4 does not prove that the Rust checker implements
+lowerings must satisfy, but M2.6 does not prove that the Rust checker implements
 that contract, that every source program has a certificate, that closed
-expression satisfaction generalizes to function contracts, or that proof
-erasure verifies a C backend.
+expression satisfaction generalizes to function contracts, that proof erasure
+verifies a C backend, or that a bound AnTT receipt semantically corresponds to
+the tipo program.

@@ -1,6 +1,6 @@
-# M2.5 trust model
+# M2.6 trust model
 
-Trusted in M2.5:
+Trusted in M2.6:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -21,7 +21,8 @@ Implemented but not formally trusted:
 - closed-expression contract parsing and satisfaction checking;
 - `ProgramCorrect` evidence and `SemanticSafety` projection;
 - proof-erasure re-execution and commitment comparison;
-- the isolated AnTT facade, pinned checker identity, and receipt comparison.
+- the isolated AnTT facade, pinned checker identity, and receipt comparison;
+- structural AnTT receipt binding to program/spec/IR commitments.
 
 Not yet trusted or implemented:
 
@@ -33,13 +34,14 @@ Not yet trusted or implemented:
 - a proof that the Rust derivation checker implements the AnTT contract;
 - macro expander;
 - C backend proof erasure or artifact verification;
-- binding an AnTT receipt into a tipo certificate;
-- a proof that the external checker or facade is correct;
+- semantic receipt-to-program correspondence;
+- a proof that the external checker, facade, or binding checker is correct;
 - FFI.
 
 The AnTT development proves the abstract allocation/free machine, total raw
 execution, state invariants, the minimal expression-lowering contract, and
-`CoveredLower + RawRuns -> SemanticSafety`. The M2.5 derivation, contract,
-erasure, and AnTT facade checks are executable and tested, but not proved. They
-do not cover receipt-to-program correspondence, quantified function contracts,
-module certificates, C backend artifacts, or generated executables.
+`CoveredLower + RawRuns -> SemanticSafety`. The M2.6 derivation, contract,
+erasure, AnTT facade, and receipt-binding checks are executable and tested, but
+not proved. They do not cover receipt-to-program semantic correspondence,
+quantified function contracts, module certificates, C backend artifacts, or
+generated executables.

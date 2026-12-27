@@ -1,4 +1,4 @@
-# M2.5 AnTT proof
+# M2.6 AnTT proof
 
 `Lib.antt` proves:
 
@@ -56,12 +56,14 @@ The file also contains machine-checked non-vacuity probes:
   no-duplicate-free evidence, result liveness, and terminal accounting.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.5 facade checks this file in a fresh temporary project and returns a receipt
-for the requested theorem. The AnTT development proves a minimal
-expression-lowering contract and the abstract
+M2.6 facade checks this file in a fresh temporary project and returns a receipt
+for the requested theorem. M2.6 can bind that receipt to authoritative
+Typed/Ownership IR, specification, and coverage commitments. The AnTT
+development proves a minimal expression-lowering contract and the abstract
 `ProgramCorrect -> SemanticSafety` connection, but it does not prove the Rust
 checker, Ownership IR lowering, coverage checker, derivation checker, contract
-checker, proof-erasure checker, external facade, macro expander, or C backend.
+checker, proof-erasure checker, external facade, receipt-to-program semantic
+correspondence, macro expander, or C backend.
 
 Machine-check command:
 
