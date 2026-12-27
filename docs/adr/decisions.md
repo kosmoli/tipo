@@ -58,3 +58,6 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-052 | The untrusted generator is never consulted by the independent checker. |
 | ADR-053 | M2.2 binds an external specification digest but does not yet claim specification satisfaction. |
 | ADR-054 | Certificate CLI coverage is expression-only; module certificates are deferred. |
+| ADR-055 | M2.3 contracts support closed expressions with require/ensure and a result variable. |
+| ADR-056 | Satisfies is a required certificate obligation evaluated from the external contract. |
+| ADR-057 | Contract satisfaction is executable and tested, not a quantified function proof. |

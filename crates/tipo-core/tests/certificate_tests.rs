@@ -120,6 +120,19 @@ fn wrong_specification_is_rejected() {
 }
 
 #[test]
+fn wrong_specification_name_is_rejected() {
+    let typed = typed("(let ((h (new-handle))) (unit))");
+    let env = Env::default();
+    let contract = contract();
+    let mut cert = generate_certificate(&typed, &env, &contract);
+    cert.specification_name = "other".into();
+    assert!(matches!(
+        check_certificate(&typed, &env, &contract, &cert),
+        Err(CertificateError::SpecificationNameMismatch)
+    ));
+}
+
+#[test]
 fn false_ensure_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let env = Env::default();

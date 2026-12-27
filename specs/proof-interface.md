@@ -1,4 +1,4 @@
-# M2.2 proof interface
+# M2.3 proof interface
 
 ## Top-level checker interface
 
@@ -53,10 +53,10 @@ enum ProofObligation {
 }
 ```
 
-M2.2 implements an executable derivation checker for the current expression
-subset. It recomputes Typed/Ownership IR digests, cleanup coverage, and execution
-validation from authoritative inputs. Specification satisfaction remains
-deferred to M2.3.
+M2.3 implements an executable derivation checker for the current expression
+subset, including closed-expression `require`/`ensure` satisfaction. It
+recomputes Typed/Ownership IR digests, cleanup coverage, execution validation,
+and the external contract result from authoritative inputs.
 
 ## M0.2 theorem
 
@@ -107,14 +107,14 @@ does not trust a submitted Ownership IR; it lowers the authoritative Typed Core
 again and compares digests and coverage. See `specs/certificate.md` for the
 schema, rejection order, CLI, and current `Satisfies` limitation.
 
-The checker accepts only the current obligation set:
-`WellTyped`, `OwnershipSafe`, `BorrowSafe`, `EffectSafe`, and
-`LoweringCovered`. A successful report binds the external specification digest
-but reports `specification_satisfied=false` until M2.3.
+The checker accepts the obligation set `WellTyped`, `OwnershipSafe`,
+`BorrowSafe`, `EffectSafe`, `LoweringCovered`, and `Satisfies`. A successful
+report binds the external contract and sets `specification_satisfied=true` for
+the closed-expression fragment. See `specs/contracts.md`.
 
 ## Scope boundary
 
 The AnTT development proves an abstract allocation/free machine and the minimal
-expression-lowering contract. M2.2 adds an executable independent derivation
-checker, but does not yet prove that checker, specification satisfaction, the
-macro expander, or C backend.
+expression-lowering contract. M2.3 adds closed-expression contract satisfaction,
+but does not prove the Rust derivation checker, quantified function contracts,
+module certificates, the macro expander, or C backend.

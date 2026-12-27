@@ -1,4 +1,4 @@
-# M2.2 certificate and derivation checker
+# M2.3 certificate and derivation checker
 
 ## Trust model
 
@@ -7,7 +7,7 @@ identities, a theorem label, and a proof-obligation list; it does not contain a
 trusted lowering or coverage proof.
 
 The checker recomputes every accepted artifact from the authoritative Typed
-Core and external specification digest:
+Core and external contract:
 
 ```text
 typed digest
@@ -16,6 +16,7 @@ cleanup coverage
 Ownership IR digest
 coverage digest
 execution trace replay and terminal validation
+contract require/ensure satisfaction
 ```
 
 A certificate never selects its own specification or environment.
@@ -33,6 +34,7 @@ struct Env {
 struct Certificate {
     version: u32,
     declaration_id: u64,
+    specification_name: String,
     specification_digest: Digest,
     typed_ir_digest: Digest,
     ownership_ir_digest: Digest,
@@ -43,9 +45,8 @@ struct Certificate {
 }
 ```
 
-`ProofObligation` currently contains `WellTyped`, `OwnershipSafe`,
-`BorrowSafe`, `EffectSafe`, and `LoweringCovered`. `Satisfies` is deferred to
-M2.3, when specification parsing and semantic binding are implemented.
+`ProofObligation` contains `WellTyped`, `OwnershipSafe`, `BorrowSafe`,
+`EffectSafe`, `LoweringCovered`, and `Satisfies`.
 
 ## Generator
 
@@ -66,29 +67,32 @@ The generator is never consulted by the checker.
 
 1. unsupported certificate version;
 2. environment mismatch;
-3. specification digest mismatch;
-4. missing, duplicate, or unexpected proof obligations;
-5. Typed IR digest mismatch;
-6. canonical coverage failure;
-7. Ownership IR digest mismatch;
-8. coverage digest mismatch;
-9. execution validation failure.
+3. specification name mismatch;
+4. specification digest mismatch;
+5. missing, duplicate, or unexpected proof obligations;
+6. Typed IR digest mismatch;
+7. canonical coverage failure;
+8. Ownership IR digest mismatch;
+9. coverage digest mismatch;
+10. execution validation failure;
+11. contract satisfaction failure.
 
 A successful report states `specification_bound=true` and
-`specification_satisfied=false`. The latter is deliberately honest: M2.2 binds
-a specification digest but does not yet interpret the specification.
+`specification_satisfied=true`. Satisfaction is currently limited to closed
+expressions; see `specs/contracts.md`.
 
 ## CLI
 
 ```sh
-tipo certify program.scm --spec <64-hex-digest>
-tipo verify program.scm certificate.json --spec <64-hex-digest>
-tipo forge program.scm --kind omit-drop --spec <64-hex-digest>
+tipo certify program.scm contract.scm
+tipo verify program.scm certificate.json contract.scm
+tipo forge program.scm contract.scm --kind omit-drop
 ```
 
 ## Proof boundary
 
 The independent checker is executable and mutation-tested, not proved in AnTT.
 The AnTT `CoveredLower` theorem supplies the abstract contract that certified
-lowerings must satisfy, but M2.2 does not prove that the Rust checker implements
-that contract or that every source program has a certificate.
+lowerings must satisfy, but M2.3 does not prove that the Rust checker implements
+that contract, that every source program has a certificate, or that closed
+expression satisfaction generalizes to function contracts.

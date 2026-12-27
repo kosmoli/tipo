@@ -1,6 +1,6 @@
-# M2.2 trust model
+# M2.3 trust model
 
-Trusted in M2.2:
+Trusted in M2.3:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -17,15 +17,16 @@ Implemented but not formally trusted:
 - PureDrop cleanup and terminal reachability checks;
 - trace replay and three-way resource consistency;
 - Ownership IR lowering and cleanup coverage checking;
-- the independent derivation checker and SHA-256 digest commitments.
+- the independent derivation checker and SHA-256 digest commitments;
+- closed-expression contract parsing and satisfaction checking.
 
 Not yet trusted or implemented:
 
 - correctness of the Rust checker/evaluator with respect to the AnTT
   specification;
 - source-to-IR correctness for the full language;
-- specification parsing and `Satisfies` checking;
-- module certificates;
+- quantified function contracts;
+- module-level contract attachment and module certificates;
 - a proof that the Rust derivation checker implements the AnTT contract;
 - macro expander;
 - C backend;
@@ -33,6 +34,6 @@ Not yet trusted or implemented:
 
 The AnTT development proves the abstract allocation/free machine, total raw
 execution, state invariants, and a minimal expression-lowering contract. The
-M2.2 derivation checker is executable and tested, but not proved. It does not
-cover specification satisfaction, module certificates, functions, borrows at
-the certificate level, or generated executables.
+M2.3 derivation and contract checkers are executable and tested, but not proved.
+They do not cover quantified function contracts, module certificates, or
+generated executables.
