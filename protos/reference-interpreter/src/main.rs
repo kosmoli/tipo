@@ -5,8 +5,7 @@ use std::process::ExitCode;
 
 use tipo_core::{
     check, check_module, check_resolved, eval, eval_module, no_double_delete, parse_module,
-    parse_program, resolve, resource_safe, terminal_resources_match, validate_runtime_value,
-    validate_trace, EvalOutcome, Type,
+    parse_program, resolve, resource_safe, validate_execution, EvalOutcome, Type,
 };
 
 fn read_input(path: Option<&str>) -> Result<String, String> {
@@ -38,16 +37,11 @@ fn raw_execute(outcome: EvalOutcome) -> Result<(), String> {
 
 fn checked_execute(outcome: EvalOutcome, ty: &Type) -> Result<(), String> {
     print_outcome(&outcome);
-    let value = outcome.result.as_ref().map_err(|error| error.to_string())?;
-    validate_trace(&outcome.trace).map_err(|error| error.to_string())?;
-    validate_runtime_value(value, ty, &outcome.terminal_state)
-        .map_err(|error| error.to_string())?;
-    let terminal_match = terminal_resources_match(&outcome.terminal_state, value);
+    let replayed = validate_execution(&outcome, ty)?;
     println!("runtime_type_safe=true");
-    println!("terminal_resources_match={terminal_match}");
-    if !terminal_match {
-        return Err("terminal resources do not match the returned value".into());
-    }
+    println!("trace_replay_consistent=true");
+    println!("terminal_resources_match=true");
+    println!("replayed_live_resources={:?}", replayed.live_resources());
     Ok(())
 }
 

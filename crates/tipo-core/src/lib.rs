@@ -8,8 +8,8 @@ mod typecheck;
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
 pub use eval::{
     eval, eval_module, live_resources, reachable_resources, runtime_value_matches_type,
-    terminal_resources_match, validate_runtime_value, EvalError, EvalOutcome, Frame, ResourceState,
-    RuntimeTypeError, State, Value,
+    terminal_resources_match, validate_execution, validate_runtime_value, EvalError, EvalOutcome,
+    Frame, ResourceState, RuntimeTypeError, State, Value,
 };
 pub use parser::{parse_expr, parse_module, parse_type_expr, ParseExprError};
 pub use resolve::{
@@ -17,8 +17,8 @@ pub use resolve::{
     ResolvedModule, ResolvedModuleDecl,
 };
 pub use trace::{
-    no_double_delete, resource_safe, validate_trace, LoanId, ResourceId, Trace, TraceEvent,
-    TraceValidationError,
+    no_double_delete, replay_trace, resource_safe, validate_trace, LoanId, ResourceId, Trace,
+    TraceEvent, TraceValidationError, ValidatedTrace,
 };
 pub use typecheck::{
     check, check_module, check_resolved, Ownership, RegionId, Type, TypeError, TypedExpr,

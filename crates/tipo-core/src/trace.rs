@@ -86,6 +86,19 @@ impl fmt::Display for TraceValidationError {
 
 impl std::error::Error for TraceValidationError {}
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ValidatedTrace {
+    pub allocated: HashSet<ResourceId>,
+    pub freed: HashSet<ResourceId>,
+    pub active_loans: HashMap<LoanId, ResourceId>,
+}
+
+impl ValidatedTrace {
+    pub fn live_resources(&self) -> HashSet<ResourceId> {
+        self.allocated.difference(&self.freed).copied().collect()
+    }
+}
+
 #[derive(Default)]
 struct ValidationState {
     allocated: HashSet<ResourceId>,
@@ -135,7 +148,7 @@ impl ValidationState {
     }
 }
 
-pub fn validate_trace(trace: &Trace) -> Result<(), TraceValidationError> {
+pub fn replay_trace(trace: &Trace) -> Result<ValidatedTrace, TraceValidationError> {
     let mut state = ValidationState::default();
 
     for event in &trace.events {
@@ -201,7 +214,15 @@ pub fn validate_trace(trace: &Trace) -> Result<(), TraceValidationError> {
     if let Some(loan) = state.loans.keys().next() {
         return Err(TraceValidationError::ActiveLoanAtEnd(*loan));
     }
-    Ok(())
+    Ok(ValidatedTrace {
+        allocated: state.allocated,
+        freed: state.deleted,
+        active_loans: state.loans,
+    })
+}
+
+pub fn validate_trace(trace: &Trace) -> Result<(), TraceValidationError> {
+    replay_trace(trace).map(|_| ())
 }
 
 pub fn no_double_delete(trace: &Trace) -> bool {

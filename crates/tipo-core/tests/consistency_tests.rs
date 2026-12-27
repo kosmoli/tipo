@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use tipo_core::{
-    check, eval, parse_program, resolve, resource_safe, Expr, ExprKind, LoanId, ResourceId, Trace,
-    TraceEvent,
+    check, check_resolved, eval, parse_program, resolve, resource_safe, validate_execution, Expr,
+    ExprKind, LoanId, ResourceId, Trace, TraceEvent,
 };
 
 #[test]
@@ -127,15 +127,16 @@ fn bounded_programs_satisfy_checker_evaluator_consistency() {
             .unwrap_or_else(|error| panic!("generator produced invalid syntax: {source}: {error}"));
         if check(&program).is_ok() {
             accepted += 1;
+            let resolved = resolve(&program).unwrap();
+            let typed = check_resolved(&resolved).unwrap();
             let outcome = eval(&program);
             assert!(
                 outcome.result.is_ok(),
                 "checker accepted but evaluator failed: {source}\n{outcome:#?}"
             );
-            assert!(
-                resource_safe(&outcome.trace),
-                "checker accepted unsafe trace: {source}\n{outcome:#?}"
-            );
+            validate_execution(&outcome, &typed.ty).unwrap_or_else(|error| {
+                panic!("invalid execution: {source}\n{error}\n{outcome:#?}")
+            });
         } else {
             rejected += 1;
         }

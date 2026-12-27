@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use tipo_core::{
-    check_module, eval_module, parse_module, resource_safe, terminal_resources_match,
+    check_module, eval_module, parse_module, terminal_resources_match, validate_execution,
     validate_runtime_value, Expr, ExprKind, Module, ModuleDecl, RegionId, ResourceId, State, Type,
     Value,
 };
@@ -213,25 +213,9 @@ fn generated_modules_satisfy_checker_evaluator_consistency() {
                     outcome.result.is_ok(),
                     "checker accepted but evaluator failed: {module:#?}\n{outcome:#?}"
                 );
-                assert!(
-                    resource_safe(&outcome.trace),
-                    "checker accepted unsafe trace: {module:#?}\n{outcome:#?}"
-                );
-                validate_runtime_value(
-                    outcome.result.as_ref().unwrap(),
-                    &typed.body.ty,
-                    &outcome.terminal_state,
-                )
-                .unwrap_or_else(|error| {
-                    panic!("runtime result type mismatch: {module:#?}\n{error}\n{outcome:#?}")
+                validate_execution(&outcome, &typed.body.ty).unwrap_or_else(|error| {
+                    panic!("invalid module execution: {module:#?}\n{error}\n{outcome:#?}")
                 });
-                assert!(
-                    terminal_resources_match(
-                        &outcome.terminal_state,
-                        outcome.result.as_ref().unwrap()
-                    ),
-                    "terminal resources mismatch: {module:#?}\n{outcome:#?}"
-                );
             }
             Err(_) => rejected += 1,
         }
@@ -283,6 +267,23 @@ fn runtime_type_validation_rejects_expired_borrow() {
     assert!(
         validate_runtime_value(value, &Type::Ref(RegionId(0)), &outcome.terminal_state).is_err()
     );
+}
+
+#[test]
+fn generated_handle_return_modules_validate_terminal_state() {
+    for value in 0..128 {
+        let source = format!(
+            "(declare make (-> Unit Handle))\n\
+             (define make (lambda (u) (new-handle)))\n\
+             (let ((unused {value})) (make (unit)))"
+        );
+        let module = parse_module(&source).unwrap();
+        let typed = check_module(&module).unwrap();
+        let outcome = eval_module(&module);
+        assert!(matches!(outcome.result, Ok(Value::Handle(_))), "{source}");
+        validate_execution(&outcome, &typed.body.ty)
+            .unwrap_or_else(|error| panic!("invalid handle-return module: {source}\n{error}"));
+    }
 }
 
 #[test]

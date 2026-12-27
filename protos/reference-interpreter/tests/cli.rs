@@ -60,6 +60,7 @@ fn cli_checked_run_reports_terminal_resources() {
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("Drop(ResourceId(0))"));
+    assert!(stdout.contains("trace_replay_consistent=true"));
     assert!(stdout.contains("terminal_resources_match=true"));
 }
 

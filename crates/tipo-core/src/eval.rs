@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::{Expr, Module};
 use crate::resolve::{resolve, resolve_module, BindingId, ResolvedExpr, ResolvedExprKind};
-use crate::trace::{LoanId, ResourceId, Trace, TraceEvent};
+use crate::trace::{replay_trace, LoanId, ResourceId, Trace, TraceEvent, ValidatedTrace};
 use crate::typecheck::{type_from_expr, Type};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -613,6 +613,24 @@ pub fn reachable_resources(value: &Value) -> HashSet<ResourceId> {
 
 pub fn terminal_resources_match(state: &State, value: &Value) -> bool {
     live_resources(state) == reachable_resources(value)
+}
+
+pub fn validate_execution(outcome: &EvalOutcome, ty: &Type) -> Result<ValidatedTrace, String> {
+    let value = outcome.result.as_ref().map_err(|error| error.to_string())?;
+    let replayed = replay_trace(&outcome.trace).map_err(|error| error.to_string())?;
+    validate_runtime_value(value, ty, &outcome.terminal_state)
+        .map_err(|error| error.to_string())?;
+    let replayed_live = replayed.live_resources();
+    let runtime_live = live_resources(&outcome.terminal_state);
+    if replayed_live != runtime_live {
+        return Err(format!(
+            "trace replay live resources {replayed_live:?} do not match runtime live resources {runtime_live:?}"
+        ));
+    }
+    if !terminal_resources_match(&outcome.terminal_state, value) {
+        return Err("terminal resources do not match the returned value".into());
+    }
+    Ok(replayed)
 }
 
 pub fn eval(expr: &Expr) -> EvalOutcome {
