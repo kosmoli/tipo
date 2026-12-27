@@ -1,4 +1,4 @@
-# M2.0 minimal core
+# M2.1 minimal core
 
 ## Expressions
 
@@ -47,7 +47,7 @@ M1.1 has single-parameter function types. `Ref` is a lexical read-only borrow.
 - `Handle` parameters consume owned arguments; `Handle` results are owned.
 - Function bodies may call previous top-level declarations.
 - Recursion and closure capture are rejected.
-- The evaluator executes Resolved AST with lexical `BindingId` environments.
+- The evaluator executes an explicit Ownership IR with cleanup plans.
 - Owned handles are implicitly dropped at scope exit, callee return, and
   temporary discard; moved, deleted, and returned handles are preserved.
 - Raw error paths discard owned temporaries that cannot become the result.

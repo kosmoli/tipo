@@ -1,6 +1,6 @@
-# M2.0 Scheme profile
+# M2.1 Scheme profile
 
-M2.0 implements the surface subset needed by the resource and function
+M2.1 implements the surface subset needed by the resource and function
 prototype:
 
 - parentheses, identifiers, integers, booleans, strings;
@@ -10,7 +10,7 @@ prototype:
 - `new-handle`, `unit`, `move`, `delete`, `with-borrow`, `read`;
 - top-level `declare` signatures and `define` values in a single module.
 
-M2.0 excludes recursion, closure capture, macros, multi-module imports, IO, ST,
+M2.1 excludes recursion, closure capture, macros, multi-module imports, IO, ST,
 vectors in expressions, characters, standalone `borrow`, and the full Scheme
 numeric tower. A module has ordered `declare`/`define` pairs followed by exactly
 one body expression; duplicate declarations and declarations after the body are

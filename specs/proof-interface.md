@@ -1,4 +1,4 @@
-# M2.0 proof interface
+# M2.1 proof interface
 
 ## Top-level checker interface
 
@@ -53,9 +53,9 @@ enum ProofObligation {
 }
 ```
 
-M2.0 does not implement the certificate checker. It freezes the interface,
-proves total raw execution for the unified free-operation machine, and requires
-three-way trace/terminal/result consistency in checked execution.
+M2.1 does not implement the certificate checker. It freezes the interface,
+proves total raw execution for the unified free-operation machine, and adds a
+minimal expression-lowering contract with explicit terminal accounting.
 
 ## M0.2 theorem
 
@@ -82,8 +82,26 @@ The proof uses decidable Nat equality and list membership. Invalid and duplicate
 free operations produce explicit failing outcomes rather than leaving the raw
 semantics stuck.
 
+## Expression lowering
+
+```text
+Lower ctx e s ops v sf ctx' -> WellTypedFrom s ops sf
+CoveredLower ctx e s ops v sf ctx' ->
+  WellTypedFrom s ops sf × LiveRVal v sf × Accounted ...
+```
+
+`CoveredLower` carries an input and output accounting certificate. Closed
+certified lowerings execute successfully, produce live results, and account for
+every allocated ID as deleted or returned. `omittedDropNoContract` machine-checks
+that an alloc-only lowering of `(let ((h (new-handle))) (unit))` cannot satisfy
+the contract.
+
+The contract is proved for a minimal expression language. It does not prove the
+Rust lowering, functions, borrows, raw errors, or lowering uniqueness.
+
 ## Scope boundary
 
-The AnTT development proves an abstract allocation/free machine. It does
+The AnTT development proves an abstract allocation/free machine and the minimal
+expression-lowering contract. It does
 not yet prove the Rust checker, source-to-IR lowering, macro expander,
 certificate checker, or C backend.

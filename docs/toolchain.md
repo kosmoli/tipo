@@ -1,4 +1,4 @@
-# M2.0 toolchain and reproducibility
+# M2.1 toolchain and reproducibility
 
 ## Pinned inputs
 
@@ -10,7 +10,7 @@
 
 ## Build
 
-The M2.0 checker was built with:
+The M2.1 checker was built with:
 
 ```sh
 CARGO_PROFILE_RELEASE_LTO=false \
@@ -26,7 +26,7 @@ the `antt` binary showed `-C overflow-checks=on`.
 Put `antt` on `PATH`, or set `ANTT_BIN` explicitly:
 
 ```sh
-ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_0.sh
+ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_1.sh
 ```
 
 The pinned Rattle/AnTT checkout and release binary are kept outside scratch

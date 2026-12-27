@@ -1,4 +1,4 @@
-# M2.0 AnTT proof
+# M2.1 AnTT proof
 
 `Lib.antt` proves:
 
@@ -45,20 +45,28 @@ The file also contains machine-checked non-vacuity probes:
 - `badDropTraceNotSafe`: a repeated implicit drop is not safe.
 - `mixedFreeTraceNotSafe`: delete followed by drop of the same ID is unsafe.
 - `rawTotal`: every finite operation sequence has a raw execution.
+- `loweringWellTyped`: every `Lower` certificate yields well-typed abstract ops.
+- `coveredLowerCorrect`: every `CoveredLower` yields well-typed ops, a live
+  result, and terminal accounting.
+- `closedLoweringCorrect`: closed certified lowerings execute successfully.
+- `omittedDropNoContract`: an alloc-only lowering of a dropped let is rejected.
+- `coveredMoveLowering`, `coveredDeleteLowering`, and
+  `coveredBeginDropLowering`: positive coverage probes.
 
-The Rust interpreter is an executable model of the same resource rules. This
-theorem does not yet prove the Rust checker, source-to-IR lowering, macro
+The Rust interpreter is an executable model of the same resource rules. The
+AnTT development also proves a minimal expression-lowering contract, but it
+does not prove the Rust checker, Ownership IR lowering, coverage checker, macro
 expander, or C backend.
 
 Machine-check command:
 
 ```sh
-ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m20" \
+ANTT_CACHE_DIR="$PWD/../../target/antt-cache-m21" \
   /path/to/antt check --no-cache Lib.antt
 ```
 
 Verified result:
 
 ```text
-Lib.antt: 97 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 150 declaration(s) admitted, 0 rejected, 0 with holes
 ```

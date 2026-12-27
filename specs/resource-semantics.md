@@ -1,4 +1,4 @@
-# M2.0 resource semantics
+# M2.1 resource semantics
 
 Resources are abstract handles with logical allocation IDs. A handle is
 `Owned`, `Moved`, or `Deleted`. A read-only borrow is active only inside the
@@ -58,6 +58,10 @@ value is discarded. This includes the final value of an erroring `begin`, a
 non-boolean `if` condition, and an argument whose callee is not callable. The
 original error is preserved and cleanup errors are appended to the trace.
 
+The Ownership IR makes each cleanup site explicit. `lower.rs` emits
+`DropBinding`, `DiscardResult`, `EndBorrow`, and `DropGlobal` nodes, and
+`check_coverage_*` recomputes the expected obligations from Typed Core.
+
 ## Terminal reachability
 
 For a successful checked execution:
@@ -90,7 +94,9 @@ implicit drop while sharing liveness checks and failure rules.
 frees. `WellFormedState` requires no duplicates in `allocated`/`deleted`,
 `deleted ⊆ allocated`, and `AllBelow nextId allocated`. `rawTotal` proves every
 finite operation sequence has a raw execution, including invalid and duplicate
-free failures.
+free failures. The M2.1 `Lower` relation adds expression-level allocation,
+move, delete, temporary discard, and scope cleanup; `CoveredLower` requires a
+terminal accounting certificate.
 `rawStepPreservesWellFormed` proves successful raw steps preserve these
 invariants without an extra freshness premise, and
 `wellTypedPreservesWellFormed` proves every well-typed operation sequence

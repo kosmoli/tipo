@@ -50,3 +50,7 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-044 | Checked execution requires trace replay, terminal state, and result reachability to agree. |
 | ADR-045 | Every finite abstract operation sequence has a total raw execution. |
 | ADR-046 | The 4,000-expression and 128 handle-return module suites use full execution validation. |
+| ADR-047 | PureDrop scheduling is represented explicitly in Ownership IR cleanup plans. |
+| ADR-048 | Cleanup coverage is recomputed from Typed Core and compared bijectively with IR cleanup nodes. |
+| ADR-049 | AnTT `CoveredLower` certificates require terminal accounting for every allocated resource. |
+| ADR-050 | The Rust Ownership IR and coverage checker remain tested, not proved. |

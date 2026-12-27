@@ -1,9 +1,9 @@
-# M2.0 intermediate representations
+# M2.1 intermediate representations
 
 ## Pipeline
 
 ```text
-Scheme Datum → Surface AST → Resolved AST → Typed Core
+Scheme Datum → Surface AST → Resolved AST → Typed Core → Ownership IR
 ```
 
 M1.0 implements these three Rust IRs. It does not yet add functions, closures,
@@ -117,14 +117,14 @@ still execute them, preserving its role as an independent semantics.
 
 ## Cleanup and terminal state
 
-The evaluator drops owned handles at lexical scope exit, callee return, and
-intermediate temporary discard. Returned handles are excluded from cleanup.
-Raw error paths also discard owned temporaries that cannot become the result.
-`live_resources` and `reachable_resources` expose the terminal liveness
-property, and `validate_execution` independently replays the trace before
-checking runtime type and three-way resource consistency.
+The Ownership IR carries explicit cleanup plans for scope exit, callee return,
+temporary discard, raw-error unwind, borrow end, and module exit. Lowering is
+the single source of PureDrop scheduling. `check_coverage_*` recomputes cleanup
+obligations from Typed Core and rejects missing, duplicate, or misplaced nodes.
 
 ## Trust boundary
 
-The AnTT development still proves the abstract allocation/deletion machine.
-M2.0 does not prove the resolver, Typed Core, checker, or lowering.
+The AnTT development proves the abstract allocation/free machine and a minimal
+expression-lowering contract. It does not prove the Rust Ownership IR.
+M2.1 does not prove the Rust resolver, checker, lowering, coverage checker, or
+Ownership IR evaluator.

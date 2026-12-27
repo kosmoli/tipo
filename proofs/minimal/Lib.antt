@@ -912,7 +912,7 @@ diffZeroUnit = diff-unit
 
 dropLowering :
   Lower nil dropExpr initial dropOps r-unit state2 nil
-unfolding dropExpr dropOps bindSlot append
+unfolding bindSlot append
 dropLowering =
   lower-let
     (lower-new (notMemZeroNil, notMemZeroNil))
@@ -921,7 +921,7 @@ dropLowering =
 
 coveredDropLowering :
   CoveredLower nil dropExpr initial dropOps r-unit state2 nil
-unfolding dropExpr dropOps escape ownedIds append
+unfolding escape ownedIds append
 coveredDropLowering =
   covered-lower
     accounted-nil
@@ -959,7 +959,7 @@ abbrev moveOps : Ops
 moveOps = cons alloc nil
 
 moveLowering : Lower nil moveExpr initial moveOps (r-handle zero) state1 nil
-unfolding moveExpr moveOps bindSlot append setAt
+unfolding bindSlot append setAt
 moveLowering =
   lower-let
     (lower-new (notMemZeroNil, notMemZeroNil))
@@ -968,7 +968,7 @@ moveLowering =
 
 coveredMoveLowering :
   CoveredLower nil moveExpr initial moveOps (r-handle zero) state1 nil
-unfolding moveExpr moveOps escape ownedIds append
+unfolding escape ownedIds append
 coveredMoveLowering =
   covered-lower
     accounted-nil
@@ -982,7 +982,7 @@ abbrev deleteOps : Ops
 deleteOps = cons alloc (cons (free explicit-delete zero) nil)
 
 deleteLowering : Lower nil deleteExpr initial deleteOps r-unit state2 nil
-unfolding deleteExpr deleteOps bindSlot append setAt
+unfolding bindSlot append setAt
 deleteLowering =
   lower-let
     (lower-new (notMemZeroNil, notMemZeroNil))
@@ -991,7 +991,7 @@ deleteLowering =
 
 coveredDeleteLowering :
   CoveredLower nil deleteExpr initial deleteOps r-unit state2 nil
-unfolding deleteExpr deleteOps escape ownedIds append
+unfolding escape ownedIds append
 coveredDeleteLowering =
   covered-lower
     accounted-nil
@@ -1005,7 +1005,7 @@ abbrev beginDropOps : Ops
 beginDropOps = cons alloc (cons (free implicit-drop zero) nil)
 
 beginDropLowering : Lower nil beginDropExpr initial beginDropOps r-unit state2 nil
-unfolding beginDropExpr beginDropOps append
+unfolding append
 beginDropLowering =
   lower-begin
     (lower-new (notMemZeroNil, notMemZeroNil))
@@ -1014,7 +1014,7 @@ beginDropLowering =
 
 coveredBeginDropLowering :
   CoveredLower nil beginDropExpr initial beginDropOps r-unit state2 nil
-unfolding beginDropExpr beginDropOps escape ownedIds append
+unfolding escape ownedIds append
 coveredBeginDropLowering =
   covered-lower
     accounted-nil

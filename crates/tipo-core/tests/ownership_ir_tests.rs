@@ -187,6 +187,14 @@ fn lowering_borrow_inserts_end_borrow_cleanup() {
 }
 
 #[test]
+fn coverage_rejects_structure_mismatch() {
+    let typed = typed("(new-handle)");
+    let mut ir = lower_typed(&typed);
+    ir.kind = OwnedExprKind::Int(0);
+    assert!(check_coverage_expr(&typed, &ir).is_err());
+}
+
+#[test]
 fn coverage_accepts_canonical_lowering() {
     let typed = typed("(let ((h (new-handle))) (with-borrow h b (read b)))");
     let ir = lower_typed(&typed);
@@ -214,6 +222,24 @@ fn coverage_rejects_duplicate_drop() {
         panic!("expected let");
     };
     cleanup.push(cleanup[0].clone());
+    assert!(check_coverage_expr(&typed, &ir).is_err());
+}
+
+#[test]
+fn coverage_rejects_orphan_cleanup() {
+    let typed = typed("(let ((x 1)) (unit))");
+    let mut ir = lower_typed(&typed);
+    let OwnedExprKind::Let { cleanup, .. } = &mut ir.kind else {
+        panic!("expected let");
+    };
+    cleanup.push(tipo_core::CleanupNode {
+        span: typed.span,
+        reason: CleanupReason::LetScope,
+        action: CleanupAction::DropBinding {
+            binding: tipo_core::BindingId(0),
+            keep_result: true,
+        },
+    });
     assert!(check_coverage_expr(&typed, &ir).is_err());
 }
 

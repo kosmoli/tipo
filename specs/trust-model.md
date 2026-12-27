@@ -1,6 +1,6 @@
-# M2.0 trust model
+# M2.1 trust model
 
-Trusted in M2.0:
+Trusted in M2.1:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -15,7 +15,8 @@ Implemented but not formally trusted:
 - the independent trace validator;
 - runtime result type validation;
 - PureDrop cleanup and terminal reachability checks;
-- trace replay and three-way resource consistency.
+- trace replay and three-way resource consistency;
+- Ownership IR lowering and cleanup coverage checking.
 
 Not yet trusted or implemented:
 
@@ -27,7 +28,7 @@ Not yet trusted or implemented:
 - C backend;
 - FFI.
 
-The AnTT theorem covers the abstract allocation/free machine, total raw
-execution, and state invariants. It does not cover functions, lexical
-environments, implicit drop scheduling, the Rust implementation, or generated
-executables.
+The AnTT development proves the abstract allocation/free machine, total raw
+execution, state invariants, and a minimal expression-lowering contract. It
+does not cover the Rust Ownership IR, functions, lexical environments, implicit
+drop scheduling in the implementation, or generated executables.
