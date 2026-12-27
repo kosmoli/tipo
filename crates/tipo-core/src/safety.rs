@@ -3,8 +3,9 @@ use sha2::{Digest as Sha2Digest, Sha256};
 
 use crate::antt::AnttConfig;
 use crate::certificate::{
-    check_program_correct, check_program_correct_with_antt, digest_ownership, digest_typed,
-    Certificate, CertificateError, Digest, Env, ProgramCorrect,
+    check_program_correct, check_program_correct_with_antt,
+    check_program_correct_with_correspondence, digest_ownership, digest_typed, Certificate,
+    CertificateError, Digest, Env, ProgramCorrect,
 };
 use crate::contract::{check_contract, specification_digest, Contract};
 use crate::eval::{
@@ -111,6 +112,26 @@ pub fn verify_erasure_with_antt(
         certificate,
         config,
         proof_source,
+        theorem,
+    )?;
+    verify_erasure_from_correct(correct, typed, contract)
+}
+
+pub fn verify_erasure_with_correspondence(
+    typed: &TypedExpr,
+    contract: &Contract,
+    certificate: &Certificate,
+    config: &AnttConfig,
+    base_proof_source: &str,
+    theorem: &str,
+) -> Result<ErasureReport, CertificateError> {
+    let correct = check_program_correct_with_correspondence(
+        typed,
+        &Env::default(),
+        contract,
+        certificate,
+        config,
+        base_proof_source,
         theorem,
     )?;
     verify_erasure_from_correct(correct, typed, contract)

@@ -2,6 +2,7 @@ mod antt;
 mod ast;
 mod certificate;
 mod contract;
+mod correspondence;
 mod coverage;
 mod eval;
 mod eval_ownership;
@@ -19,16 +20,21 @@ pub use antt::{
 };
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
 pub use certificate::{
-    check_certificate, check_certificate_with_antt, check_program_correct,
-    check_program_correct_with_antt, digest_coverage, digest_ownership, digest_to_hex,
+    check_certificate, check_certificate_with_antt, check_certificate_with_correspondence,
+    check_program_correct, check_program_correct_with_antt,
+    check_program_correct_with_correspondence, digest_coverage, digest_ownership, digest_to_hex,
     digest_typed, forge_certificate, generate_certificate, generate_certificate_with_antt,
-    parse_digest_hex, required_obligations, AnttBinding, Certificate, CertificateError,
-    CertificateReport, Digest, Env, Forgery, ProgramCorrect, ProofObligation, CERTIFICATE_THEOREM,
-    CERTIFICATE_VERSION,
+    generate_certificate_with_correspondence, parse_digest_hex, required_obligations, AnttBinding,
+    Certificate, CertificateError, CertificateReport, Digest, Env, Forgery, ProgramCorrect,
+    ProofObligation, CERTIFICATE_THEOREM, CERTIFICATE_VERSION,
 };
 pub use contract::{
     check_contract, parse_contract, specification_digest, Contract, ContractError, ContractExpr,
     ContractReport,
+};
+pub use correspondence::{
+    check_correspondence_source, correspondence_source_digest, emit_correspondence_proof,
+    encode_correspondence, CorrespondenceError, CorrespondenceManifest, CORRESPONDENCE_THEOREM,
 };
 pub use coverage::{
     check_coverage_expr, check_coverage_module, CleanupKey, CoverageError, CoverageReport,
@@ -51,7 +57,8 @@ pub use resolve::{
 };
 pub use safety::{
     computational_digest, derive_semantic_safety, erase_program_correct, verify_erasure,
-    verify_erasure_with_antt, ErasedProgram, ErasureReport, SemanticSafety,
+    verify_erasure_with_antt, verify_erasure_with_correspondence, ErasedProgram, ErasureReport,
+    SemanticSafety,
 };
 pub use trace::{
     no_double_delete, replay_trace, resource_safe, validate_trace, LoanId, ResourceId, Trace,

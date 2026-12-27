@@ -10,6 +10,9 @@ use crate::antt::{
 use crate::contract::{
     check_contract, specification_digest, Contract, ContractError, ContractReport,
 };
+use crate::correspondence::{
+    emit_correspondence_proof, encode_correspondence, CorrespondenceError, CORRESPONDENCE_THEOREM,
+};
 use crate::coverage::{check_coverage_expr, CoverageError, CoverageReport};
 use crate::eval::{eval_typed, validate_execution, EvalOutcome};
 use crate::lower::lower_typed;
@@ -112,6 +115,7 @@ pub enum CertificateError {
     AnttBindingRequiresFacade,
     AnttBindingMismatch(String),
     Antt(AnttError),
+    Correspondence(CorrespondenceError),
     ErasureMismatch(String),
     Execution(String),
 }
@@ -139,6 +143,9 @@ impl fmt::Display for CertificateError {
                 write!(f, "AnTT binding mismatch: {message}")
             }
             CertificateError::Antt(error) => write!(f, "AnTT facade failure: {error}"),
+            CertificateError::Correspondence(error) => {
+                write!(f, "correspondence failure: {error}")
+            }
             CertificateError::ErasureMismatch(message) => write!(f, "erasure mismatch: {message}"),
             CertificateError::Execution(error) => {
                 write!(f, "execution validation failure: {error}")
@@ -560,6 +567,74 @@ pub fn check_certificate_with_antt(
         certificate,
         config,
         proof_source,
+        theorem,
+    )?
+    .report)
+}
+
+pub fn generate_certificate_with_correspondence(
+    typed: &TypedExpr,
+    env: &Env,
+    contract: &Contract,
+    config: &AnttConfig,
+    base_proof_source: &str,
+    theorem: &str,
+) -> Result<Certificate, CertificateError> {
+    if theorem != CORRESPONDENCE_THEOREM {
+        return Err(CertificateError::Correspondence(
+            CorrespondenceError::TheoremMismatch,
+        ));
+    }
+    let manifest =
+        encode_correspondence(typed, contract).map_err(CertificateError::Correspondence)?;
+    let proof_source = emit_correspondence_proof(base_proof_source, &manifest);
+    generate_certificate_with_antt(typed, env, contract, config, &proof_source, theorem)
+}
+
+pub fn check_program_correct_with_correspondence(
+    typed: &TypedExpr,
+    env: &Env,
+    contract: &Contract,
+    certificate: &Certificate,
+    config: &AnttConfig,
+    base_proof_source: &str,
+    theorem: &str,
+) -> Result<ProgramCorrect, CertificateError> {
+    if theorem != CORRESPONDENCE_THEOREM {
+        return Err(CertificateError::Correspondence(
+            CorrespondenceError::TheoremMismatch,
+        ));
+    }
+    let manifest =
+        encode_correspondence(typed, contract).map_err(CertificateError::Correspondence)?;
+    let proof_source = emit_correspondence_proof(base_proof_source, &manifest);
+    check_program_correct_with_antt(
+        typed,
+        env,
+        contract,
+        certificate,
+        config,
+        &proof_source,
+        theorem,
+    )
+}
+
+pub fn check_certificate_with_correspondence(
+    typed: &TypedExpr,
+    env: &Env,
+    contract: &Contract,
+    certificate: &Certificate,
+    config: &AnttConfig,
+    base_proof_source: &str,
+    theorem: &str,
+) -> Result<CertificateReport, CertificateError> {
+    Ok(check_program_correct_with_correspondence(
+        typed,
+        env,
+        contract,
+        certificate,
+        config,
+        base_proof_source,
         theorem,
     )?
     .report)

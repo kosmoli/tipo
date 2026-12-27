@@ -1042,3 +1042,14 @@ programCorrectSemanticSafety (covered-lower input lowering output) run =
     (well_typed_raw_sound (loweringWellTyped lowering) run).1
     (loweringResultLive lowering)
     output
+
+data ProgramCommitment : Type 0 where
+  mk-program-commitment : List Nat → List Nat → List Nat → List Nat → ProgramCommitment
+
+data CommittedSemanticSafety :
+  ProgramCommitment → Expr → Ops → RVal → State → Type 0 where
+  committed-semantic-safe :
+    {commitment : ProgramCommitment} {expr : Expr} {ops : Ops}
+    {v : RVal} {sf : State} →
+    SemanticSafety ops initial v sf (append Nat (ownedIds nil) (escape v)) →
+    CommittedSemanticSafety commitment expr ops v sf
