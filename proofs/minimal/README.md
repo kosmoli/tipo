@@ -1,4 +1,4 @@
-# M2.7 AnTT proof
+# M2.8 AnTT proof
 
 `Lib.antt` proves:
 
@@ -58,10 +58,11 @@ The file also contains machine-checked non-vacuity probes:
   program-specific correspondence theorems.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.7 facade checks this file in a fresh temporary project and returns a receipt
-for the requested theorem. M2.7 can also generate canonical
-`tipoCovered`/`tipoSemanticSafety` proofs for six resource-fragment shapes. The
-AnTT development proves a minimal expression-lowering contract and the abstract
+M2.8 facade checks this file in a fresh temporary project and returns a receipt
+for the requested theorem. M2.8 can generate canonical
+`tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
+including shadowing and indexed move/delete. The AnTT development proves a
+minimal expression-lowering contract and the abstract
 `ProgramCorrect -> SemanticSafety` connection, but it does not prove the Rust
 checker, Ownership IR lowering, coverage checker, derivation checker, contract
 checker, proof-erasure checker, external facade, full-language correspondence,

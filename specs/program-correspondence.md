@@ -1,4 +1,4 @@
-# M2.7 canonical program correspondence
+# M2.8 canonical program correspondence
 
 ## Purpose
 
@@ -13,12 +13,14 @@ The canonical encoder supports:
 
 - `(unit)`;
 - `(new-handle)`;
-- `(let ((h (new-handle))) (unit))`;
-- `(let ((h (new-handle))) (move h))`;
-- `(let ((h (new-handle))) (delete h))`;
-- `(begin (new-handle) (unit))`.
+- `let` bindings whose value is `(new-handle)`;
+- `begin` sequences over supported expressions;
+- `move` and `delete` of lexically bound handles by de Bruijn index;
+- arbitrary nesting and shadowing of the above resource fragment.
 
 Other expressions are rejected as unsupported rather than approximated.
+Borrowing, conditionals, functions, modules, and effects remain outside the
+canonical fragment.
 
 ## Manifest
 
@@ -30,7 +32,11 @@ Other expressions are rejected as unsupported rather than approximated.
 - terminal accounting proof term;
 - theorem name `tipoSemanticSafety`.
 
-Each digest is encoded as a 32-element `List Nat` in `ProgramCommitment`.
+The recursive encoder tracks lexical `BindingId` entries, resource slots,
+allocation order, deletion order, and the next resource ID. It generates
+`At`, freshness, liveness, inequality, cleanup, discard, and accounting proof
+terms from that model. Each digest is encoded as a 32-element `List Nat` in
+`ProgramCommitment`.
 
 ## Generated theorem
 
@@ -73,9 +79,9 @@ tipo verify-erasure program.scm certificate.json contract.scm \
 
 ## Proof boundary
 
-The generated `CoveredLower` and `CommittedSemanticSafety` theorem are checked
+The generated `tipoCovered` and `tipoSemanticSafety` proofs are checked
 by AnTT for the supported fragment. The Rust encoder, byte-equality check, and
-certificate wiring are tested, not proved. M2.7 does not prove that the encoder
-covers the full language, that every supported source program has a contract,
-or that the theorem describes effects, borrows, functions, modules, or backend
+certificate wiring are tested, not proved. M2.8 does not prove that the encoder
+covers the full language, that every source program has a contract, or that the
+theorem describes effects, borrows, functions, modules, or backend
 artifacts.

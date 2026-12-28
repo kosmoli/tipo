@@ -1,4 +1,4 @@
-# M2.7 proof interface
+# M2.8 proof interface
 
 ## Top-level checker interface
 
@@ -53,10 +53,11 @@ enum ProofObligation {
 }
 ```
 
-M2.7 adds canonical program-correspondence proof generation for a restricted
-resource fragment. The checker regenerates a concrete `CoveredLower` proof from
-authoritative Typed Core and contract, requires byte-identical proof source,
-and verifies the resulting AnTT receipt. See `specs/program-correspondence.md`.
+M2.8 extends canonical program-correspondence proof generation to nested
+resource control flow. The checker regenerates a concrete `CoveredLower` proof
+from authoritative Typed Core and contract, requires byte-identical proof
+source, and verifies the resulting AnTT receipt. See
+`specs/program-correspondence.md`.
 
 ## M0.2 theorem
 

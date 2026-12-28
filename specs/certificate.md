@@ -1,4 +1,4 @@
-# M2.7 certificate and derivation checker
+# M2.8 certificate and derivation checker
 
 ## Trust model
 
@@ -86,10 +86,10 @@ expressions; see `specs/contracts.md`.
 program, and requires identical computational commitments; see
 `specs/semantic-safety.md`.
 
-M2.7 adds canonical correspondence mode. `generate_certificate_with_correspondence`
-and `check_certificate_with_correspondence` regenerate a concrete AnTT proof
-from authoritative Typed Core and contract, then verify the receipt against
-that exact source. See `specs/program-correspondence.md`.
+M2.8 extends canonical correspondence to nested `let`/`begin`, shadowing,
+multiple allocations, and indexed move/delete. The checker regenerates the
+recursive proof from authoritative Typed Core and contract, then verifies the
+receipt against that exact source. See `specs/program-correspondence.md`.
 
 ## CLI
 
