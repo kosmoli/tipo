@@ -1,6 +1,6 @@
-# M2.10 trust model
+# M2.11 trust model
 
-Trusted in M2.10:
+Trusted in M2.11:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -25,7 +25,8 @@ Implemented but not formally trusted:
 - structural AnTT receipt binding to program/spec/IR commitments;
 - canonical correspondence generation for the nested resource fragment;
 - borrow-trace safety predicates and canonical trace generation;
-- structural borrow-aware lowering to safe traces.
+- structural borrow-aware lowering to safe traces;
+- borrow result liveness and concrete terminal accounting evidence.
 
 Not yet trusted or implemented:
 
@@ -38,16 +39,16 @@ Not yet trusted or implemented:
 - macro expander;
 - C backend proof erasure or artifact verification;
 - raw borrow executability;
-- borrow-lowering result liveness and terminal accounting;
+- general borrow-lowering accounting preservation;
 - full-language canonical correspondence;
 - a proof that the Rust encoder or byte-equality checker is correct;
 - FFI.
 
 The AnTT development proves the abstract allocation/free machine, total raw
 execution, state invariants, the minimal expression-lowering contract, and
-`CoveredLower + RawRuns -> SemanticSafety`. The M2.10 derivation, contract,
-erasure, AnTT facade, receipt-binding, nested-correspondence, borrow-trace, and
-borrow-lowering checks are executable and tested, but not proved. They do not
-cover raw borrow executability, borrow-lowering result accounting,
-full-language correspondence, quantified function contracts, module
-certificates, C backend artifacts, or generated executables.
+`CoveredLower + RawRuns -> SemanticSafety`. The M2.11 derivation, contract,
+erasure, AnTT facade, receipt-binding, nested-correspondence, borrow-trace,
+borrow-lowering, and borrow-liveness checks are executable and tested, but not
+proved. They do not cover general borrow-lowering accounting preservation,
+raw borrow executability, full-language correspondence, quantified function
+contracts, module certificates, C backend artifacts, or generated executables.

@@ -79,6 +79,7 @@ fn encodes_structural_borrow_lowering() {
     assert!(manifest.lowering.contains("bl-with-borrow"));
     assert!(manifest.lowering.contains("bl-read"));
     assert!(manifest.lowering.contains("b-clean-drop"));
+    assert!(manifest.lowering.contains("b-no-borrow-unit"));
     assert!(manifest.accounting.contains("b-accounted-deleted"));
     assert_eq!(manifest.theorem_name, THEOREM);
 }
@@ -143,6 +144,8 @@ fn emits_and_rechecks_borrow_lowering_proof() {
     assert!(proof.contains("BLiveRVal"));
     assert!(proof.contains("BAccounted"));
     assert!(proof.contains("borrowLowerResultLive"));
+    assert!(proof.contains("tipoBorrowAccounted =\n  b-accounted-deleted"));
+    assert!(proof.contains("tipoBorrowResultLive =\n  borrowLowerResultLive"));
     assert_eq!(
         check_borrow_lowering_source(&typed, &contract, &base, THEOREM, &proof).unwrap(),
         manifest

@@ -1,4 +1,4 @@
-# M2.10 borrow-aware expression lowering
+# M2.11 borrow-aware expression lowering
 
 ## Purpose
 
@@ -27,13 +27,17 @@ active-loan evidence.
 ## Safety theorem
 
 `borrowLowerTraceSafe` proves by induction that every `BorrowLower` yields a
-`BorrowTraceSafeFrom` proof. `CommittedBorrowLowerSemanticSafety` packages:
+`BorrowTraceSafeFrom` proof. M2.11 adds `borrowLowerResultLive` and concrete
+terminal accounting evidence; see `specs/borrow-liveness-accounting.md`.
+`CommittedBorrowLowerSemanticSafety` packages:
 
 - a program commitment;
 - the concrete `BExpr` and trace;
 - structural lowering evidence;
 - trace safety;
-- a closed active-loan set.
+- a closed active-loan set;
+- result liveness;
+- concrete terminal accounting evidence.
 
 ## Canonical generation
 
@@ -56,8 +60,9 @@ tipo verify-erasure program.scm certificate.json contract.scm \
 
 ## Proof boundary
 
-The structural lowering and trace-safety theorem are machine-checked. The Rust
-encoder, byte-equality check, and certificate wiring are tested, not proved.
-M2.10 does not prove raw borrow executability, result liveness, terminal
-accounting for borrow lowerings, quantified function contracts, module
-certificates, or backend artifacts.
+The structural lowering, trace-safety theorem, and result-liveness theorem are
+machine-checked. Terminal accounting is concrete checked evidence for
+canonical generated programs. The Rust encoder, byte-equality check, and
+certificate wiring are tested, not proved. M2.11 does not prove a general
+accounting-preservation theorem, raw borrow executability, quantified function
+contracts, module certificates, or backend artifacts.

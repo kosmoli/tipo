@@ -1,0 +1,324 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ANTT_BIN="${ANTT_BIN:-antt}"
+ANTT_SOURCE="${ANTT_SOURCE:-}"
+EXPECTED_ANTT_VERSION="antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+EXPECTED_ANTT_COMMIT="3237c1496bb7566637d2bacf51c67d8c984d4e56"
+
+cd "$ROOT"
+
+echo "[1/6] rustfmt"
+cargo fmt --all -- --check
+
+echo "[2/6] clippy"
+cargo clippy --workspace --all-targets -- -D warnings
+
+echo "[3/6] tests"
+cargo test --workspace
+
+if ! command -v "$ANTT_BIN" >/dev/null 2>&1; then
+  echo "ANTT_BIN_NOT_FOUND=$ANTT_BIN" >&2
+  echo "Set ANTT_BIN to an executable built from the pinned Rattle/AnTT commit." >&2
+  exit 2
+fi
+
+echo "[4/6] AnTT identity"
+ANTT_VERSION="$($ANTT_BIN --version)"
+if [[ "$ANTT_VERSION" != "$EXPECTED_ANTT_VERSION"* ]]; then
+  echo "ANTT_VERSION_MISMATCH" >&2
+  echo "expected: $EXPECTED_ANTT_VERSION" >&2
+  echo "actual:   $ANTT_VERSION" >&2
+  exit 3
+fi
+if [[ -n "$ANTT_SOURCE" ]]; then
+  ANTT_COMMIT="$(git -C "$ANTT_SOURCE" rev-parse HEAD)"
+  if [[ "$ANTT_COMMIT" != "$EXPECTED_ANTT_COMMIT" ]]; then
+    echo "ANTT_COMMIT_MISMATCH" >&2
+    echo "expected: $EXPECTED_ANTT_COMMIT" >&2
+    echo "actual:   $ANTT_COMMIT" >&2
+    exit 3
+  fi
+fi
+
+echo "[5/6] AnTT theorems, facade, and correspondence shapes"
+CACHE_DIR="$(mktemp -d "$ROOT/target/antt-cache.XXXXXX")"
+(
+  cd "$ROOT/proofs/minimal"
+  ANTT_CACHE_DIR="$CACHE_DIR" "$ANTT_BIN" check --no-cache Lib.antt
+  ANTT_CACHE_DIR="$CACHE_DIR" "$ANTT_BIN" type --no-cache Lib.antt loweringWellTyped
+  ANTT_CACHE_DIR="$CACHE_DIR" "$ANTT_BIN" type --no-cache Lib.antt coveredLowerCorrect
+  ANTT_CACHE_DIR="$CACHE_DIR" "$ANTT_BIN" type --no-cache Lib.antt closedLoweringCorrect
+  ANTT_CACHE_DIR="$CACHE_DIR" "$ANTT_BIN" type --no-cache Lib.antt omittedDropNoContract
+  ANTT_CACHE_DIR="$CACHE_DIR" "$ANTT_BIN" type --no-cache Lib.antt programCorrectSemanticSafety
+)
+FACADE_JSON="$(ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+  cargo run -q -p tipo-reference-interpreter -- \
+  check-antt proofs/minimal/Lib.antt programCorrectSemanticSafety)"
+printf '%s\n' "$FACADE_JSON"
+python3 - "$FACADE_JSON" <<'PY'
+import json
+import sys
+
+receipt = json.loads(sys.argv[1])
+assert receipt["admitted"] == 194, receipt
+assert receipt["rejected"] == 0, receipt
+assert receipt["holes"] == 0, receipt
+assert receipt["theorem_name"] == "programCorrectSemanticSafety", receipt
+assert "SemanticSafety" in receipt["theorem_type"], receipt
+assert receipt["source_commit"] == "3237c1496bb7566637d2bacf51c67d8c984d4e56", receipt
+print("ANTT_FACADE_RECEIPT=PASS")
+PY
+
+SHAPE_DIR="$(mktemp -d "$ROOT/target/m28-shapes.XXXXXX")"
+trap 'rm -rf "$SHAPE_DIR"' EXIT
+printf '(unit)' > "$SHAPE_DIR/unit.scm"
+printf '(new-handle)' > "$SHAPE_DIR/new.scm"
+printf '(let ((h (new-handle))) (move h))' > "$SHAPE_DIR/move.scm"
+printf '(let ((h (new-handle))) (delete h))' > "$SHAPE_DIR/delete.scm"
+printf '(begin (new-handle) (unit))' > "$SHAPE_DIR/begin.scm"
+printf '(let ((h1 (new-handle))) (let ((h2 (new-handle))) (unit)))' > "$SHAPE_DIR/nested-let.scm"
+printf '(let ((h1 (new-handle))) (let ((h2 (new-handle))) (move h1)))' > "$SHAPE_DIR/nested-return.scm"
+printf '(let ((h (new-handle))) (let ((h (new-handle))) (move h)))' > "$SHAPE_DIR/shadow.scm"
+printf '(begin (new-handle) (let ((h (new-handle))) (move h)) (unit))' > "$SHAPE_DIR/nested-begin.scm"
+printf '(let ((h (new-handle))) (begin (let ((x (new-handle))) (delete x)) (move h)))' > "$SHAPE_DIR/begin-delete.scm"
+printf '(contract unit-result (require #t) (ensure (result) (= result (unit))))' > "$SHAPE_DIR/unit-contract.scm"
+printf '(contract handle-result (require #t) (ensure (result) (= result result)))' > "$SHAPE_DIR/handle-contract.scm"
+for shape in unit new move delete begin nested-let nested-return shadow nested-begin begin-delete; do
+  contract="$SHAPE_DIR/unit-contract.scm"
+  if [[ "$shape" == "new" || "$shape" == "move" || "$shape" == "nested-return" || "$shape" == "shadow" || "$shape" == "begin-delete" ]]; then
+    contract="$SHAPE_DIR/handle-contract.scm"
+  fi
+  cargo run -q -p tipo-reference-interpreter -- \
+    emit-correspondence-proof "$SHAPE_DIR/$shape.scm" "$contract" \
+    proofs/minimal/Lib.antt > "$SHAPE_DIR/$shape.antt"
+  receipt="$(ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+    cargo run -q -p tipo-reference-interpreter -- \
+    check-antt "$SHAPE_DIR/$shape.antt" tipoSemanticSafety)"
+  python3 - "$shape" "$receipt" <<'PY'
+import json
+import sys
+
+shape = sys.argv[1]
+receipt = json.loads(sys.argv[2])
+assert receipt["admitted"] == 203, (shape, receipt)
+assert receipt["rejected"] == 0, (shape, receipt)
+assert receipt["holes"] == 0, (shape, receipt)
+assert receipt["theorem_name"] == "tipoSemanticSafety", (shape, receipt)
+print(f"CORRESPONDENCE_SHAPE_{shape.upper()}=PASS")
+PY
+done
+
+printf '(let ((h (new-handle))) (with-borrow h b (read b)))' > "$SHAPE_DIR/borrow-simple.scm"
+printf '(let ((h (new-handle))) (with-borrow h b1 (with-borrow h b2 (read b2))))' > "$SHAPE_DIR/borrow-nested.scm"
+printf '(let ((h (new-handle))) (with-borrow h b (let ((x (new-handle))) (delete x))))' > "$SHAPE_DIR/borrow-inner-delete.scm"
+for shape in borrow-simple borrow-nested borrow-inner-delete; do
+  cargo run -q -p tipo-reference-interpreter -- \
+    emit-borrow-correspondence-proof "$SHAPE_DIR/$shape.scm" "$SHAPE_DIR/unit-contract.scm" \
+    proofs/minimal/Lib.antt > "$SHAPE_DIR/$shape.antt"
+  receipt="$(ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+    cargo run -q -p tipo-reference-interpreter -- \
+    check-antt "$SHAPE_DIR/$shape.antt" tipoBorrowSemanticSafety)"
+  python3 - "$shape" "$receipt" <<'PY'
+import json
+import sys
+
+shape = sys.argv[1]
+receipt = json.loads(sys.argv[2])
+assert receipt["admitted"] == 199, (shape, receipt)
+assert receipt["rejected"] == 0, (shape, receipt)
+assert receipt["holes"] == 0, (shape, receipt)
+assert receipt["theorem_name"] == "tipoBorrowSemanticSafety", (shape, receipt)
+print(f"BORROW_CORRESPONDENCE_SHAPE_{shape.upper()}=PASS")
+PY
+done
+
+for shape in borrow-simple borrow-nested borrow-inner-delete; do
+  cargo run -q -p tipo-reference-interpreter -- \
+    emit-borrow-lowering-proof "$SHAPE_DIR/$shape.scm" "$SHAPE_DIR/unit-contract.scm" \
+    proofs/minimal/Lib.antt > "$SHAPE_DIR/$shape-lowering.antt"
+  receipt="$(ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+    cargo run -q -p tipo-reference-interpreter -- \
+    check-antt "$SHAPE_DIR/$shape-lowering.antt" tipoBorrowLowerSemanticSafety)"
+  python3 - "$shape" "$receipt" <<'PY'
+import json
+import sys
+
+shape = sys.argv[1]
+receipt = json.loads(sys.argv[2])
+assert receipt["admitted"] == 204, (shape, receipt)
+assert receipt["rejected"] == 0, (shape, receipt)
+assert receipt["holes"] == 0, (shape, receipt)
+assert receipt["theorem_name"] == "tipoBorrowLowerSemanticSafety", (shape, receipt)
+print(f"BORROW_LOWERING_SHAPE_{shape.upper()}=PASS")
+PY
+done
+
+printf '(let ((h (new-handle))) (with-borrow h b (let ((x (new-handle))) (move x))))' > "$SHAPE_DIR/borrow-handle.scm"
+printf '(contract handle-result (require #t) (ensure (result) (= result result)))' > "$SHAPE_DIR/handle-contract.scm"
+cargo run -q -p tipo-reference-interpreter -- \
+  emit-borrow-lowering-proof "$SHAPE_DIR/borrow-handle.scm" "$SHAPE_DIR/handle-contract.scm" \
+  proofs/minimal/Lib.antt > "$SHAPE_DIR/borrow-handle.antt"
+receipt="$(ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+  cargo run -q -p tipo-reference-interpreter -- \
+  check-antt "$SHAPE_DIR/borrow-handle.antt" tipoBorrowLowerSemanticSafety)"
+python3 - "$receipt" <<'PY'
+import json
+import sys
+
+receipt = json.loads(sys.argv[1])
+assert receipt["admitted"] == 204, receipt
+assert receipt["rejected"] == 0, receipt
+assert receipt["holes"] == 0, receipt
+assert receipt["theorem_name"] == "tipoBorrowLowerSemanticSafety", receipt
+print("BORROW_LOWERING_SHAPE_BORROW-HANDLE=PASS")
+PY
+
+echo "[6/6] canonical correspondence certificate and erasure"
+CERT_JSON="$(mktemp "$ROOT/target/m211-certificate.XXXXXX.json")"
+VERIFY_JSON="$(mktemp "$ROOT/target/m211-verify.XXXXXX.json")"
+ERASE_JSON="$(mktemp "$ROOT/target/m211-erasure.XXXXXX.json")"
+GENERATED_PROOF="$(mktemp "$ROOT/target/m211-proof.XXXXXX.antt")"
+BORROW_CERT_JSON="$(mktemp "$ROOT/target/m211-borrow-certificate.XXXXXX.json")"
+BORROW_VERIFY_JSON="$(mktemp "$ROOT/target/m211-borrow-verify.XXXXXX.json")"
+BORROW_ERASE_JSON="$(mktemp "$ROOT/target/m211-borrow-erasure.XXXXXX.json")"
+BORROW_GENERATED_PROOF="$(mktemp "$ROOT/target/m211-borrow-proof.XXXXXX.antt")"
+LOWER_CERT_JSON="$(mktemp "$ROOT/target/m211-lower-certificate.XXXXXX.json")"
+LOWER_VERIFY_JSON="$(mktemp "$ROOT/target/m211-lower-verify.XXXXXX.json")"
+LOWER_ERASE_JSON="$(mktemp "$ROOT/target/m211-lower-erasure.XXXXXX.json")"
+LOWER_GENERATED_PROOF="$(mktemp "$ROOT/target/m211-lower-proof.XXXXXX.antt")"
+trap 'rm -rf "$SHAPE_DIR"; rm -f "$CERT_JSON" "$VERIFY_JSON" "$ERASE_JSON" "$GENERATED_PROOF" "$BORROW_CERT_JSON" "$BORROW_VERIFY_JSON" "$BORROW_ERASE_JSON" "$BORROW_GENERATED_PROOF" "$LOWER_CERT_JSON" "$LOWER_VERIFY_JSON" "$LOWER_ERASE_JSON" "$LOWER_GENERATED_PROOF"' EXIT
+cargo run -q -p tipo-reference-interpreter -- \
+  emit-correspondence-proof examples/m2.8/program.scm examples/m2.8/contract.scm \
+  proofs/minimal/Lib.antt > "$GENERATED_PROOF"
+ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+  cargo run -q -p tipo-reference-interpreter -- \
+  certify examples/m2.8/program.scm examples/m2.8/contract.scm \
+  --correspondence --base-proof proofs/minimal/Lib.antt \
+  --theorem tipoSemanticSafety > "$CERT_JSON"
+ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+  cargo run -q -p tipo-reference-interpreter -- \
+  verify examples/m2.8/program.scm "$CERT_JSON" examples/m2.8/contract.scm \
+  --correspondence --base-proof proofs/minimal/Lib.antt \
+  --theorem tipoSemanticSafety > "$VERIFY_JSON"
+ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+  cargo run -q -p tipo-reference-interpreter -- \
+  verify-erasure examples/m2.8/program.scm "$CERT_JSON" examples/m2.8/contract.scm \
+  --correspondence --base-proof proofs/minimal/Lib.antt \
+  --theorem tipoSemanticSafety > "$ERASE_JSON"
+python3 - "$CERT_JSON" "$VERIFY_JSON" "$ERASE_JSON" "$GENERATED_PROOF" <<'PY'
+import hashlib
+import json
+import sys
+
+cert = json.load(open(sys.argv[1]))
+verify = json.load(open(sys.argv[2]))
+erase = json.load(open(sys.argv[3]))
+proof = open(sys.argv[4], "rb").read()
+binding = cert["antt_binding"]
+assert list(binding["receipt"]["source_digest"]) == list(hashlib.sha256(proof).digest())
+assert binding["typed_ir_digest"] == cert["typed_ir_digest"] == verify["typed_ir_digest"]
+assert binding["ownership_ir_digest"] == cert["ownership_ir_digest"] == verify["ownership_ir_digest"]
+assert binding["specification_digest"] == cert["specification_digest"]
+assert binding["coverage_digest"] == cert["coverage_digest"] == verify["coverage_digest"]
+assert binding["receipt"]["admitted"] == 203
+assert binding["receipt"]["rejected"] == 0
+assert binding["receipt"]["holes"] == 0
+assert verify["specification_satisfied"] is True
+assert erase["trace_equal"] is True
+assert erase["result_equal"] is True
+assert erase["terminal_state_equal"] is True
+assert all(erase["semantic_safety"].values())
+print("CANONICAL_CORRESPONDENCE_ROUND_TRIP=PASS")
+PY
+
+cargo run -q -p tipo-reference-interpreter -- \
+  emit-borrow-correspondence-proof examples/m2.9/program.scm examples/m2.9/contract.scm \
+  proofs/minimal/Lib.antt > "$BORROW_GENERATED_PROOF"
+ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+  cargo run -q -p tipo-reference-interpreter -- \
+  certify examples/m2.9/program.scm examples/m2.9/contract.scm \
+  --correspondence --base-proof proofs/minimal/Lib.antt \
+  --theorem tipoBorrowSemanticSafety > "$BORROW_CERT_JSON"
+ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+  cargo run -q -p tipo-reference-interpreter -- \
+  verify examples/m2.9/program.scm "$BORROW_CERT_JSON" examples/m2.9/contract.scm \
+  --correspondence --base-proof proofs/minimal/Lib.antt \
+  --theorem tipoBorrowSemanticSafety > "$BORROW_VERIFY_JSON"
+ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+  cargo run -q -p tipo-reference-interpreter -- \
+  verify-erasure examples/m2.9/program.scm "$BORROW_CERT_JSON" examples/m2.9/contract.scm \
+  --correspondence --base-proof proofs/minimal/Lib.antt \
+  --theorem tipoBorrowSemanticSafety > "$BORROW_ERASE_JSON"
+python3 - "$BORROW_CERT_JSON" "$BORROW_VERIFY_JSON" "$BORROW_ERASE_JSON" "$BORROW_GENERATED_PROOF" <<'PY'
+import hashlib
+import json
+import sys
+
+cert = json.load(open(sys.argv[1]))
+verify = json.load(open(sys.argv[2]))
+erase = json.load(open(sys.argv[3]))
+proof = open(sys.argv[4], "rb").read()
+binding = cert["antt_binding"]
+assert list(binding["receipt"]["source_digest"]) == list(hashlib.sha256(proof).digest())
+assert binding["typed_ir_digest"] == cert["typed_ir_digest"] == verify["typed_ir_digest"]
+assert binding["ownership_ir_digest"] == cert["ownership_ir_digest"] == verify["ownership_ir_digest"]
+assert binding["specification_digest"] == cert["specification_digest"]
+assert binding["coverage_digest"] == cert["coverage_digest"] == verify["coverage_digest"]
+assert binding["receipt"]["admitted"] == 199
+assert binding["receipt"]["rejected"] == 0
+assert binding["receipt"]["holes"] == 0
+assert verify["specification_satisfied"] is True
+assert erase["trace_equal"] is True
+assert erase["result_equal"] is True
+assert erase["terminal_state_equal"] is True
+assert all(erase["semantic_safety"].values())
+print("BORROW_CORRESPONDENCE_ROUND_TRIP=PASS")
+PY
+
+cargo run -q -p tipo-reference-interpreter -- \
+  emit-borrow-lowering-proof examples/m2.9/program.scm examples/m2.9/contract.scm \
+  proofs/minimal/Lib.antt > "$LOWER_GENERATED_PROOF"
+ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+  cargo run -q -p tipo-reference-interpreter -- \
+  certify examples/m2.9/program.scm examples/m2.9/contract.scm \
+  --correspondence --base-proof proofs/minimal/Lib.antt \
+  --theorem tipoBorrowLowerSemanticSafety > "$LOWER_CERT_JSON"
+ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+  cargo run -q -p tipo-reference-interpreter -- \
+  verify examples/m2.9/program.scm "$LOWER_CERT_JSON" examples/m2.9/contract.scm \
+  --correspondence --base-proof proofs/minimal/Lib.antt \
+  --theorem tipoBorrowLowerSemanticSafety > "$LOWER_VERIFY_JSON"
+ANTT_BIN="$ANTT_BIN" ANTT_SOURCE="$ANTT_SOURCE" \
+  cargo run -q -p tipo-reference-interpreter -- \
+  verify-erasure examples/m2.9/program.scm "$LOWER_CERT_JSON" examples/m2.9/contract.scm \
+  --correspondence --base-proof proofs/minimal/Lib.antt \
+  --theorem tipoBorrowLowerSemanticSafety > "$LOWER_ERASE_JSON"
+python3 - "$LOWER_CERT_JSON" "$LOWER_VERIFY_JSON" "$LOWER_ERASE_JSON" "$LOWER_GENERATED_PROOF" <<'PY'
+import hashlib
+import json
+import sys
+
+cert = json.load(open(sys.argv[1]))
+verify = json.load(open(sys.argv[2]))
+erase = json.load(open(sys.argv[3]))
+proof = open(sys.argv[4], "rb").read()
+binding = cert["antt_binding"]
+assert list(binding["receipt"]["source_digest"]) == list(hashlib.sha256(proof).digest())
+assert binding["typed_ir_digest"] == cert["typed_ir_digest"] == verify["typed_ir_digest"]
+assert binding["ownership_ir_digest"] == cert["ownership_ir_digest"] == verify["ownership_ir_digest"]
+assert binding["specification_digest"] == cert["specification_digest"]
+assert binding["coverage_digest"] == cert["coverage_digest"] == verify["coverage_digest"]
+assert binding["receipt"]["admitted"] == 204
+assert binding["receipt"]["rejected"] == 0
+assert binding["receipt"]["holes"] == 0
+assert verify["specification_satisfied"] is True
+assert erase["trace_equal"] is True
+assert erase["result_equal"] is True
+assert erase["terminal_state_equal"] is True
+assert all(erase["semantic_safety"].values())
+print("BORROW_LOWERING_ROUND_TRIP=PASS")
+PY
+
+echo "M2.11_VERIFY=PASS"
