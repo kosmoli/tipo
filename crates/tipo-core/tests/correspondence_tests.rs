@@ -124,6 +124,84 @@ fn encodes_supported_resource_shapes() {
 }
 
 #[test]
+fn encodes_nested_let_cleanup() {
+    let contract =
+        parse_contract("(contract unit-result (require #t) (ensure (result) (= result (unit))))")
+            .unwrap();
+    let manifest = encode_correspondence(
+        &typed("(let ((h1 (new-handle))) (let ((h2 (new-handle))) (unit)))"),
+        &contract,
+    )
+    .unwrap();
+    assert_eq!(manifest.expression, "e-let e-new (e-let e-new e-unit)");
+    assert_eq!(manifest.final_state, "record initial { nextId = 2; allocated = cons 1 (cons 0 nil); deleted = cons 0 (cons 1 nil) }");
+    assert!(manifest.accounting.contains("accounted-deleted"));
+}
+
+#[test]
+fn encodes_nested_let_return_and_shadowing() {
+    let handle =
+        parse_contract("(contract handle-result (require #t) (ensure (result) (= result result)))")
+            .unwrap();
+    let outer = encode_correspondence(
+        &typed("(let ((h1 (new-handle))) (let ((h2 (new-handle))) (move h1)))"),
+        &handle,
+    )
+    .unwrap();
+    assert_eq!(
+        outer.expression,
+        "e-let e-new (e-let e-new (e-move (suc zero)))"
+    );
+    assert_eq!(outer.result, "r-handle zero");
+    assert_eq!(
+        outer.final_state,
+        "record initial { nextId = 2; allocated = cons 1 (cons 0 nil); deleted = cons 1 nil }"
+    );
+
+    let shadowed = encode_correspondence(
+        &typed("(let ((h (new-handle))) (let ((h (new-handle))) (move h)))"),
+        &handle,
+    )
+    .unwrap();
+    assert_eq!(
+        shadowed.expression,
+        "e-let e-new (e-let e-new (e-move zero))"
+    );
+    assert_eq!(shadowed.result, "r-handle (suc zero)");
+    assert_eq!(
+        shadowed.final_state,
+        "record initial { nextId = 2; allocated = cons 1 (cons 0 nil); deleted = cons 0 nil }"
+    );
+}
+
+#[test]
+fn encodes_nested_begin_discard_and_delete() {
+    let unit =
+        parse_contract("(contract unit-result (require #t) (ensure (result) (= result (unit))))")
+            .unwrap();
+    let handle =
+        parse_contract("(contract handle-result (require #t) (ensure (result) (= result result)))")
+            .unwrap();
+    let begun = encode_correspondence(
+        &typed("(begin (new-handle) (let ((h (new-handle))) (move h)) (unit))"),
+        &unit,
+    )
+    .unwrap();
+    assert_eq!(begun.final_state, "record initial { nextId = 2; allocated = cons 1 (cons 0 nil); deleted = cons 1 (cons 0 nil) }");
+
+    let nested = encode_correspondence(
+        &typed("(let ((h (new-handle))) (begin (let ((x (new-handle))) (delete x)) (move h)))"),
+        &handle,
+    )
+    .unwrap();
+    assert_eq!(nested.result, "r-handle zero");
+    assert_eq!(
+        nested.final_state,
+        "record initial { nextId = 2; allocated = cons 1 (cons 0 nil); deleted = cons 1 nil }"
+    );
+}
+
+#[test]
 fn emits_canonical_proof() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let manifest = encode_correspondence(&typed, &contract()).unwrap();
