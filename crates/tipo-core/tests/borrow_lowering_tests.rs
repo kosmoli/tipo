@@ -79,6 +79,7 @@ fn encodes_structural_borrow_lowering() {
     assert!(manifest.lowering.contains("bl-with-borrow"));
     assert!(manifest.lowering.contains("bl-read"));
     assert!(manifest.lowering.contains("b-clean-drop"));
+    assert!(manifest.accounting.contains("b-accounted-deleted"));
     assert_eq!(manifest.theorem_name, THEOREM);
 }
 
@@ -99,6 +100,21 @@ fn encodes_nested_borrow_lowering() {
     .unwrap();
     assert!(inner.lowering.contains("bl-delete"));
     assert!(inner.lowering.contains("bl-with-borrow"));
+}
+
+#[test]
+fn encodes_handle_result_liveness_and_accounting() {
+    let handle =
+        parse_contract("(contract handle-result (require #t) (ensure (result) (= result result)))")
+            .unwrap();
+    let manifest = encode_borrow_lowering(
+        &typed("(let ((h (new-handle))) (with-borrow h b (let ((x (new-handle))) (move x))))"),
+        &handle,
+    )
+    .unwrap();
+    assert_eq!(manifest.result, "b-r-handle (suc zero)");
+    assert!(manifest.accounting.contains("b-accounted-allowed"));
+    assert!(manifest.accounting.contains("b-accounted-deleted"));
 }
 
 #[test]
@@ -124,6 +140,9 @@ fn emits_and_rechecks_borrow_lowering_proof() {
     let proof = emit_borrow_lowering_proof(&base, &manifest);
     assert!(proof.contains("tipoBorrowLowerSemanticSafety"));
     assert!(proof.contains("CommittedBorrowLowerSemanticSafety"));
+    assert!(proof.contains("BLiveRVal"));
+    assert!(proof.contains("BAccounted"));
+    assert!(proof.contains("borrowLowerResultLive"));
     assert_eq!(
         check_borrow_lowering_source(&typed, &contract, &base, THEOREM, &proof).unwrap(),
         manifest

@@ -73,6 +73,9 @@ data NatEq : Nat → Nat → Type 0 where
 eqSucInj : {i j : Nat} → NatEq (suc i) (suc j) → NatEq i j
 eqSucInj eq-refl = eq-refl
 
+natEqSym : {i j : Nat} → NatEq i j → NatEq j i
+natEqSym eq-refl = eq-refl
+
 data EqDec : Nat → Nat → Type 0 where
   eq-yes : {n : Nat} → EqDec n n
   eq-no : {i j : Nat} → (NatEq i j → ⊥) → EqDec i j
@@ -1250,6 +1253,49 @@ data BDifferent : Nat → BVal → Type 0 where
     (NatEq id other → ⊥) →
     BDifferent id (b-r-handle other)
 
+data BNoBorrowResult : BVal → Type 0 where
+  b-no-borrow-unit : BNoBorrowResult b-r-unit
+  b-no-borrow-handle : {id : Nat} → BNoBorrowResult (b-r-handle id)
+
+data BLiveRVal : BVal → BState → Type 0 where
+  b-live-unit : {s : BState} → BLiveRVal b-r-unit s
+  b-live-handle : {id : Nat} {s : BState} →
+    BLive id s →
+    BLiveRVal (b-r-handle id) s
+
+bLiveAfterDrop :
+  {id : Nat} {v : BVal} {s : BState} →
+  BDifferent id v →
+  BLiveRVal v s →
+  BLiveRVal v (record s { deleted = cons id s.deleted })
+bLiveAfterDrop different b-live-unit = b-live-unit
+bLiveAfterDrop (b-diff-handle neq) (b-live-handle (mem, notMem)) =
+  b-live-handle (mem, notMemConsNe (λ h. neq (natEqSym h)) notMem)
+
+bLiveAfterEnd :
+  {v : BVal} {s : BState} {active : List Loan} →
+  BLiveRVal v s →
+  BLiveRVal v (record s { active = active })
+bLiveAfterEnd b-live-unit = b-live-unit
+bLiveAfterEnd (b-live-handle live) = b-live-handle live
+
+escapeB : BVal → List Nat
+escapeB b-r-unit = nil
+escapeB (b-r-handle id) = cons id nil
+escapeB (b-r-borrow resource loan) = nil
+
+data BAccounted : List Nat → List Nat → List Nat → Type 0 where
+  b-accounted-nil : {allowed deleted : List Nat} →
+    BAccounted allowed nil deleted
+  b-accounted-allowed : {id : Nat} {allowed rest deleted : List Nat} →
+    Mem id allowed →
+    BAccounted allowed rest deleted →
+    BAccounted allowed (cons id rest) deleted
+  b-accounted-deleted : {id : Nat} {allowed rest deleted : List Nat} →
+    Mem id deleted →
+    BAccounted allowed rest deleted →
+    BAccounted allowed (cons id rest) deleted
+
 data BClean : BSlot → BSlot → BVal → BState → List BEvent → BState → Type 0 where
   b-clean-moved : {id : Nat} {v : BVal} {s : BState} →
     BClean (b-slot-owned id) (b-slot-moved id) v s nil s
@@ -1331,6 +1377,7 @@ data BorrowLower :
     BLive resource s →
     NatEq loan s.nextLoan →
     NotMemLoanId loan s.seen →
+    BNoBorrowResult v →
     BorrowLower
       (cons (b-slot-borrowed resource loan) ctx)
       body
@@ -1412,7 +1459,7 @@ borrowLowerTraceSafe (bl-begin first discard second) =
 borrowLowerTraceSafe (bl-move at live) = bts-nil
 borrowLowerTraceSafe (bl-delete at live noActive) =
   bts-delete live.1 noActive bts-nil
-borrowLowerTraceSafe (bl-with-borrow at live fresh notSeen body ended) =
+borrowLowerTraceSafe (bl-with-borrow at live fresh notSeen noBorrow body ended) =
   bts-start
     live.1
     notSeen
@@ -1422,6 +1469,30 @@ borrowLowerTraceSafe (bl-with-borrow at live fresh notSeen body ended) =
 borrowLowerTraceSafe (bl-read at active) =
   bts-read active bts-nil
 
+borrowLowerResultLive :
+  {ctx sfCtx : List BSlot} {e : BExpr} {s sf : BState}
+  {trace : List BEvent} {v : BVal} →
+  BorrowLower ctx e s trace v sf sfCtx →
+  BLiveRVal v sf
+borrowLowerResultLive bl-unit = b-live-unit
+borrowLowerResultLive (bl-new notAllocated notDeleted) =
+  b-live-handle (mem-head, notDeleted)
+borrowLowerResultLive (bl-let first second (b-let-clean b-clean-moved)) =
+  borrowLowerResultLive second
+borrowLowerResultLive (bl-let first second (b-let-clean b-clean-deleted)) =
+  borrowLowerResultLive second
+borrowLowerResultLive (bl-let first second (b-let-clean b-clean-keep)) =
+  borrowLowerResultLive second
+borrowLowerResultLive (bl-let first second (b-let-clean (b-clean-drop different live noActive))) =
+  bLiveAfterDrop different (borrowLowerResultLive second)
+borrowLowerResultLive (bl-begin first discard second) =
+  borrowLowerResultLive second
+borrowLowerResultLive (bl-move at live) = b-live-handle live
+borrowLowerResultLive (bl-delete at live noActive) = b-live-unit
+borrowLowerResultLive (bl-with-borrow at live fresh notSeen noBorrow body ended) =
+  bLiveAfterEnd (borrowLowerResultLive body)
+borrowLowerResultLive (bl-read at active) = b-live-unit
+
 data CommittedBorrowLowerSemanticSafety :
   ProgramCommitment → BExpr → List BEvent → BVal → BState → Type 0 where
   committed-borrow-lower-safe :
@@ -1430,4 +1501,6 @@ data CommittedBorrowLowerSemanticSafety :
     BorrowLower nil expr bInitial trace v sf nil →
     BorrowTraceSafeFrom bInitial trace sf →
     NoActiveLoans sf.active →
+    BLiveRVal v sf →
+    BAccounted (escapeB v) sf.allocated sf.deleted →
     CommittedBorrowLowerSemanticSafety commitment expr trace v sf

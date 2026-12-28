@@ -24,6 +24,7 @@ pub struct BorrowLowerManifest {
     pub result: String,
     pub final_state: String,
     pub lowering: String,
+    pub accounting: String,
     pub theorem_name: String,
 }
 
@@ -422,6 +423,47 @@ fn render_bresult(result: BResult) -> String {
     }
 }
 
+fn no_borrow_result_proof(result: BResult) -> &'static str {
+    match result {
+        BResult::Unit => "b-no-borrow-unit",
+        BResult::Handle(_) => "b-no-borrow-handle",
+    }
+}
+
+fn accounted_proof(
+    allowed: &[u64],
+    allocated: &[u64],
+    deleted: &[u64],
+) -> Result<String, BorrowCorrespondenceError> {
+    let Some((head, tail)) = allocated.split_first() else {
+        return Ok("b-accounted-nil".into());
+    };
+    let rest = accounted_proof(allowed, tail, deleted)?;
+    if allowed.contains(head) {
+        Ok(format!(
+            "b-accounted-allowed {{id = {}}} {{allowed = {}}} {{rest = {}}} {{deleted = {}}} ({}) ({rest})",
+            nat(*head),
+            render_nat_list(allowed),
+            render_nat_list(tail),
+            render_nat_list(deleted),
+            mem_proof(*head, allowed)?
+        ))
+    } else if deleted.contains(head) {
+        Ok(format!(
+            "b-accounted-deleted {{id = {}}} {{allowed = {}}} {{rest = {}}} {{deleted = {}}} ({}) ({rest})",
+            nat(*head),
+            render_nat_list(allowed),
+            render_nat_list(tail),
+            render_nat_list(deleted),
+            mem_proof(*head, deleted)?
+        ))
+    } else {
+        Err(BorrowCorrespondenceError::InvalidTrace(format!(
+            "allocated resource {head} is neither allowed nor deleted"
+        )))
+    }
+}
+
 fn end_loan_proof(
     loan: u64,
     loans: &[(u64, u64)],
@@ -656,13 +698,14 @@ fn encode_expr(
                 render_bexpr_child(&body.expression)
             );
             let lowering = format!(
-                "bl-with-borrow {{sf = {}}} {{t2 = (cons (borrow-end {} {}) nil)}} ({}) ({}) eq-refl ({}) ({}) ({})",
+                "bl-with-borrow {{sf = {}}} {{t2 = (cons (borrow-end {} {}) nil)}} ({}) ({}) eq-refl ({}) ({}) ({}) ({})",
                 render_state(&ended),
                 nat(resource),
                 nat(loan),
                 b_at_proof(owner_index, ctx),
                 live_proof(resource, state)?,
                 not_mem_loan_proof(loan, &state.seen)?,
+                no_borrow_result_proof(body.result),
                 body.lowering,
                 end_proof
             );
@@ -862,6 +905,15 @@ pub fn encode_borrow_lowering(
             "lowering final state differs from trace final state".into(),
         ));
     }
+    let allowed = match encoded.result {
+        BResult::Unit => Vec::new(),
+        BResult::Handle(id) => vec![id],
+    };
+    let accounting = accounted_proof(
+        &allowed,
+        &encoded.final_state.allocated,
+        &encoded.final_state.deleted,
+    )?;
     Ok(BorrowLowerManifest {
         typed_ir_digest: digest_typed(typed),
         ownership_ir_digest: digest_ownership(&ir),
@@ -878,6 +930,7 @@ pub fn encode_borrow_lowering(
         result: render_bresult(encoded.result),
         final_state: render_state(&encoded.final_state),
         lowering: encoded.lowering,
+        accounting,
         theorem_name: BORROW_LOWERING_THEOREM.into(),
     })
 }
@@ -981,6 +1034,16 @@ tipoBorrowTraceSafe :
 tipoBorrowTraceSafe =
   borrowLowerTraceSafe tipoBorrowLower
 
+tipoBorrowResultLive : BLiveRVal tipoBorrowResult tipoBorrowFinal
+tipoBorrowResultLive =
+  borrowLowerResultLive tipoBorrowLower
+
+tipoBorrowAccounted :
+  BAccounted (escapeB tipoBorrowResult) tipoBorrowFinal.allocated tipoBorrowFinal.deleted
+unfolding escapeB
+tipoBorrowAccounted =
+  {accounting}
+
 tipoBorrowLowerSemanticSafety :
   CommittedBorrowLowerSemanticSafety
     tipoProgramCommitment tipoBorrowExpr tipoBorrowTrace tipoBorrowResult tipoBorrowFinal
@@ -989,6 +1052,8 @@ tipoBorrowLowerSemanticSafety =
     tipoBorrowLower
     tipoBorrowTraceSafe
     no-active-loans-nil
+    tipoBorrowResultLive
+    tipoBorrowAccounted
 "#,
         typed = nat_list(manifest.typed_ir_digest),
         ownership = nat_list(manifest.ownership_ir_digest),
@@ -999,6 +1064,7 @@ tipoBorrowLowerSemanticSafety =
         result = manifest.result,
         final_state = manifest.final_state,
         lowering = manifest.lowering,
+        accounting = manifest.accounting,
     )
 }
 
