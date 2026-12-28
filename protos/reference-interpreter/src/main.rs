@@ -77,8 +77,10 @@ fn parse_forgery(input: &str) -> Result<Forgery, String> {
 fn antt_config_from_env() -> AnttConfig {
     let mut config = AnttConfig::new(env::var("ANTT_BIN").unwrap_or_else(|_| "antt".into()));
     if let Ok(source_path) = env::var("ANTT_SOURCE") {
-        config.source = Some(source_path.into());
-        config.expected_commit = Some(ANTT_EXPECTED_COMMIT.into());
+        if !source_path.trim().is_empty() {
+            config.source = Some(source_path.into());
+            config.expected_commit = Some(ANTT_EXPECTED_COMMIT.into());
+        }
     }
     config
 }

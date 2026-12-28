@@ -56,6 +56,13 @@ exit 1
     assert!(json.contains("\"admitted\": 2"));
     assert!(json.contains("\"theorem_name\": \"toy\""));
     assert!(json.contains("Nat → Nat"));
+    let empty_source = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        .args(["check-antt", proof.to_str().unwrap(), "toy"])
+        .env("ANTT_BIN", &binary)
+        .env("ANTT_SOURCE", "")
+        .output()
+        .unwrap();
+    assert!(empty_source.status.success(), "{:?}", empty_source.stderr);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
