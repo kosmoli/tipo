@@ -1,6 +1,6 @@
-# M2.20 trust model
+# M2.21 trust model
 
-Trusted in M2.20:
+Trusted in M2.21:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -51,7 +51,7 @@ Not yet trusted or implemented:
 
 - direct correctness of the Rust checker/evaluator with respect to the AnTT
   specification;
-- completeness for arbitrary stuck/limit run records;
+- a separate inductive error semantics and exact error completeness;
 - source-to-IR correctness for the full language;
 - infinite-domain quantified function contracts;
 - full module execution semantics and sequential global-environment correctness;
@@ -75,14 +75,15 @@ machine. M2.15 adds `ProofCoreCommitment`, `CommittedProofCoreSafety`, and
 generates canonical typed proof-core and module correspondence evidence but
 does not change the proved abstract machines. M2.19 proves soundness of the
 AnTT-encoded `tInfer` and primitive `tStepF`; M2.20 completes step reflection
-and adds successful run-recorder reflection. The Rust `proof_core` mirror is
-tested against an independent oracle, not directly verified. The M2.13
-derivation, contract, erasure, AnTT facade, receipt-binding,
+and adds successful run-recorder reflection. M2.21 adds inference
+completeness/none-rejection and complete done/stuck/limit run reflection. The
+Rust `proof_core` mirror is tested against an independent oracle, not directly
+verified. The M2.13 derivation, contract, erasure, AnTT facade,
+receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,
 accounting-preservation, and raw-execution checks are executable and tested,
 but not proved. The Rust `proof_core` mirror, run recorder, and canonical
 certificate generator are also tested, not proved. These checks do not cover
-direct Rust correctness, arbitrary stuck/limit run completeness, error
-soundness/completeness, full-language correspondence, Lambda/Apply or module
-execution semantics, infinite-domain contracts, C backend artifacts, or
-generated executables.
+direct Rust correctness, a separate error semantics, unbounded termination,
+full-language correspondence, Lambda/Apply or module execution semantics,
+infinite-domain contracts, C backend artifacts, or generated executables.

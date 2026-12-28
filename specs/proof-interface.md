@@ -1,4 +1,4 @@
-# M2.20 proof interface
+# M2.21 proof interface
 
 ## Top-level checker interface
 
@@ -168,15 +168,22 @@ AnTT checks the concrete evidence. The Rust bridge, witness recorder, proof
 emitter, byte-equality checker, module execution semantics, global environments,
 cross-declaration calls, and direct Rust correctness remain tested or deferred.
 
-## M2.19/M2.20 checker, evaluator, and run reflection
+## M2.19–M2.21 checker, evaluator, and run reflection
 
-`specs/checker-evaluator-correctness.md` and
-`specs/control-flow-run-reflection.md` define executable AnTT functions
+`specs/checker-evaluator-correctness.md`,
+`specs/control-flow-run-reflection.md`, and
+`specs/failure-inference-completeness.md` define executable AnTT functions
 `tInfer`, `tStepF`, and `tRunF`.
 
 ```text
 tInferSound :
   tInfer ctx expr = to-some ty → THasType ctx expr ty
+
+tInferComplete :
+  THasType ctx expr ty → tInfer ctx expr = to-some ty
+
+tInferNoneRejects :
+  THasType ctx expr ty → tInfer ctx expr = to-none → bottom
 
 tStepFSound :
   tStepF config = ts-step events next → TStep config events next
@@ -196,9 +203,11 @@ Rust oracle differentially tests the real `proof_core` implementation; it is
 not a direct Rust correctness proof.
 
 `tRunFSound` relates every computed run result to `TRunFRel`.
-`tRunFCompleteRecorded` proves successful recorded-run completeness, and
+`tRunFCompleteRecorded` proves successful recorded-run completeness,
+`tRunFComputedStuck` and `tRunFComputedLimit` prove failure-record completeness,
+and `tRunFComplete` dispatches over all three constructors.
 `tRecordedStepsToSteps` converts recorded steps to the inductive trace relation.
-Arbitrary stuck/limit completeness remains deferred.
+A separate error semantics remains deferred.
 
 ## M0.2 theorem
 
@@ -271,8 +280,9 @@ certificates. M2.16 adds finite-domain quantified-contract artifact semantics.
 M2.17 adds restricted module-certificate artifact semantics. M2.18 adds
 canonical typed proof-core and module correspondence proof generation. M2.19
 adds AnTT-encoded checker and primitive-evaluator reflection. M2.20 completes
-step reflection and adds successful run-recorder reflection. None of these
-results prove the Rust generator, recorder, interpreter, derivation checker,
-contract checker, Typed Core-to-ProofExpr bridge, module execution semantics, C
-backend erasure, the macro expander, code generation, the external AnTT facade,
-or full-language canonical correspondence.
+step reflection and adds successful run-recorder reflection. M2.21 adds
+inference completeness/none-rejection and complete done/stuck/limit run
+reflection. None of these results prove the Rust generator, recorder,
+interpreter, derivation checker, contract checker, Typed Core-to-ProofExpr
+bridge, module execution semantics, C backend erasure, the macro expander, code
+generation, the external AnTT facade, or full-language canonical correspondence.

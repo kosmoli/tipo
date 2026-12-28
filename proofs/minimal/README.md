@@ -1,4 +1,4 @@
-# M2.20 AnTT proof
+# M2.21 AnTT proof
 
 `Lib.antt` proves:
 
@@ -86,14 +86,16 @@ The file also contains machine-checked non-vacuity probes:
 - Canonical generated proofs add typed proof-core runs and module correspondence
   products over `FunctionRunSafe`, `ContractSemanticSafety`, and
   `CommittedProofCoreSafety`.
-- `tInfer` / `tInferSound` prove executable expression-checker soundness.
+- `tInfer` / `tInferSound` / `tInferComplete` / `tInferNoneRejects` prove
+  executable expression-checker soundness and completeness.
 - `tStepF` / `tStepFSound` / `tStepFComplete` prove complete single-step
   evaluator reflection, with state well-formedness required for completeness.
-- `tRunF` / `tRunFSound` / `tRunFCompleteRecorded` prove total fuel-indexed run
-  recording and successful recorded-run reflection.
+- `tRunF` / `tRunFSound` / `tRunFCompleteRecorded` / `tRunFComputedStuck` /
+  `tRunFComputedLimit` / `tRunFComplete` prove total fuel-indexed run recording
+  and complete done/stuck/limit reflection.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.20 facade checks this file in a fresh temporary project and returns a receipt
+M2.21 facade checks this file in a fresh temporary project and returns a receipt
 for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
@@ -119,8 +121,9 @@ typed proof-core and module correspondence proofs; the Rust bridge, witness
 recorder, proof emitter, and byte-equality checker remain tested. M2.19 proves
 reflection of the AnTT-encoded `tInfer` and `tStepF`; the Rust `proof_core`
 implementation is tested against an independent oracle, not directly verified.
-M2.20 adds full step completeness and successful run-recorder reflection;
-arbitrary stuck/limit completeness remains deferred.
+M2.20 adds full step completeness and successful run-recorder reflection. M2.21
+adds inference completeness/none-rejection and complete done/stuck/limit run
+reflection; a separate error semantics remains deferred.
 
 Machine-check command:
 

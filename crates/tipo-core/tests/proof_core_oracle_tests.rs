@@ -556,14 +556,18 @@ fn oracle_run_pins_terminal_and_stuck_precedence() {
             })
             .collect(),
     );
-    let expected = oracle_run(last_success.clone()).unwrap();
+    let expected = oracle_run(last_success.clone());
+    assert!(expected.is_ok(), "1023-transition run must succeed");
+    let expected = expected.unwrap();
     assert_eq!(expected.steps.len(), 1024);
     assert_eq!(expected.step_events.len(), 1023);
     assert!(expected.events.is_empty());
     assert_eq!(run(last_success), Ok(expected));
 
     let initial = done(vec![], ProofValue::Unit, ProofState::initial(), vec![]);
-    let initial_run = oracle_run(initial.clone()).unwrap();
+    let initial_run = oracle_run(initial.clone());
+    assert!(initial_run.is_ok(), "initial Done must succeed");
+    let initial_run = initial_run.unwrap();
     assert_eq!(initial_run.steps, vec![initial.clone()]);
     assert!(initial_run.events.is_empty());
     assert!(initial_run.step_events.is_empty());

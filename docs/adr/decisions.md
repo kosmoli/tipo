@@ -112,5 +112,10 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-106 | M2.20 separates saved and current continuation contexts in `TStep` instead of rejecting valid resource histories with equality guards. |
 | ADR-107 | `tStepF` covers every `TStep` constructor; completeness retains the Rust duplicate-loan guard and therefore requires `TStateWellFormed`. |
 | ADR-108 | The run recorder is total by structural recursion on fuel and preserves Rust's terminal-check order and exact 1024-step boundary. |
-| ADR-109 | Run soundness covers done, stuck, and limit results; completeness is proved for successful recorded runs, while arbitrary stuck/limit completeness is deferred. |
+| ADR-109 | M2.20 proved run soundness for done, stuck, and limit plus successful recorded-run completeness; M2.21 completes the remaining stuck/limit cases. |
 | ADR-110 | Rust LetBody cleanup rejects `BorrowedOwner` to match `TLetClean`; valid typed runs are unchanged. |
+| ADR-111 | M2.21 proves `tInferComplete` and derives `tInferNoneRejects` by contradiction from completeness. |
+| ADR-112 | Run completeness preserves strict `Below` for done/stuck and exact count equality for limit; limit has no terminal premise. |
+| ADR-113 | `tRunFComplete` dispatches over all `TRunFRel` constructors, completing done/stuck/limit reflection. |
+| ADR-114 | Rust boundary tests pin 1023-transition success, 1024-transition limit, initial-Done success, and stuck precedence on the last permitted iteration. |
+| ADR-115 | A separate inductive error semantics and exact error completeness remain deferred. |
