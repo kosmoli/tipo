@@ -7071,6 +7071,295 @@ tStepFInvalidIfRefl :
 unfolding tStepF tContReturnF tReturnIfF
 tStepFInvalidIfRefl = Prim.refl
 
+-- M2.20 total fuel-indexed run recorder.
+data TTerminal : TConfig → Type 0 where
+  t-terminal-done : {ctx : List TSlot} {value : TValue} {state : BState} →
+    TTerminal (tc-done ctx value state nil)
+
+data TRunRecord : Type 0 where
+  tr-init : TConfig → TRunRecord
+  tr-cons : TConfig → List BEvent → TConfig → TRunRecord → TRunRecord
+
+tRunInitial : TRunRecord → TConfig
+tRunInitial (tr-init config) = config
+tRunInitial (tr-cons before events mid rest) = before
+
+tRunCurrent : TRunRecord → TConfig
+tRunCurrent (tr-init config) = config
+tRunCurrent (tr-cons before events mid rest) = tRunCurrent rest
+
+tRunCount : TRunRecord → Nat
+tRunCount (tr-init config) = zero
+tRunCount (tr-cons before events mid rest) = suc (tRunCount rest)
+
+tRunConfigs : TRunRecord → List TConfig
+tRunConfigs (tr-init config) = cons config nil
+tRunConfigs (tr-cons before events mid rest) = cons before (tRunConfigs rest)
+
+tRunStepEvents : TRunRecord → List (List BEvent)
+tRunStepEvents (tr-init config) = nil
+tRunStepEvents (tr-cons before events mid rest) = cons events (tRunStepEvents rest)
+
+tRunEvents : TRunRecord → List BEvent
+tRunEvents (tr-init config) = nil
+tRunEvents (tr-cons before events mid rest) = append BEvent events (tRunEvents rest)
+
+data TComputedRecordedSteps : TConfig → TConfig → TRunRecord → Type 0 where
+  tcrs-nil : {config : TConfig} →
+    TComputedRecordedSteps config config (tr-init config)
+  tcrs-cons : {before mid final : TConfig} {events : List BEvent} {tail : TRunRecord} →
+    Id TStepResult (tStepF before) (ts-step events mid) →
+    TComputedRecordedSteps mid final tail →
+    TComputedRecordedSteps before final (tr-cons before events mid tail)
+
+data TRecordedSteps : TConfig → TConfig → TRunRecord → Type 0 where
+  trs-nil : {config : TConfig} →
+    TRecordedSteps config config (tr-init config)
+  trs-cons : {before mid final : TConfig} {events : List BEvent} {tail : TRunRecord} →
+    TStep before events mid →
+    TRecordedSteps mid final tail →
+    TRecordedSteps before final (tr-cons before events mid tail)
+
+data TRunResult : Type 0 where
+  tr-done : TRunRecord → TRunResult
+  tr-stuck : TStepError → TRunRecord → TRunResult
+  tr-limit : TRunRecord → TRunResult
+
+tRunStepCont : TConfig → TStepResult →
+  (List BEvent → TConfig → TRunResult) → TRunResult
+tRunStepCont config (ts-step events next) nextStep = nextStep events next
+tRunStepCont config (ts-stuck error) nextStep = tr-stuck error (tr-init config)
+
+tRunPrepend : TConfig → List BEvent → TConfig → TRunResult → TRunResult
+tRunPrepend before events mid (tr-done rest) = tr-done (tr-cons before events mid rest)
+tRunPrepend before events mid (tr-stuck error rest) =
+  tr-stuck error (tr-cons before events mid rest)
+tRunPrepend before events mid (tr-limit rest) = tr-limit (tr-cons before events mid rest)
+
+tRunF : Nat → TConfig → TRunResult
+tRunF zero config = tr-limit (tr-init config)
+tRunF (suc fuel) (tc-done ctx value state nil) =
+  tr-done (tr-init (tc-done ctx value state nil))
+tRunF (suc fuel) config =
+  tRunStepCont config (tStepF config)
+    (λ events next. tRunPrepend config events next (tRunF fuel next))
+
+data TRunFRel : Nat → TConfig → TRunResult → Type 0 where
+  trf-done : {fuel : Nat} {config final : TConfig} {run : TRunRecord} →
+    TComputedRecordedSteps config final run →
+    TTerminal final →
+    Below (tRunCount run) fuel →
+    TRunFRel fuel config (tr-done run)
+  trf-stuck : {fuel : Nat} {config bad : TConfig} {run : TRunRecord}
+    {error : TStepError} →
+    TComputedRecordedSteps config bad run →
+    Below (tRunCount run) fuel →
+    (TTerminal bad → ⊥) →
+    Id TStepResult (tStepF bad) (ts-stuck error) →
+    TRunFRel fuel config (tr-stuck error run)
+  trf-limit : {fuel : Nat} {config bad : TConfig} {run : TRunRecord} →
+    TComputedRecordedSteps config bad run →
+    Id Nat (tRunCount run) fuel →
+    TRunFRel fuel config (tr-limit run)
+
+tComputedRecordedStepsToRecordedSteps :
+  {config final : TConfig} {run : TRunRecord} →
+  TComputedRecordedSteps config final run →
+  TRecordedSteps config final run
+tComputedRecordedStepsToRecordedSteps tcrs-nil = trs-nil
+tComputedRecordedStepsToRecordedSteps (tcrs-cons step rest) =
+  trs-cons (tStepFSound step) (tComputedRecordedStepsToRecordedSteps rest)
+
+tRecordedStepsToSteps :
+  {config final : TConfig} {run : TRunRecord} →
+  TRecordedSteps config final run →
+  TSteps config (tRunEvents run) final
+unfolding tRunEvents
+tRecordedStepsToSteps trs-nil = t-steps-nil
+tRecordedStepsToSteps (trs-cons step rest) =
+  t-steps-cons step (tRecordedStepsToSteps rest)
+
+tSucRespect :
+  {first second : Nat} → Id Nat first second → Id Nat (suc first) (suc second)
+tSucRespect Prim.refl = Prim.refl
+
+tRunFRelRespect :
+  {fuel : Nat} {config : TConfig} {first second : TRunResult} →
+  Id TRunResult first second → TRunFRel fuel config first →
+  TRunFRel fuel config second
+tRunFRelRespect Prim.refl rel = rel
+
+tRunPrependRel :
+  {fuel : Nat} {before mid : TConfig} {events : List BEvent} {result : TRunResult} →
+  Id TStepResult (tStepF before) (ts-step events mid) →
+  TRunFRel fuel mid result →
+  TRunFRel (suc fuel) before (tRunPrepend before events mid result)
+unfolding tRunPrepend tRunCount
+tRunPrependRel step (trf-done recorded terminal below) =
+  trf-done (tcrs-cons step recorded) terminal (below-suc below)
+tRunPrependRel step (trf-stuck recorded below notTerminal stuck) =
+  trf-stuck (tcrs-cons step recorded) (below-suc below) notTerminal stuck
+tRunPrependRel step (trf-limit recorded countEq) =
+  trf-limit (tcrs-cons step recorded) (tSucRespect countEq)
+
+tRunStepContStepResult :
+  {config : TConfig} {events : List BEvent} {mid : TConfig}
+  {next : List BEvent → TConfig → TRunResult} {result : TRunResult} →
+  Id TRunResult (tRunStepCont config (ts-step events mid) next) result →
+  Id TRunResult (next events mid) result
+unfolding tRunStepCont
+tRunStepContStepResult h = h
+
+tRunStepContStuckResult :
+  {config : TConfig} {error : TStepError}
+  {next : List BEvent → TConfig → TRunResult} {result : TRunResult} →
+  Id TRunResult (tRunStepCont config (ts-stuck error) next) result →
+  Id TRunResult (tr-stuck error (tr-init config)) result
+unfolding tRunStepCont
+tRunStepContStuckResult h = h
+
+tRunStepContRel :
+  {fuel : Nat} {config : TConfig} {step : TStepResult} {result : TRunResult} →
+  (TTerminal config → ⊥) →
+  Id TStepResult (tStepF config) step →
+  ((mid : TConfig) → TRunFRel fuel mid (tRunF fuel mid)) →
+  Id TRunResult
+    (tRunStepCont config step
+      (λ events next. tRunPrepend config events next (tRunF fuel next)))
+    result →
+  TRunFRel (suc fuel) config result
+unfolding tRunStepCont tRunPrepend tRunF tRunCount
+tRunStepContRel {step = ts-step events mid} notTerminal step ih h =
+  tRunFRelRespect h
+    (tRunPrependRel step (ih mid))
+tRunStepContRel {step = ts-stuck error} notTerminal step ih h =
+  tRunFRelRespect h
+    (trf-stuck tcrs-nil below-zero notTerminal step)
+
+tEvalNotTerminal :
+  {ctx : List TSlot} {expr : TExpr} {state : BState} {kont : List TCont} →
+  TTerminal (tc-eval ctx expr state kont) → ⊥
+tEvalNotTerminal terminal = elim terminal [ ]
+
+tDoneConsNotTerminal :
+  {ctx : List TSlot} {value : TValue} {state : BState}
+  {cont : TCont} {rest : List TCont} →
+  TTerminal (tc-done ctx value state (cons cont rest)) → ⊥
+tDoneConsNotTerminal terminal = elim terminal [ ]
+
+tRunFSound :
+  {fuel : Nat} {config : TConfig} {result : TRunResult} →
+  Id TRunResult (tRunF fuel config) result →
+  TRunFRel fuel config result
+unfolding tRunF tRunCount
+tRunFSound {fuel = zero} h =
+  tRunFRelRespect h (trf-limit tcrs-nil Prim.refl)
+tRunFSound {fuel = suc fuel} {config = tc-done ctx value state nil} h =
+  tRunFRelRespect h (trf-done tcrs-nil t-terminal-done below-zero)
+tRunFSound {fuel = suc fuel} {config = tc-eval ctx expr state kont} h =
+  tRunStepContRel tEvalNotTerminal Prim.refl (λ mid. tRunFSound Prim.refl) h
+tRunFSound {fuel = suc fuel}
+  {config = tc-done ctx value state (cons cont rest)} h =
+  tRunStepContRel tDoneConsNotTerminal Prim.refl (λ mid. tRunFSound Prim.refl) h
+
+tStepSuccessNotTerminal :
+  {config : TConfig} {events : List BEvent} {next : TConfig} →
+  Id TStepResult (tStepF config) (ts-step events next) →
+  TTerminal config → ⊥
+unfolding tStepF
+tStepSuccessNotTerminal step t-terminal-done = elim step [ ]
+
+tRunFSucEq :
+  {fuel : Nat} {config : TConfig} →
+  (TTerminal config → ⊥) →
+  Id TRunResult (tRunF (suc fuel) config)
+    (tRunStepCont config (tStepF config)
+      (λ events next. tRunPrepend config events next (tRunF fuel next)))
+unfolding tRunF
+tRunFSucEq {config = tc-eval ctx expr state kont} notTerminal = Prim.refl
+tRunFSucEq {config = tc-done ctx value state nil} notTerminal =
+  elim (notTerminal t-terminal-done) [ ]
+tRunFSucEq {config = tc-done ctx value state (cons cont rest)} notTerminal = Prim.refl
+
+tRunStepContRespect :
+  {config : TConfig} {first second : TStepResult}
+  {next : List BEvent → TConfig → TRunResult} →
+  Id TStepResult first second →
+  Id TRunResult (tRunStepCont config first next) (tRunStepCont config second next)
+tRunStepContRespect Prim.refl = Prim.refl
+
+tRunFNonTerminalEq :
+  {fuel : Nat} {config mid : TConfig} {events : List BEvent} →
+  (TTerminal config → ⊥) →
+  Id TStepResult (tStepF config) (ts-step events mid) →
+  Id TRunResult (tRunF (suc fuel) config)
+    (tRunPrepend config events mid (tRunF fuel mid))
+unfolding tRunF tRunPrepend tRunStepCont
+tRunFNonTerminalEq notTerminal step =
+  idTrans (tRunFSucEq notTerminal) (tRunStepContRespect step)
+
+tRunPrependRespect :
+  {before : TConfig} {events : List BEvent} {mid : TConfig}
+  {first second : TRunResult} →
+  Id TRunResult first second →
+  Id TRunResult (tRunPrepend before events mid first)
+    (tRunPrepend before events mid second)
+tRunPrependRespect Prim.refl = Prim.refl
+
+tBelowNotZero :
+  {index fuel : Nat} → Below index fuel → Id Nat fuel zero → ⊥
+tBelowNotZero below-zero h = elim h [ ]
+tBelowNotZero (below-suc below) h = elim h [ ]
+
+tRunFCompleteRecorded :
+  {fuel : Nat} {config final : TConfig} {run : TRunRecord} →
+  TComputedRecordedSteps config final run →
+  TTerminal final →
+  Below (tRunCount run) fuel →
+  Id TRunResult (tRunF fuel config) (tr-done run)
+unfolding tRunF tRunCount tRunPrepend
+tRunFCompleteRecorded {fuel = zero} recorded terminal below =
+  elim (tBelowNotZero below Prim.refl) [ ]
+tRunFCompleteRecorded {fuel = suc fuel} tcrs-nil t-terminal-done below-zero = Prim.refl
+tRunFCompleteRecorded {fuel = suc fuel}
+  (tcrs-cons {before} {mid} {events} step rest) terminal (below-suc below) =
+  let notTerminal = tStepSuccessNotTerminal step in
+  let unfolded = tRunFNonTerminalEq notTerminal step in
+  let recursive = tRunFCompleteRecorded rest terminal below in
+  idTrans unfolded (tRunPrependRespect recursive)
+
+abbrev m220UnitInitial : TConfig
+m220UnitInitial = tc-eval nil t-unit bInitial nil
+
+abbrev m220UnitFinal : TConfig
+m220UnitFinal = tc-done nil tv-unit bInitial nil
+
+abbrev m220UnitRecord : TRunRecord
+m220UnitRecord = tr-cons m220UnitInitial nil m220UnitFinal (tr-init m220UnitFinal)
+
+tRunFZeroTerminalLimitRefl :
+  Id TRunResult (tRunF zero m220UnitFinal) (tr-limit (tr-init m220UnitFinal))
+unfolding tRunF
+tRunFZeroTerminalLimitRefl = Prim.refl
+
+tRunFUnitOneLimitRefl :
+  Id TRunResult (tRunF (suc zero) m220UnitInitial) (tr-limit m220UnitRecord)
+unfolding tRunF tRunStepCont tRunPrepend tStepF tRunCount
+tRunFUnitOneLimitRefl = Prim.refl
+
+tRunFUnitTwoDoneRefl :
+  Id TRunResult (tRunF (suc (suc zero)) m220UnitInitial) (tr-done m220UnitRecord)
+unfolding tRunF tRunStepCont tRunPrepend tStepF tRunCount
+tRunFUnitTwoDoneRefl = Prim.refl
+
+tRunFBadDeleteStuckRefl :
+  Id TRunResult
+    (tRunF (suc zero) (tc-eval nil (t-delete zero) bInitial nil))
+    (tr-stuck (te-unbound zero)
+      (tr-init (tc-eval nil (t-delete zero) bInitial nil)))
+unfolding tRunF tRunStepCont tStepF tDeleteF tSlotAt tStepOptionBindErr
+tRunFBadDeleteStuckRefl = Prim.refl
+
 tipoProofCoreCheckerEvaluatorSound :
   {ctx : List TBinding} {expr : TExpr} {ty : TType}
   {config : TConfig} {events : List BEvent} {next : TConfig} →
