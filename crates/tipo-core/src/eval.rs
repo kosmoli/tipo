@@ -1,8 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
+use tipo_syntax::Span;
+
 use crate::ast::{Expr, Module};
 use crate::lower::{lower_resolved, lower_resolved_module, lower_typed, lower_typed_module};
-use crate::ownership::{CleanupPlan, OwnedExpr, OwnedProgram};
+use crate::ownership::{CleanupPlan, OwnedExpr, OwnedExprKind, OwnedProgram};
 use crate::resolve::{resolve, resolve_module, BindingId};
 use crate::trace::{replay_trace, LoanId, ResourceId, Trace, TraceEvent, ValidatedTrace};
 use crate::typecheck::{Type, TypedExpr, TypedModule};
@@ -305,6 +307,59 @@ pub fn validate_execution(outcome: &EvalOutcome, ty: &Type) -> Result<ValidatedT
 
 pub fn eval_typed(expr: &TypedExpr) -> EvalOutcome {
     crate::eval_ownership::run_owned_expr(&lower_typed(expr))
+}
+
+pub fn apply_value(function: &Value, argument: Value) -> EvalOutcome {
+    let Value::Function {
+        param,
+        body,
+        return_cleanup,
+        ..
+    } = function
+    else {
+        return EvalOutcome {
+            result: Err(eval_error("attempted to apply a non-function value")),
+            trace: Trace::default(),
+            terminal_state: State::default(),
+        };
+    };
+    let span = Span { start: 0, end: 0 };
+    let argument_kind = match argument {
+        Value::Int(value) => OwnedExprKind::Int(value),
+        Value::Bool(value) => OwnedExprKind::Bool(value),
+        Value::Unit => OwnedExprKind::Unit,
+        other => {
+            return EvalOutcome {
+                result: Err(eval_error(format!(
+                    "cannot synthesize literal argument {other:?}"
+                ))),
+                trace: Trace::default(),
+                terminal_state: State::default(),
+            }
+        }
+    };
+    let function_expr = OwnedExpr {
+        span,
+        kind: OwnedExprKind::Lambda {
+            param: *param,
+            body: body.clone(),
+            return_cleanup: return_cleanup.clone(),
+        },
+    };
+    let argument_expr = OwnedExpr {
+        span,
+        kind: argument_kind,
+    };
+    let application = OwnedExpr {
+        span,
+        kind: OwnedExprKind::Apply {
+            func: Box::new(function_expr),
+            arg: Box::new(argument_expr),
+            on_callee_error: Vec::new(),
+            on_non_callable: Vec::new(),
+        },
+    };
+    crate::eval_ownership::run_owned_expr(&application)
 }
 
 pub fn eval_typed_module(module: &TypedModule) -> EvalOutcome {

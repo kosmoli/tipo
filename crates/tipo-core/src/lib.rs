@@ -50,7 +50,7 @@ pub use coverage::{
     check_coverage_expr, check_coverage_module, CleanupKey, CoverageError, CoverageReport,
 };
 pub use eval::{
-    eval, eval_module, eval_owned, eval_owned_program, eval_typed, eval_typed_module,
+    apply_value, eval, eval_module, eval_owned, eval_owned_program, eval_typed, eval_typed_module,
     live_resources, reachable_resources, runtime_value_matches_type, terminal_resources_match,
     validate_execution, validate_runtime_value, EvalError, EvalOutcome, Frame, ResourceState,
     RuntimeTypeError, State, Value,

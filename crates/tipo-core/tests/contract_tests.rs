@@ -1,12 +1,18 @@
 use tipo_core::{
-    check_contract, check_resolved, parse_contract, parse_program, resolve, specification_digest,
-    ContractError,
+    check_contract, check_module, check_resolved, parse_contract, parse_module, parse_program,
+    resolve, specification_digest, ContractError, TypedExpr, Value,
 };
 
 fn typed(source: &str) -> tipo_core::TypedExpr {
     let program = parse_program(source).unwrap();
     let resolved = resolve(&program).unwrap();
     check_resolved(&resolved).unwrap()
+}
+
+fn typed_function(source: &str) -> TypedExpr {
+    let module = parse_module(source).unwrap();
+    let typed = check_module(&module).unwrap();
+    typed.declarations[0].value.clone()
 }
 
 #[test]
@@ -183,4 +189,82 @@ fn quantified_digest_is_sensitive_to_binder_and_body() {
     .unwrap();
     assert_ne!(specification_digest(&left), specification_digest(&renamed));
     assert_ne!(specification_digest(&left), specification_digest(&changed));
+}
+
+#[test]
+fn bool_identity_quantified_contract_is_accepted() {
+    let function = typed_function("(declare id (-> Bool Bool)) (define id (lambda (x) x)) (unit)");
+    let contract = parse_contract(
+        "(contract id-bool (forall (x Bool) (require #t) (ensure (result) (= result x))))",
+    )
+    .unwrap();
+    let report = check_contract(&function, &contract).unwrap();
+    assert!(report.require_satisfied);
+    assert!(report.ensure_satisfied);
+    assert!(matches!(report.result, Value::Function { .. }));
+}
+
+#[test]
+fn unit_constant_quantified_contract_is_accepted() {
+    let function =
+        typed_function("(declare answer (-> Unit Int)) (define answer (lambda (x) 42)) (unit)");
+    let contract = parse_contract(
+        "(contract answer-unit (forall (x Unit) (require #t) (ensure (result) (= result 42))))",
+    )
+    .unwrap();
+    assert!(check_contract(&function, &contract).is_ok());
+}
+
+#[test]
+fn false_quantified_require_is_rejected() {
+    let function = typed_function("(declare id (-> Bool Bool)) (define id (lambda (x) x)) (unit)");
+    let contract = parse_contract(
+        "(contract id-bool (forall (x Bool) (require (= x #t)) (ensure (result) #t)))",
+    )
+    .unwrap();
+    assert!(matches!(
+        check_contract(&function, &contract),
+        Err(ContractError::RequireFailed)
+    ));
+}
+
+#[test]
+fn false_quantified_ensure_is_rejected() {
+    let function = typed_function("(declare id (-> Bool Bool)) (define id (lambda (x) x)) (unit)");
+    let contract = parse_contract(
+        "(contract id-bool (forall (x Bool) (require #t) (ensure (result) (= result #f))))",
+    )
+    .unwrap();
+    assert!(matches!(
+        check_contract(&function, &contract),
+        Err(ContractError::EnsureFailed)
+    ));
+}
+
+#[test]
+fn quantified_contract_rejects_wrong_function_and_parameter_types() {
+    let contract =
+        parse_contract("(contract id-bool (forall (x Bool) (require #t) (ensure (result) #t)))")
+            .unwrap();
+    assert!(matches!(
+        check_contract(&typed("(unit)"), &contract),
+        Err(ContractError::Type(_))
+    ));
+    let int_function =
+        typed_function("(declare id (-> Int Int)) (define id (lambda (x) x)) (unit)");
+    assert!(matches!(
+        check_contract(&int_function, &contract),
+        Err(ContractError::Type(_))
+    ));
+}
+
+#[test]
+fn quantified_resource_calls_validate_each_witness() {
+    let function = typed_function(
+        "(declare alloc (-> Bool Handle)) (define alloc (lambda (x) (new-handle))) (unit)",
+    );
+    let contract =
+        parse_contract("(contract alloc-bool (forall (x Bool) (require #t) (ensure (result) #t)))")
+            .unwrap();
+    assert!(check_contract(&function, &contract).is_ok());
 }

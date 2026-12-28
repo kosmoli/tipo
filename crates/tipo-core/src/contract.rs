@@ -5,8 +5,8 @@ use serde::Serialize;
 use sha2::{Digest as Sha2Digest, Sha256};
 use tipo_syntax::{parse_all, Datum, DatumKind};
 
-use crate::eval::{eval_typed, Value};
-use crate::typecheck::TypedExpr;
+use crate::eval::{apply_value, eval_typed, validate_execution, Value};
+use crate::typecheck::{Type, TypedExpr};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub enum ContractExpr {
@@ -390,6 +390,103 @@ fn compare_contract_expr(
     }
 }
 
+fn quantified_parameter_type(parameter: QuantifiedParameterType) -> Type {
+    match parameter {
+        QuantifiedParameterType::Bool => Type::Bool,
+        QuantifiedParameterType::Unit => Type::Unit,
+    }
+}
+
+fn quantified_witnesses(parameter: QuantifiedParameterType) -> Vec<Value> {
+    match parameter {
+        QuantifiedParameterType::Bool => vec![Value::Bool(false), Value::Bool(true)],
+        QuantifiedParameterType::Unit => vec![Value::Unit],
+    }
+}
+
+fn quantified_result_type(
+    typed: &TypedExpr,
+    parameter: &QuantifiedParameter,
+) -> Result<Type, ContractError> {
+    let Type::Arrow { params, result } = &typed.ty else {
+        return Err(ContractError::Type(
+            "quantified contract requires a function".into(),
+        ));
+    };
+    if params.len() != 1 {
+        return Err(ContractError::Type(
+            "quantified contract requires a unary function".into(),
+        ));
+    }
+    let expected = quantified_parameter_type(parameter.ty);
+    if params[0] != expected {
+        return Err(ContractError::Type(format!(
+            "quantified parameter type mismatch: expected {expected:?}, found {:?}",
+            params[0]
+        )));
+    }
+    Ok((**result).clone())
+}
+
+fn check_quantified_contract(
+    typed: &TypedExpr,
+    contract: &Contract,
+    parameter: &QuantifiedParameter,
+) -> Result<ContractReport, ContractError> {
+    let result_type = quantified_result_type(typed, parameter)?;
+    let witnesses = quantified_witnesses(parameter.ty);
+
+    for witness in &witnesses {
+        let mut environment = HashMap::new();
+        environment.insert(parameter.name.clone(), witness.clone());
+        match eval_contract_expr(&contract.require, &environment)? {
+            Value::Bool(true) => {}
+            Value::Bool(false) => return Err(ContractError::RequireFailed),
+            other => {
+                return Err(ContractError::Type(format!(
+                    "require expects Bool, found {other:?}"
+                )))
+            }
+        }
+    }
+
+    let outcome = eval_typed(typed);
+    let function = outcome
+        .result
+        .map_err(|error| ContractError::Evaluation(error.to_string()))?;
+    if !matches!(function, Value::Function { .. }) {
+        return Err(ContractError::Type(
+            "quantified contract target did not evaluate to a function".into(),
+        ));
+    }
+
+    for witness in witnesses {
+        let call = apply_value(&function, witness.clone());
+        validate_execution(&call, &result_type).map_err(ContractError::Evaluation)?;
+        let result = call
+            .result
+            .map_err(|error| ContractError::Evaluation(error.to_string()))?;
+        let mut environment = HashMap::new();
+        environment.insert(parameter.name.clone(), witness);
+        environment.insert("result".to_string(), result);
+        match eval_contract_expr(&contract.ensure, &environment)? {
+            Value::Bool(true) => {}
+            Value::Bool(false) => return Err(ContractError::EnsureFailed),
+            other => {
+                return Err(ContractError::Type(format!(
+                    "ensure expects Bool, found {other:?}"
+                )))
+            }
+        }
+    }
+
+    Ok(ContractReport {
+        require_satisfied: true,
+        ensure_satisfied: true,
+        result: function,
+    })
+}
+
 pub fn check_contract(
     typed: &TypedExpr,
     contract: &Contract,
@@ -400,10 +497,8 @@ pub fn check_contract(
     }
     validate_expr(&contract.require, false, &bound_variables)?;
     validate_expr(&contract.ensure, true, &bound_variables)?;
-    if contract.parameter.is_some() {
-        return Err(ContractError::Type(
-            "quantified contract evaluation is not implemented yet".into(),
-        ));
+    if let Some(parameter) = &contract.parameter {
+        return check_quantified_contract(typed, contract, parameter);
     }
     match eval_contract_expr(&contract.require, &HashMap::new())? {
         Value::Bool(true) => {}
