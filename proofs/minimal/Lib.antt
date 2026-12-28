@@ -7353,6 +7353,10 @@ tSucRespect :
   {first second : Nat} → Id Nat first second → Id Nat (suc first) (suc second)
 tSucRespect Prim.refl = Prim.refl
 
+tIdSucInj :
+  {first second : Nat} → Id Nat (suc first) (suc second) → Id Nat first second
+tIdSucInj Prim.refl = Prim.refl
+
 tRunFRelRespect :
   {fuel : Nat} {config : TConfig} {first second : TRunResult} →
   Id TRunResult first second → TRunFRel fuel config first →
@@ -7458,6 +7462,17 @@ tRunStepContRespect :
   Id TRunResult (tRunStepCont config first next) (tRunStepCont config second next)
 tRunStepContRespect Prim.refl = Prim.refl
 
+tRunFStuckEq :
+  {fuel : Nat} {config : TConfig} {error : TStepError} →
+  (TTerminal config → ⊥) →
+  Id TStepResult (tStepF config) (ts-stuck error) →
+  Id TRunResult (tRunF (suc fuel) config)
+    (tr-stuck error (tr-init config))
+tRunFStuckEq notTerminal stuck =
+  idTrans (tRunFSucEq notTerminal)
+    (idTrans (tRunStepContRespect stuck)
+      (idSym (tRunStepContStuckResult Prim.refl)))
+
 tRunFNonTerminalEq :
   {fuel : Nat} {config mid : TConfig} {events : List BEvent} →
   (TTerminal config → ⊥) →
@@ -7498,6 +7513,40 @@ tRunFCompleteRecorded {fuel = suc fuel}
   let recursive = tRunFCompleteRecorded rest terminal below in
   idTrans unfolded (tRunPrependRespect recursive)
 
+tRunFComputedStuck :
+  {fuel : Nat} {config bad : TConfig} {run : TRunRecord} {error : TStepError} →
+  TComputedRecordedSteps config bad run →
+  Below (tRunCount run) fuel →
+  (TTerminal bad → ⊥) →
+  Id TStepResult (tStepF bad) (ts-stuck error) →
+  Id TRunResult (tRunF fuel config) (tr-stuck error run)
+unfolding tRunF tRunCount tRunPrepend
+tRunFComputedStuck {fuel = zero} recorded below notTerminal stuck =
+  elim (tBelowNotZero below Prim.refl) [ ]
+tRunFComputedStuck {fuel = suc fuel} tcrs-nil below-zero notTerminal stuck =
+  tRunFStuckEq notTerminal stuck
+tRunFComputedStuck {fuel = suc fuel}
+  (tcrs-cons {before} {mid} {events} step rest) (below-suc below)
+  notTerminal stuck =
+  let unfolded = tRunFNonTerminalEq (tStepSuccessNotTerminal step) step in
+  let recursive = tRunFComputedStuck rest below notTerminal stuck in
+  idTrans unfolded (tRunPrependRespect recursive)
+
+tRunFComputedLimit :
+  {fuel : Nat} {config bad : TConfig} {run : TRunRecord} →
+  TComputedRecordedSteps config bad run →
+  Id Nat (tRunCount run) fuel →
+  Id TRunResult (tRunF fuel config) (tr-limit run)
+unfolding tRunF tRunCount tRunPrepend
+tRunFComputedLimit {fuel = zero} tcrs-nil Prim.refl = Prim.refl
+tRunFComputedLimit {fuel = zero} (tcrs-cons step rest) countEq = elim countEq [ ]
+tRunFComputedLimit {fuel = suc fuel} tcrs-nil countEq = elim countEq [ ]
+tRunFComputedLimit {fuel = suc fuel}
+  (tcrs-cons {before} {mid} {events} step rest) countEq =
+  let unfolded = tRunFNonTerminalEq (tStepSuccessNotTerminal step) step in
+  let recursive = tRunFComputedLimit rest (tIdSucInj countEq) in
+  idTrans unfolded (tRunPrependRespect recursive)
+
 abbrev m220UnitInitial : TConfig
 m220UnitInitial = tc-eval nil t-unit bInitial nil
 
@@ -7529,6 +7578,106 @@ tRunFBadDeleteStuckRefl :
       (tr-init (tc-eval nil (t-delete zero) bInitial nil)))
 unfolding tRunF tRunStepCont tStepF tDeleteF tSlotAt tStepOptionBindErr
 tRunFBadDeleteStuckRefl = Prim.refl
+
+abbrev m221BadDeleteInitial : TConfig
+m221BadDeleteInitial = tc-eval nil (t-delete zero) bInitial nil
+
+abbrev m221BadDeleteRecord : TRunRecord
+m221BadDeleteRecord = tr-init m221BadDeleteInitial
+
+tRunFBadDeleteStuckComplete :
+  Id TRunResult (tRunF (suc zero) m221BadDeleteInitial)
+    (tr-stuck (te-unbound zero) m221BadDeleteRecord)
+unfolding tRunCount
+tRunFBadDeleteStuckComplete =
+  tRunFComputedStuck
+    {fuel = suc zero}
+    {config = m221BadDeleteInitial} {bad = m221BadDeleteInitial}
+    {run = m221BadDeleteRecord} {error = te-unbound zero}
+    tcrs-nil below-zero tEvalNotTerminal tStepFBadDeleteRefl
+
+tRunFZeroTerminalLimitComplete :
+  Id TRunResult (tRunF zero m220UnitFinal) (tr-limit (tr-init m220UnitFinal))
+unfolding tRunCount
+tRunFZeroTerminalLimitComplete = tRunFComputedLimit tcrs-nil Prim.refl
+
+tRunFUnitOneLimitComplete :
+  Id TRunResult (tRunF (suc zero) m220UnitInitial) (tr-limit m220UnitRecord)
+unfolding tRunCount
+tRunFUnitOneLimitComplete =
+  tRunFComputedLimit (tcrs-cons tStepFUnitRefl tcrs-nil) Prim.refl
+
+abbrev m221BeginInitial : TConfig
+m221BeginInitial = tc-eval nil (t-begin t-unit t-unit) bInitial nil
+
+abbrev m221BeginMid : TConfig
+m221BeginMid = tc-eval nil t-unit bInitial (cons (k-begin nil t-unit) nil)
+
+abbrev m221BeginRecord : TRunRecord
+m221BeginRecord = tr-cons m221BeginInitial nil m221BeginMid (tr-init m221BeginMid)
+
+tStepFBeginUnitEntryRefl :
+  Id TStepResult (tStepF m221BeginInitial) (ts-step nil m221BeginMid)
+unfolding tStepF
+tStepFBeginUnitEntryRefl = Prim.refl
+
+tRunFBeginOneLimitComplete :
+  Id TRunResult (tRunF (suc zero) m221BeginInitial) (tr-limit m221BeginRecord)
+unfolding tRunCount
+tRunFBeginOneLimitComplete =
+  tRunFComputedLimit (tcrs-cons tStepFBeginUnitEntryRefl tcrs-nil) Prim.refl
+
+abbrev m221PrefixedStuckInitial : TConfig
+m221PrefixedStuckInitial = tc-eval nil (t-begin t-unit (t-delete zero)) bInitial nil
+
+abbrev m221PrefixedStuckUnit : TConfig
+m221PrefixedStuckUnit = tc-eval nil t-unit bInitial
+  (cons (k-begin nil (t-delete zero)) nil)
+
+abbrev m221PrefixedStuckDone : TConfig
+m221PrefixedStuckDone = tc-done nil tv-unit bInitial
+  (cons (k-begin nil (t-delete zero)) nil)
+
+abbrev m221PrefixedStuckBad : TConfig
+m221PrefixedStuckBad = tc-eval nil (t-delete zero) bInitial nil
+
+abbrev m221PrefixedStuckRecord : TRunRecord
+m221PrefixedStuckRecord =
+  tr-cons m221PrefixedStuckInitial nil m221PrefixedStuckUnit
+    (tr-cons m221PrefixedStuckUnit nil m221PrefixedStuckDone
+      (tr-cons m221PrefixedStuckDone nil m221PrefixedStuckBad
+        (tr-init m221PrefixedStuckBad)))
+
+tStepFPrefixedBeginEntryRefl :
+  Id TStepResult (tStepF m221PrefixedStuckInitial)
+    (ts-step nil m221PrefixedStuckUnit)
+unfolding tStepF
+tStepFPrefixedBeginEntryRefl = Prim.refl
+
+tStepFPrefixedUnitRefl :
+  Id TStepResult (tStepF m221PrefixedStuckUnit)
+    (ts-step nil m221PrefixedStuckDone)
+unfolding tStepF
+tStepFPrefixedUnitRefl = Prim.refl
+
+tStepFPrefixedReturnBeginRefl :
+  Id TStepResult (tStepF m221PrefixedStuckDone)
+    (ts-step nil m221PrefixedStuckBad)
+unfolding tStepF tContReturnF tReturnBeginF tDiscardValueF
+tStepFPrefixedReturnBeginRefl = Prim.refl
+
+tRunFPrefixedStuckComplete :
+  Id TRunResult (tRunF (suc (suc (suc (suc zero)))) m221PrefixedStuckInitial)
+    (tr-stuck (te-unbound zero) m221PrefixedStuckRecord)
+unfolding tRunCount
+tRunFPrefixedStuckComplete =
+  tRunFComputedStuck
+    (tcrs-cons tStepFPrefixedBeginEntryRefl
+      (tcrs-cons tStepFPrefixedUnitRefl
+        (tcrs-cons tStepFPrefixedReturnBeginRefl tcrs-nil)))
+    (below-suc (below-suc (below-suc below-zero)))
+    tEvalNotTerminal
+    tStepFBadDeleteRefl
 
 tipoProofCoreCheckerEvaluatorSound :
   {ctx : List TBinding} {expr : TExpr} {ty : TType}
