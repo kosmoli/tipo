@@ -1,8 +1,10 @@
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use crate::trace::{resource_safe as validate_trace_safe, LoanId, ResourceId, Trace, TraceEvent};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProofType {
     Unit,
     Bool,
@@ -43,7 +45,7 @@ pub enum ProofSlot {
     Borrowed { resource: ResourceId, loan: LoanId },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProofExpr {
     Unit,
     Bool(bool),

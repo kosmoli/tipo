@@ -691,3 +691,92 @@ fn cli_forged_certificate_is_rejected() {
     std::fs::remove_file(certificate).unwrap();
     std::fs::remove_file(contract).unwrap();
 }
+
+#[test]
+fn cli_proof_core_emit_check_and_tamper() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("tipo-cli-proof-core-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let binary = dir.join("fake-antt");
+    std::fs::write(
+        &binary,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1" == "--version" ]]; then
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+  exit 0
+fi
+if [[ "$1" == "check" ]]; then
+  echo "Lib.antt: 473 declaration(s) admitted, 0 rejected, 0 with holes"
+  exit 0
+fi
+if [[ "$1" == "type" ]]; then
+  echo "TConfigHasType × TConfigHasType × TSteps × BorrowTraceSafeFrom × NoActiveLoans"
+  exit 0
+fi
+exit 1
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let request = dir.join("request.json");
+    let base = dir.join("Base.antt");
+    let proof = dir.join("Proof.antt");
+    std::fs::write(
+        &request,
+        r#"{"expr":{"Let":{"ty":"Handle","value":"NewHandle","body":{"Delete":0}}},"result_type":"Unit"}"#,
+    )
+    .unwrap();
+    std::fs::write(&base, "-- base --\n").unwrap();
+
+    let emitted = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        .args([
+            "emit-proof-core-proof",
+            request.to_str().unwrap(),
+            base.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(emitted.status.success(), "{:?}", emitted.stderr);
+    let proof_source = String::from_utf8_lossy(&emitted.stdout);
+    assert!(proof_source.contains("tipoProofRunCorrect"));
+    assert!(proof_source.contains("committed-proof-core-safe"));
+    std::fs::write(&proof, proof_source.as_bytes()).unwrap();
+
+    let checked = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        .args([
+            "check-proof-core",
+            request.to_str().unwrap(),
+            proof.to_str().unwrap(),
+            base.to_str().unwrap(),
+            "tipoProofRunCorrect",
+        ])
+        .env("ANTT_BIN", &binary)
+        .env_remove("ANTT_SOURCE")
+        .output()
+        .unwrap();
+    assert!(checked.status.success(), "{:?}", checked.stderr);
+    let receipt = String::from_utf8_lossy(&checked.stdout);
+    assert!(receipt.contains("\"admitted\": 473"));
+    assert!(receipt.contains("\"theorem_name\": \"tipoProofRunCorrect\""));
+
+    let tampered = proof_source.replace("t-step-delete", "t-step-unit");
+    std::fs::write(&proof, tampered.as_bytes()).unwrap();
+    let rejected = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        .args([
+            "check-proof-core",
+            request.to_str().unwrap(),
+            proof.to_str().unwrap(),
+            base.to_str().unwrap(),
+            "tipoProofRunCorrect",
+        ])
+        .env("ANTT_BIN", &binary)
+        .env_remove("ANTT_SOURCE")
+        .output()
+        .unwrap();
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("canonical regeneration"));
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -1,5 +1,7 @@
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use crate::proof_core::{
     cont_result_type, infer, let_binding, runtime_bindings, value_type, ProofBinding, ProofConfig,
     ProofCont, ProofExpr, ProofLoan, ProofRun, ProofSlot, ProofState, ProofStepError, ProofType,
@@ -8,6 +10,12 @@ use crate::proof_core::{
 use crate::trace::{ResourceId, TraceEvent};
 
 pub const PROOF_CORE_THEOREM: &str = "tipoProofRunCorrect";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProofCoreRequest {
+    pub expr: ProofExpr,
+    pub result_type: ProofType,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProofCoreManifest {
