@@ -7679,6 +7679,30 @@ tRunFPrefixedStuckComplete =
     tEvalNotTerminal
     tStepFBadDeleteRefl
 
+tRunFComplete :
+  {fuel : Nat} {config : TConfig} {result : TRunResult} →
+  TRunFRel fuel config result →
+  Id TRunResult (tRunF fuel config) result
+tRunFComplete (trf-done recorded terminal below) =
+  tRunFCompleteRecorded recorded terminal below
+tRunFComplete (trf-stuck recorded below notTerminal stuck) =
+  tRunFComputedStuck recorded below notTerminal stuck
+tRunFComplete (trf-limit recorded countEq) =
+  tRunFComputedLimit recorded countEq
+
+tRunFDoneRoundTrip :
+  Id TRunResult (tRunF (suc (suc zero)) m220UnitInitial) (tr-done m220UnitRecord)
+tRunFDoneRoundTrip = tRunFComplete (tRunFSound tRunFUnitTwoDoneRefl)
+
+tRunFStuckRoundTrip :
+  Id TRunResult (tRunF (suc zero) m221BadDeleteInitial)
+    (tr-stuck (te-unbound zero) m221BadDeleteRecord)
+tRunFStuckRoundTrip = tRunFComplete (tRunFSound tRunFBadDeleteStuckRefl)
+
+tRunFLimitRoundTrip :
+  Id TRunResult (tRunF (suc zero) m220UnitInitial) (tr-limit m220UnitRecord)
+tRunFLimitRoundTrip = tRunFComplete (tRunFSound tRunFUnitOneLimitRefl)
+
 tipoProofCoreCheckerEvaluatorSound :
   {ctx : List TBinding} {expr : TExpr} {ty : TType}
   {config : TConfig} {events : List BEvent} {next : TConfig} →
