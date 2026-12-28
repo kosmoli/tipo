@@ -1,4 +1,4 @@
-# M2.19 formalization matrix
+# M2.20 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -30,7 +30,8 @@
 | Typed proof-core artifact generation | Proved + tested | Canonical `tipoProofRunCorrect` generated from authoritative Typed Core and checked by real AnTT |
 | Module correspondence artifacts | Proved + tested | Per-witness `ContractSemanticSafety`, closed declaration/body `CommittedProofCoreSafety`, and canonical product theorem checked by real AnTT |
 | Proof-core expression checker reflection | Proved + tested | AnTT `tInferSound`; independent Rust oracle differential tests |
-| Proof-core primitive evaluator reflection | Proved + tested | AnTT `tStepFSound` for literals/allocation/var/move/delete/read; control-flow and continuations deferred |
+| Proof-core single-step evaluator reflection | Proved + tested | AnTT `tStepFSound` and `tStepFComplete`; completeness requires `TStateWellFormed` |
+| Proof-core run recorder reflection | Proved + tested | `tRunFSound` for all results; `tRunFCompleteRecorded` for successful runs; arbitrary stuck/limit completeness deferred |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
@@ -63,7 +64,8 @@
 | C backend proof erasure | Deferred | No C backend artifact exists yet |
 | Borrow raw executability | Proved + tested | Total `BRawStep`/`BRawEval`; `bSafeTraceExecutes` and `borrowLowerExecutes` |
 | General borrow-lowering accounting preservation | Proved + tested | `BAccountedComplete` equivalence and `borrowLowerAccounted` |
-| Direct Rust checker/evaluator correctness | Deferred | AnTT proves encoded `tInfer`/primitive `tStepF`; Rust is tested against an independent oracle |
+| Direct Rust checker/evaluator correctness | Deferred | AnTT proves encoded `tInfer`/`tStepF`/`tRunF`; Rust is tested against an independent oracle |
+| Arbitrary stuck/limit run completeness | Deferred | Successful recorded-run completeness is proved; other `TRunFRel` cases are not |
 | Lambda/Apply and module execution semantics | Deferred | Function values, global environments, cross-declaration calls, and source elaboration are not modelled in AnTT |
 | AnTT receipt-to-program correspondence | Deferred | Structural digest binding is tested; semantic correspondence is unproved |
 
@@ -76,14 +78,15 @@ proof-core artifact schema and soundness projection for canonical run
 certificates. M2.16 proves finite-domain quantified-contract artifact semantics.
 M2.17 proves restricted module-certificate artifact semantics. M2.18 generates
 canonical typed proof-core and module correspondence evidence. M2.19 proves
-soundness of AnTT-encoded `tInfer` and primitive `tStepF`. The Rust
-`proof_core` mirror, recorder, generator, Typed Core bridge, and module proof
-emitter are tested, not proved.
+soundness of AnTT-encoded `tInfer` and primitive `tStepF`. M2.20 completes step
+reflection and adds successful run-recorder reflection. The Rust `proof_core`
+mirror, recorder, generator, Typed Core bridge, and module proof emitter are
+tested, not proved.
 M2.13 adds canonical nested resource
 correspondence, borrow-trace safety, structural borrow lowering, borrow result
 liveness, general accounting preservation, and total raw borrow execution, but
 does not prove the Rust resolver, checker, Ownership IR lowering, coverage
 checker, derivation checker, contract checker, erasure checker, external facade,
-direct Rust correctness, general primitive-step completeness, control-flow or
-continuation reflection, full-language correspondence, Lambda/Apply or module
+direct Rust correctness, arbitrary stuck/limit run completeness, error
+soundness/completeness, full-language correspondence, Lambda/Apply or module
 execution semantics, infinite-domain contracts, or backend.

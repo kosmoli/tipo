@@ -588,11 +588,11 @@ fn continuation_returns_preserve_rust_context_semantics() {
                 ProofState::initial(),
                 vec![ProofCont::If {
                     ctx: vec![],
-                    then_expr: ProofExpr::Unit,
-                    else_expr: ProofExpr::Unit,
+                    then_expr: ProofExpr::Int(1),
+                    else_expr: ProofExpr::Int(2),
                 }],
             ),
-            eval(vec![], ProofExpr::Unit, ProofState::initial(), vec![]),
+            eval(vec![], ProofExpr::Int(1), ProofState::initial(), vec![]),
         ),
         (
             done(
@@ -627,6 +627,26 @@ fn continuation_returns_preserve_rust_context_semantics() {
                 ctx: vec![],
                 ty: ProofType::Handle,
                 body: ProofExpr::Unit,
+            }],
+        ),
+        done(
+            vec![ProofSlot::Borrowed {
+                resource: ResourceId(1),
+                loan: LoanId(0),
+            }],
+            ProofValue::Unit,
+            ProofState {
+                active: vec![tipo_core::proof_core::ProofLoan {
+                    resource: ResourceId(0),
+                    loan: LoanId(0),
+                }],
+                ..ProofState::initial()
+            },
+            vec![ProofCont::Borrow {
+                outer: vec![],
+                inner_outer: vec![],
+                resource: ResourceId(0),
+                loan: LoanId(0),
             }],
         ),
         done(

@@ -101,7 +101,7 @@ def main() -> int:
         capture_output=True,
         check=False,
     )
-    if restored.returncode != 0 or "9 passed" not in restored.stdout:
+    if restored.returncode != 0 or "10 passed" not in restored.stdout:
         raise RuntimeError(
             f"restored oracle failed:\n{restored.stdout}\n{restored.stderr}"
         )

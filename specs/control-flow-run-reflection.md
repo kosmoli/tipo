@@ -85,34 +85,36 @@ fuel and mirrors the Rust loop exactly:
 tRunFSound :
   tRunF fuel config = result → TRunFRel fuel config result
 
-tRunFComplete :
-  TRunFRel fuel config result → tRunF fuel config = result
-
 tRecordedStepsToSteps :
   TRecordedSteps config final record →
   TSteps config (tRunEvents record) final
 
 tRunFCompleteRecorded :
-  TRecordedSteps config final record →
+  TComputedRecordedSteps config final record →
   TTerminal final →
   Below (tRunCount record) fuel →
   tRunF fuel config = tr-done record
 ```
 
-The 1024-step boundary is pinned: a run that becomes terminal on the 1024th
-transition still returns `tr-limit`, because the loop performs no 1025th
-terminal check.
+Completeness for arbitrary `TRunFRel` results, including stuck and limit
+records, remains deferred; successful recorded runs have the theorem above.
+
+The Rust oracle pins the exact 1024-step boundary. AnTT zero-fuel and one-step
+probes pin the loop's terminal-check order: a run that becomes terminal on the
+last permitted transition still returns `tr-limit`.
 
 ## Proof boundary
 
-AnTT proves soundness/completeness of the encoded step function and soundness/
-completeness of the encoded run recorder. Rust context guards, the independent
-oracle, and the real `proof_core` implementation remain tested, not proved.
+AnTT proves soundness/completeness of the encoded step function, soundness of
+the encoded run recorder, and completeness for successful recorded runs. Rust
+cleanup alignment, the independent oracle, and the real `proof_core`
+implementation remain tested, not proved.
 
 Deferred:
 
 - direct correctness of Rust source or its `u64`/`Vec` representation;
 - error soundness/completeness as a separate relation;
+- completeness for arbitrary stuck/limit run records;
 - unbounded termination;
 - Typed Core/frontend correspondence;
 - Lambda/Apply, modules, effects, and backend artifacts.

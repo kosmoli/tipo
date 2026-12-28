@@ -1,6 +1,6 @@
-# M2.19 trust model
+# M2.20 trust model
 
-Trusted in M2.19:
+Trusted in M2.20:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -25,6 +25,7 @@ Implemented but not formally trusted:
 - the Typed Core-to-ProofExpr bridge and typed proof-core artifact generation;
 - module correspondence witness evidence and canonical proof-source generation;
 - the independent Rust proof-core oracle and differential test suite;
+- Rust LetBody cleanup alignment with `TLetClean`;
 - `ProgramCorrect` evidence and `SemanticSafety` projection;
 - proof-erasure re-execution and commitment comparison;
 - the isolated AnTT facade, pinned checker identity, and receipt comparison;
@@ -50,7 +51,7 @@ Not yet trusted or implemented:
 
 - direct correctness of the Rust checker/evaluator with respect to the AnTT
   specification;
-- general primitive-step completeness and control-flow/continuation reflection;
+- completeness for arbitrary stuck/limit run records;
 - source-to-IR correctness for the full language;
 - infinite-domain quantified function contracts;
 - full module execution semantics and sequential global-environment correctness;
@@ -73,14 +74,15 @@ machine. M2.15 adds `ProofCoreCommitment`, `CommittedProofCoreSafety`, and
 `ModuleArtifactSafety` for restricted module-certificate artifacts. M2.18
 generates canonical typed proof-core and module correspondence evidence but
 does not change the proved abstract machines. M2.19 proves soundness of the
-AnTT-encoded `tInfer` and primitive `tStepF`; the Rust `proof_core` mirror is
+AnTT-encoded `tInfer` and primitive `tStepF`; M2.20 completes step reflection
+and adds successful run-recorder reflection. The Rust `proof_core` mirror is
 tested against an independent oracle, not directly verified. The M2.13
 derivation, contract, erasure, AnTT facade, receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,
 accounting-preservation, and raw-execution checks are executable and tested,
 but not proved. The Rust `proof_core` mirror, run recorder, and canonical
 certificate generator are also tested, not proved. These checks do not cover
-direct Rust correctness, general primitive-step completeness, control-flow or
-continuation reflection, full-language correspondence, Lambda/Apply or module
+direct Rust correctness, arbitrary stuck/limit run completeness, error
+soundness/completeness, full-language correspondence, Lambda/Apply or module
 execution semantics, infinite-domain contracts, C backend artifacts, or
 generated executables.

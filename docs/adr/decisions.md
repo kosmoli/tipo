@@ -108,4 +108,9 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-102 | M2.19 proves soundness of AnTT-encoded `tInfer` and primitive `tStepF`, not direct correctness of Rust source. |
 | ADR-103 | Primitive step reflection covers literals, allocation, variable lookup, move, delete, and read; control-flow entry and continuations are explicitly unsupported. |
 | ADR-104 | The Rust proof-core mirror is tested against an independent oracle with exact error, event, context, state, and history comparisons. |
-| ADR-105 | General primitive completeness, continuation reflection, full run reflection, and direct Rust correctness remain deferred. |
+| ADR-105 | M2.19 deferred general primitive completeness, continuation reflection, full run reflection, and direct Rust correctness; M2.20 addresses the first three, while direct Rust correctness remains deferred. |
+| ADR-106 | M2.20 separates saved and current continuation contexts in `TStep` instead of rejecting valid resource histories with equality guards. |
+| ADR-107 | `tStepF` covers every `TStep` constructor; completeness retains the Rust duplicate-loan guard and therefore requires `TStateWellFormed`. |
+| ADR-108 | The run recorder is total by structural recursion on fuel and preserves Rust's terminal-check order and exact 1024-step boundary. |
+| ADR-109 | Run soundness covers done, stuck, and limit results; completeness is proved for successful recorded runs, while arbitrary stuck/limit completeness is deferred. |
+| ADR-110 | Rust LetBody cleanup rejects `BorrowedOwner` to match `TLetClean`; valid typed runs are unchanged. |
