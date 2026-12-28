@@ -12,16 +12,18 @@ use tipo_core::proof_core_correspondence::{
 use tipo_core::{
     check, check_antt_proof, check_certificate, check_certificate_with_antt,
     check_certificate_with_correspondence, check_contract, check_module, check_module_certificate,
-    check_resolved, emit_borrow_correspondence_proof, emit_borrow_lowering_proof,
-    emit_correspondence_proof, encode_borrow_correspondence, encode_borrow_lowering,
-    encode_correspondence, eval, eval_module, eval_typed, eval_typed_module, forge_certificate,
-    generate_certificate, generate_certificate_with_antt, generate_certificate_with_correspondence,
-    generate_module_certificate, no_double_delete, parse_contract, parse_module,
-    parse_module_contract, parse_program, resolve, resource_safe, validate_execution,
-    verify_erasure, verify_erasure_with_antt, verify_erasure_with_correspondence,
-    verify_module_erasure, AnttConfig, Certificate, Env, EvalOutcome, Forgery, ModuleCertificate,
-    Type, TypedExpr, ANTT_EXPECTED_COMMIT, BORROW_CORRESPONDENCE_THEOREM, BORROW_LOWERING_THEOREM,
-    CORRESPONDENCE_THEOREM,
+    check_module_correspondence_source, check_resolved, check_typed_proof_core_source,
+    emit_borrow_correspondence_proof, emit_borrow_lowering_proof, emit_correspondence_proof,
+    emit_module_correspondence_source, emit_typed_proof_core_source, encode_borrow_correspondence,
+    encode_borrow_lowering, encode_correspondence, eval, eval_module, eval_typed,
+    eval_typed_module, forge_certificate, generate_certificate, generate_certificate_with_antt,
+    generate_certificate_with_correspondence, generate_module_certificate, no_double_delete,
+    parse_contract, parse_module, parse_module_contract, parse_program, resolve, resource_safe,
+    validate_execution, verify_erasure, verify_erasure_with_antt,
+    verify_erasure_with_correspondence, verify_module_erasure, AnttConfig, Certificate, Env,
+    EvalOutcome, Forgery, ModuleCertificate, Type, TypedExpr, ANTT_EXPECTED_COMMIT,
+    BORROW_CORRESPONDENCE_THEOREM, BORROW_LOWERING_THEOREM, CORRESPONDENCE_THEOREM,
+    MODULE_CORRESPONDENCE_THEOREM,
 };
 
 fn read_input(path: Option<&str>) -> Result<String, String> {
@@ -177,7 +179,7 @@ fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         return Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
         );
     }
     let mode = args[0].as_str();
@@ -319,6 +321,100 @@ fn run() -> Result<(), String> {
         let manifest =
             encode_borrow_lowering(&typed, &contract).map_err(|error| error.to_string())?;
         print!("{}", emit_borrow_lowering_proof(&base_proof, &manifest));
+        return Ok(());
+    }
+
+    if matches!(
+        mode,
+        "emit-typed-proof-core-proof" | "check-typed-proof-core"
+    ) {
+        let program_path = args
+            .get(1)
+            .ok_or_else(|| "missing program file".to_string())?;
+        let base_path = args
+            .get(2)
+            .ok_or_else(|| "missing base proof file".to_string())?;
+        let input = read_input(Some(program_path))?;
+        let program = parse_program(&input)?;
+        let resolved = resolve(&program).map_err(|error| error.to_string())?;
+        let typed = check_resolved(&resolved).map_err(|error| error.to_string())?;
+        let base = read_input(Some(base_path))?;
+        if mode == "emit-typed-proof-core-proof" {
+            let source =
+                emit_typed_proof_core_source(&base, &typed).map_err(|error| error.to_string())?;
+            print!("{source}");
+            return Ok(());
+        }
+        let proof_path = args
+            .get(3)
+            .ok_or_else(|| "missing proof file".to_string())?;
+        let proof = read_input(Some(proof_path))?;
+        check_typed_proof_core_source(
+            &base,
+            &typed,
+            tipo_core::proof_core_correspondence::PROOF_CORE_THEOREM,
+            &proof,
+        )
+        .map_err(|error| error.to_string())?;
+        println!("{{\"theorem\":\"tipoProofRunCorrect\",\"canonical\":true}}");
+        return Ok(());
+    }
+
+    if matches!(
+        mode,
+        "emit-module-correspondence-proof" | "check-module-correspondence"
+    ) {
+        let module_path = args
+            .get(1)
+            .ok_or_else(|| "missing module file".to_string())?;
+        let contract_path = args
+            .get(2)
+            .ok_or_else(|| "missing module contract file".to_string())?;
+        let certificate_path = args
+            .get(3)
+            .ok_or_else(|| "missing module certificate file".to_string())?;
+        let base_path = args
+            .get(4)
+            .ok_or_else(|| "missing base proof file".to_string())?;
+        let module = parse_module(&read_input(Some(module_path))?)?;
+        let contract = parse_module_contract(&read_input(Some(contract_path))?)
+            .map_err(|error| error.to_string())?;
+        let certificate: ModuleCertificate = serde_json::from_str(
+            &fs::read_to_string(certificate_path)
+                .map_err(|error| format!("{certificate_path}: {error}"))?,
+        )
+        .map_err(|error| format!("invalid module certificate JSON: {error}"))?;
+        let base = read_input(Some(base_path))?;
+        if mode == "emit-module-correspondence-proof" {
+            let source = emit_module_correspondence_source(
+                &base,
+                &module,
+                &Env::default(),
+                &contract,
+                &certificate,
+            )
+            .map_err(|error| error.to_string())?;
+            print!("{source}");
+            return Ok(());
+        }
+        let proof_path = args
+            .get(5)
+            .ok_or_else(|| "missing proof file".to_string())?;
+        let proof = read_input(Some(proof_path))?;
+        let manifest = check_module_correspondence_source(
+            &base,
+            &module,
+            &Env::default(),
+            &contract,
+            &certificate,
+            MODULE_CORRESPONDENCE_THEOREM,
+            &proof,
+        )
+        .map_err(|error| error.to_string())?;
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?
+        );
         return Ok(());
     }
 
@@ -603,7 +699,7 @@ fn run() -> Result<(), String> {
         }
         "run-raw-module" => raw_execute(eval_module(&parse_module(&input)?)),
         _ => Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
         ),
     }
 }

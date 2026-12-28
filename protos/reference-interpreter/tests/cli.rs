@@ -911,3 +911,121 @@ fn cli_module_certificate_certify_verify_and_erase() {
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("version mismatch"));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn cli_typed_proof_core_emit_and_check() {
+    let dir = std::env::temp_dir().join(format!("tipo-cli-typed-proof-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let program = dir.join("program.scm");
+    let proof = dir.join("proof.antt");
+    let base =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../proofs/minimal/Lib.antt");
+    std::fs::write(
+        &program,
+        "(let ((h (new-handle))) (with-borrow h r (read r)))",
+    )
+    .unwrap();
+
+    let emitted = run(
+        &[
+            "emit-typed-proof-core-proof",
+            program.to_str().unwrap(),
+            base.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(emitted.status.success(), "{:?}", emitted.stderr);
+    std::fs::write(&proof, emitted.stdout).unwrap();
+
+    let checked = run(
+        &[
+            "check-typed-proof-core",
+            program.to_str().unwrap(),
+            base.to_str().unwrap(),
+            proof.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(checked.status.success(), "{:?}", checked.stderr);
+
+    let mut tampered = std::fs::read_to_string(&proof).unwrap();
+    tampered.push_str("\n-- tampered\n");
+    std::fs::write(&proof, tampered).unwrap();
+    let rejected = run(
+        &[
+            "check-typed-proof-core",
+            program.to_str().unwrap(),
+            base.to_str().unwrap(),
+            proof.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("canonical proof source mismatch"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn cli_module_correspondence_emit_and_check() {
+    let dir = std::env::temp_dir().join(format!(
+        "tipo-cli-module-correspondence-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let module = dir.join("module.scm");
+    let contract = dir.join("contract.scm");
+    let certificate = dir.join("certificate.json");
+    let proof = dir.join("proof.antt");
+    let base =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../proofs/minimal/Lib.antt");
+    std::fs::write(
+        &module,
+        "(declare id (-> Bool Bool)) (define id (lambda (x) x)) (unit)",
+    )
+    .unwrap();
+    std::fs::write(
+        &contract,
+        "(module-contract bool-module \
+           (declaration id (contract id-bool (forall (x Bool) (require #t) (ensure (result) (= result x))))) \
+           (body (contract body-unit (require #t) (ensure (result) (= result (unit))))))",
+    )
+    .unwrap();
+    let certified = run(
+        &[
+            "certify-module",
+            module.to_str().unwrap(),
+            contract.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(certified.status.success(), "{:?}", certified.stderr);
+    std::fs::write(&certificate, certified.stdout).unwrap();
+
+    let emitted = run(
+        &[
+            "emit-module-correspondence-proof",
+            module.to_str().unwrap(),
+            contract.to_str().unwrap(),
+            certificate.to_str().unwrap(),
+            base.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(emitted.status.success(), "{:?}", emitted.stderr);
+    std::fs::write(&proof, emitted.stdout).unwrap();
+
+    let checked = run(
+        &[
+            "check-module-correspondence",
+            module.to_str().unwrap(),
+            contract.to_str().unwrap(),
+            certificate.to_str().unwrap(),
+            base.to_str().unwrap(),
+            proof.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(checked.status.success(), "{:?}", checked.stderr);
+    assert!(String::from_utf8_lossy(&checked.stdout).contains("tipoModuleRunCorrespondenceSafety"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
