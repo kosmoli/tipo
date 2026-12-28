@@ -9366,6 +9366,372 @@ tRunFLimitRoundTrip :
   Id TRunResult (tRunF (suc zero) m220UnitInitial) (tr-limit m220UnitRecord)
 tRunFLimitRoundTrip = tRunFComplete (tRunFSound tRunFUnitOneLimitRefl)
 
+abbrev m222Live0 : BState
+m222Live0 = record bInitial { nextId = suc zero; allocated = cons zero nil }
+
+abbrev m222Dead0 : BState
+m222Dead0 = record bInitial { nextId = suc zero }
+
+abbrev m222Deleted0 : BState
+m222Deleted0 = record m222Live0 { deleted = cons zero nil }
+
+abbrev m222Active0 : BState
+m222Active0 = record m222Live0 { active = cons (mk-loan zero zero) nil }
+
+abbrev m222Seen0 : BState
+m222Seen0 = record bInitial {
+  nextId = suc zero;
+  nextLoan = zero;
+  allocated = cons zero nil;
+  seen = cons (mk-loan zero zero) nil;
+}
+
+abbrev m222DuplicateDeleted : BState
+m222DuplicateDeleted = record bInitial { nextId = zero; deleted = cons zero nil }
+
+abbrev m222DuplicateAllocated : BState
+m222DuplicateAllocated = record bInitial { nextId = zero; allocated = cons zero nil }
+
+tf-probe-already-done :
+  TStepFails (tc-done nil tv-unit bInitial nil) te-already-done
+tf-probe-already-done = tf-already-done
+
+tf-probe-new-duplicate-allocated :
+  TStepFails (tc-eval nil t-new m222DuplicateAllocated nil) (te-duplicate-resource zero)
+tf-probe-new-duplicate-allocated =
+  tf-new-duplicate-resource (t-duplicate-resource-allocated mem-head)
+
+tf-probe-new-duplicate-deleted :
+  TStepFails (tc-eval nil t-new m222DuplicateDeleted nil)
+    (te-duplicate-resource zero)
+tf-probe-new-duplicate-deleted =
+  tf-new-duplicate-resource (t-duplicate-resource-deleted mem-head)
+
+tf-probe-var-unbound :
+  TStepFails (tc-eval nil (t-var (suc zero)) bInitial nil) (te-unbound (suc zero))
+tf-probe-var-unbound = tf-var-unbound (λ slot at. elim at [ ])
+
+tf-probe-var-expected-move :
+  TStepFails
+    (tc-eval (cons ts-unit (cons (ts-owned zero) nil)) (t-var (suc zero)) bInitial nil)
+    (te-expected-move zero)
+tf-probe-var-expected-move =
+  tf-var-expected-move (t-at-suc t-at-zero) t-expected-move-owned
+
+tf-probe-var-expected-borrow :
+  TStepFails
+    (tc-eval (cons (ts-borrowed zero zero) nil) (t-var zero) bInitial nil)
+    (te-expected-borrow zero)
+tf-probe-var-expected-borrow = tf-var-expected-borrow t-at-zero
+
+tf-probe-move-unbound :
+  TStepFails (tc-eval nil (t-move (suc zero)) bInitial nil) (te-unbound (suc zero))
+tf-probe-move-unbound = tf-move-unbound (λ slot at. elim at [ ])
+
+tf-probe-move-expected-owned :
+  TStepFails (tc-eval (cons ts-unit nil) (t-move zero) bInitial nil)
+    (te-expected-owned zero)
+tf-probe-move-expected-owned =
+  tf-move-expected-owned t-at-zero t-not-owned-unit
+
+tf-probe-move-dead :
+  TStepFails (tc-eval (cons (ts-owned zero) nil) (t-move zero) m222Dead0 nil)
+    (te-dead-resource zero)
+tf-probe-move-dead =
+  tf-move-dead-resource t-at-zero (t-dead-unallocated (λ mem. elim mem [ ]))
+
+tf-probe-delete-unbound :
+  TStepFails (tc-eval nil (t-delete (suc zero)) bInitial nil) (te-unbound (suc zero))
+tf-probe-delete-unbound = tf-delete-unbound (λ slot at. elim at [ ])
+
+tf-probe-delete-expected-owned :
+  TStepFails (tc-eval (cons ts-unit nil) (t-delete zero) bInitial nil)
+    (te-expected-owned zero)
+tf-probe-delete-expected-owned =
+  tf-delete-expected-owned t-at-zero t-not-owned-unit
+
+tf-probe-delete-dead :
+  TStepFails (tc-eval (cons (ts-owned zero) nil) (t-delete zero) m222Dead0 nil)
+    (te-dead-resource zero)
+tf-probe-delete-dead =
+  tf-delete-dead-resource t-at-zero (t-dead-unallocated (λ mem. elim mem [ ]))
+
+tf-probe-delete-active :
+  TStepFails (tc-eval (cons (ts-owned zero) nil) (t-delete zero) m222Active0 nil)
+    (te-active-loan zero)
+tf-probe-delete-active =
+  tf-delete-active-loan t-at-zero (mem-head, λ mem. elim mem [ ]) mem-loan-resource-head
+
+tf-probe-read-unbound :
+  TStepFails (tc-eval nil (t-read (suc zero)) bInitial nil) (te-unbound (suc zero))
+tf-probe-read-unbound = tf-read-unbound (λ slot at. elim at [ ])
+
+tf-probe-read-expected-borrow :
+  TStepFails (tc-eval (cons (ts-owned zero) nil) (t-read zero) bInitial nil)
+    (te-expected-borrow zero)
+tf-probe-read-expected-borrow =
+  tf-read-expected-borrow t-at-zero t-not-borrowed-owned
+
+tf-probe-read-dead :
+  TStepFails
+    (tc-eval (cons (ts-borrowed zero zero) nil) (t-read zero) m222Dead0 nil)
+    (te-dead-resource zero)
+tf-probe-read-dead =
+  tf-read-dead-resource t-at-zero (t-dead-unallocated (λ mem. elim mem [ ]))
+
+tf-probe-read-unknown :
+  TStepFails
+    (tc-eval (cons (ts-borrowed zero zero) nil) (t-read zero) m222Live0 nil)
+    (te-unknown-loan zero)
+tf-probe-read-unknown =
+  tf-read-unknown-loan t-at-zero (mem-head, λ mem. elim mem [ ]) notMemLoanIdNil
+
+tf-probe-borrow-unbound :
+  TStepFails (tc-eval nil (t-with-borrow (suc zero) t-unit) bInitial nil)
+    (te-unbound (suc zero))
+tf-probe-borrow-unbound = tf-borrow-unbound (λ slot at. elim at [ ])
+
+tf-probe-borrow-expected-owned :
+  TStepFails (tc-eval (cons ts-unit nil) (t-with-borrow zero t-unit) bInitial nil)
+    (te-expected-owned zero)
+tf-probe-borrow-expected-owned =
+  tf-borrow-expected-owned t-at-zero t-not-ownable-unit
+
+tf-probe-borrow-dead :
+  TStepFails
+    (tc-eval (cons (ts-owned zero) nil) (t-with-borrow zero t-unit) m222Dead0 nil)
+    (te-dead-resource zero)
+tf-probe-borrow-dead =
+  tf-borrow-dead-resource t-at-zero t-ownable-slot-owned
+    (t-dead-unallocated (λ mem. elim mem [ ]))
+
+tf-probe-borrow-duplicate :
+  TStepFails
+    (tc-eval (cons (ts-owned zero) nil) (t-with-borrow zero t-unit) m222Seen0 nil)
+    (te-duplicate-loan zero)
+tf-probe-borrow-duplicate =
+  tf-borrow-duplicate-loan t-at-zero t-ownable-slot-owned
+    (mem-head, λ mem. elim mem [ ]) mem-loan-id-head
+
+tf-probe-let-return-invalid :
+  TStepFails (tc-done nil tv-unit bInitial (cons (k-let nil tt-ref t-unit) nil))
+    te-invalid-context
+tf-probe-let-return-invalid =
+  tf-let-return-invalid (λ binding typed. elim typed [ ])
+
+tf-probe-let-return-mismatch :
+  TStepFails
+    (tc-done nil (tv-int (suc zero)) bInitial
+      (cons (k-let nil tt-bool t-unit) nil))
+    (te-type-mismatch tt-bool tt-int)
+unfolding tbType tValueType
+tf-probe-let-return-mismatch =
+  tf-let-return-type-mismatch t-let-binding-bool
+    (λ slot valueSlot. elim valueSlot [ ])
+
+tf-probe-let-body-empty :
+  TStepFails (tc-done nil tv-unit bInitial (cons (k-let-body nil tt-unit t-unit) nil))
+    te-invalid-context
+tf-probe-let-body-empty = tf-let-body-empty
+
+tf-probe-let-body-invalid :
+  TStepFails
+    (tc-done (cons (ts-borrowed-owner zero) nil) tv-unit bInitial
+      (cons (k-let-body nil tt-handle t-unit) nil))
+    te-invalid-context
+tf-probe-let-body-invalid =
+  tf-let-body-invalid-slot t-invalid-let-cleanup-borrowed-owner
+
+tf-probe-let-body-dead :
+  TStepFails
+    (tc-done (cons (ts-owned zero) nil) tv-unit m222Dead0
+      (cons (k-let-body nil tt-handle t-unit) nil))
+    (te-dead-resource zero)
+tf-probe-let-body-dead =
+  tf-let-body-dead-resource t-different-unit
+    (t-dead-unallocated (λ mem. elim mem [ ]))
+
+tf-probe-let-body-active :
+  TStepFails
+    (tc-done (cons (ts-owned zero) nil) tv-unit m222Active0
+      (cons (k-let-body nil tt-handle t-unit) nil))
+    (te-active-loan zero)
+tf-probe-let-body-active =
+  tf-let-body-active-loan t-different-unit
+    (mem-head, λ mem. elim mem [ ]) mem-loan-resource-head
+
+tf-probe-return-begin-dead :
+  TStepFails (tc-done nil (tv-handle zero) m222Dead0 (cons (k-begin nil t-unit) nil))
+    (te-dead-resource zero)
+tf-probe-return-begin-dead =
+  tf-return-begin-dead-resource (t-dead-unallocated (λ mem. elim mem [ ]))
+
+tf-probe-return-begin-active :
+  TStepFails (tc-done nil (tv-handle zero) m222Active0 (cons (k-begin nil t-unit) nil))
+    (te-active-loan zero)
+tf-probe-return-begin-active =
+  tf-return-begin-active-loan (mem-head, λ mem. elim mem [ ]) mem-loan-resource-head
+
+tf-probe-if-mismatch :
+  TStepFails (tc-done nil (tv-int (suc zero)) bInitial (cons (k-if nil t-unit t-unit) nil))
+    (te-type-mismatch tt-bool tt-int)
+tf-probe-if-mismatch = tf-if-type-mismatch t-if-condition-int
+
+tf-probe-borrow-return-empty :
+  TStepFails (tc-done nil tv-unit bInitial (cons (k-borrow nil nil zero zero) nil))
+    te-invalid-context
+tf-probe-borrow-return-empty = tf-borrow-return-empty
+
+tf-probe-borrow-return-invalid :
+  TStepFails
+    (tc-done (cons (ts-owned zero) nil) tv-unit bInitial
+      (cons (k-borrow nil nil zero zero) nil))
+    te-invalid-context
+tf-probe-borrow-return-invalid =
+  tf-borrow-return-invalid-slot t-invalid-borrow-return-owned
+
+tf-probe-borrow-return-shape :
+  TStepFails
+    (tc-done (cons (ts-borrowed (suc zero) zero) nil) tv-unit bInitial
+      (cons (k-borrow nil nil zero zero) nil))
+    te-invalid-context
+tf-probe-borrow-return-shape =
+  tf-borrow-return-shape
+    (t-invalid-borrow-return-resource (λ eq. elim eq [ ]))
+
+tf-probe-borrow-return-unknown :
+  TStepFails
+    (tc-done (cons (ts-borrowed zero zero) nil) tv-unit m222Live0
+      (cons (k-borrow nil nil zero zero) nil))
+    (te-unknown-loan zero)
+tf-probe-borrow-return-unknown =
+  tf-borrow-return-unknown-loan Prim.refl Prim.refl Prim.refl notMemLoanIdNil
+
+tStepFStuckCompleteAlreadyDone :
+  Id TStepResult (tStepF (tc-done nil tv-unit bInitial nil)) (ts-stuck te-already-done)
+tStepFStuckCompleteAlreadyDone = tStepFStuckComplete tf-probe-already-done
+
+tStepFStuckCompleteNewDuplicate :
+  Id TStepResult (tStepF (tc-eval nil t-new m222DuplicateDeleted nil))
+    (ts-stuck (te-duplicate-resource zero))
+tStepFStuckCompleteNewDuplicate = tStepFStuckComplete tf-probe-new-duplicate-deleted
+
+tStepFStuckCompleteVarUnbound :
+  Id TStepResult (tStepF (tc-eval nil (t-var (suc zero)) bInitial nil))
+    (ts-stuck (te-unbound (suc zero)))
+tStepFStuckCompleteVarUnbound = tStepFStuckComplete tf-probe-var-unbound
+
+tStepFStuckCompleteVarExpectedMove :
+  Id TStepResult
+    (tStepF (tc-eval (cons ts-unit (cons (ts-owned zero) nil)) (t-var (suc zero)) bInitial nil))
+    (ts-stuck (te-expected-move zero))
+tStepFStuckCompleteVarExpectedMove = tStepFStuckComplete tf-probe-var-expected-move
+
+tStepFStuckCompleteVarExpectedBorrow :
+  Id TStepResult
+    (tStepF (tc-eval (cons (ts-borrowed zero zero) nil) (t-var zero) bInitial nil))
+    (ts-stuck (te-expected-borrow zero))
+tStepFStuckCompleteVarExpectedBorrow = tStepFStuckComplete tf-probe-var-expected-borrow
+
+tStepFStuckCompleteMoveDead :
+  Id TStepResult (tStepF (tc-eval (cons (ts-owned zero) nil) (t-move zero) m222Dead0 nil))
+    (ts-stuck (te-dead-resource zero))
+tStepFStuckCompleteMoveDead = tStepFStuckComplete tf-probe-move-dead
+
+tStepFStuckCompleteDeleteActive :
+  Id TStepResult
+    (tStepF (tc-eval (cons (ts-owned zero) nil) (t-delete zero) m222Active0 nil))
+    (ts-stuck (te-active-loan zero))
+tStepFStuckCompleteDeleteActive = tStepFStuckComplete tf-probe-delete-active
+
+tStepFStuckCompleteReadUnknown :
+  Id TStepResult
+    (tStepF (tc-eval (cons (ts-borrowed zero zero) nil) (t-read zero) m222Live0 nil))
+    (ts-stuck (te-unknown-loan zero))
+tStepFStuckCompleteReadUnknown = tStepFStuckComplete tf-probe-read-unknown
+
+tStepFStuckCompleteBorrowDuplicate :
+  Id TStepResult
+    (tStepF (tc-eval (cons (ts-owned zero) nil) (t-with-borrow zero t-unit) m222Seen0 nil))
+    (ts-stuck (te-duplicate-loan zero))
+tStepFStuckCompleteBorrowDuplicate = tStepFStuckComplete tf-probe-borrow-duplicate
+
+tStepFStuckCompleteLetReturnInvalid :
+  Id TStepResult
+    (tStepF (tc-done nil tv-unit bInitial (cons (k-let nil tt-ref t-unit) nil)))
+    (ts-stuck te-invalid-context)
+tStepFStuckCompleteLetReturnInvalid = tStepFStuckComplete tf-probe-let-return-invalid
+
+tStepFStuckCompleteLetReturnMismatch :
+  Id TStepResult
+    (tStepF (tc-done nil (tv-int (suc zero)) bInitial
+      (cons (k-let nil tt-bool t-unit) nil)))
+    (ts-stuck (te-type-mismatch tt-bool tt-int))
+tStepFStuckCompleteLetReturnMismatch = tStepFStuckComplete tf-probe-let-return-mismatch
+
+tStepFStuckCompleteLetBodyInvalid :
+  Id TStepResult
+    (tStepF (tc-done (cons (ts-borrowed-owner zero) nil) tv-unit bInitial
+      (cons (k-let-body nil tt-handle t-unit) nil)))
+    (ts-stuck te-invalid-context)
+tStepFStuckCompleteLetBodyInvalid = tStepFStuckComplete tf-probe-let-body-invalid
+
+tStepFStuckCompleteLetBodyDead :
+  Id TStepResult
+    (tStepF (tc-done (cons (ts-owned zero) nil) tv-unit m222Dead0
+      (cons (k-let-body nil tt-handle t-unit) nil)))
+    (ts-stuck (te-dead-resource zero))
+tStepFStuckCompleteLetBodyDead = tStepFStuckComplete tf-probe-let-body-dead
+
+tStepFStuckCompleteLetBodyActive :
+  Id TStepResult
+    (tStepF (tc-done (cons (ts-owned zero) nil) tv-unit m222Active0
+      (cons (k-let-body nil tt-handle t-unit) nil)))
+    (ts-stuck (te-active-loan zero))
+tStepFStuckCompleteLetBodyActive = tStepFStuckComplete tf-probe-let-body-active
+
+tStepFStuckCompleteReturnBeginDead :
+  Id TStepResult
+    (tStepF (tc-done nil (tv-handle zero) m222Dead0 (cons (k-begin nil t-unit) nil)))
+    (ts-stuck (te-dead-resource zero))
+tStepFStuckCompleteReturnBeginDead = tStepFStuckComplete tf-probe-return-begin-dead
+
+tStepFStuckCompleteReturnBeginActive :
+  Id TStepResult
+    (tStepF (tc-done nil (tv-handle zero) m222Active0 (cons (k-begin nil t-unit) nil)))
+    (ts-stuck (te-active-loan zero))
+tStepFStuckCompleteReturnBeginActive = tStepFStuckComplete tf-probe-return-begin-active
+
+tStepFStuckCompleteIfMismatch :
+  Id TStepResult
+    (tStepF (tc-done nil (tv-int (suc zero)) bInitial (cons (k-if nil t-unit t-unit) nil)))
+    (ts-stuck (te-type-mismatch tt-bool tt-int))
+tStepFStuckCompleteIfMismatch = tStepFStuckComplete tf-probe-if-mismatch
+
+tStepFStuckCompleteBorrowReturnShape :
+  Id TStepResult
+    (tStepF (tc-done (cons (ts-borrowed (suc zero) zero) nil) tv-unit bInitial
+      (cons (k-borrow nil nil zero zero) nil)))
+    (ts-stuck te-invalid-context)
+tStepFStuckCompleteBorrowReturnShape = tStepFStuckComplete tf-probe-borrow-return-shape
+
+tStepFStuckCompleteBorrowReturnUnknown :
+  Id TStepResult
+    (tStepF (tc-done (cons (ts-borrowed zero zero) nil) tv-unit m222Live0
+      (cons (k-borrow nil nil zero zero) nil)))
+    (ts-stuck (te-unknown-loan zero))
+tStepFStuckCompleteBorrowReturnUnknown = tStepFStuckComplete tf-probe-borrow-return-unknown
+
+tStepFailsUnsupported :
+  {config : TConfig} → TStepFails config te-unsupported → ⊥
+tStepFailsUnsupported fails = elim fails [ ]
+
+tipoProofCoreErrorReflection :
+  {config : TConfig} {error : TStepError} →
+  (Id TStepResult (tStepF config) (ts-stuck error) → TStepFails config error) ×
+  (TStepFails config error → Id TStepResult (tStepF config) (ts-stuck error))
+tipoProofCoreErrorReflection = (tStepFStuckSound, tStepFStuckComplete)
+
 tipoProofCoreCheckerEvaluatorSound :
   {ctx : List TBinding} {expr : TExpr} {ty : TType}
   {config : TConfig} {events : List BEvent} {next : TConfig} →
