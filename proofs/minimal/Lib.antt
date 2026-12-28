@@ -1053,3 +1053,152 @@ data CommittedSemanticSafety :
     {v : RVal} {sf : State} →
     SemanticSafety ops initial v sf (append Nat (ownedIds nil) (escape v)) →
     CommittedSemanticSafety commitment expr ops v sf
+
+-- Borrow trace safety. This is a trace-level extension; it does not change the
+-- resource lowering relation or claim a borrow-aware expression lowering.
+
+data Loan : Type 0 where
+  mk-loan : Nat → Nat → Loan
+
+loanIds : List Loan → List Nat
+loanIds nil = nil
+loanIds (cons (mk-loan resource loan) rest) = cons loan (loanIds rest)
+
+data MemLoanId : Nat → List Loan → Type 0 where
+  mem-loan-id-head : {resource loan : Nat} {rest : List Loan} →
+    MemLoanId loan (cons (mk-loan resource loan) rest)
+  mem-loan-id-tail : {id resource loan : Nat} {rest : List Loan} →
+    MemLoanId id rest →
+    MemLoanId id (cons (mk-loan resource loan) rest)
+
+abbrev NotMemLoanId : Nat → List Loan → Type 0
+NotMemLoanId id loans = MemLoanId id loans → ⊥
+
+notMemLoanIdNil : {id : Nat} → NotMemLoanId id nil
+notMemLoanIdNil mem = elim mem [ ]
+
+notMemLoanIdConsNe : {id resource other : Nat} {rest : List Loan} →
+  (NatEq id other → ⊥) →
+  NotMemLoanId id rest →
+  NotMemLoanId id (cons (mk-loan resource other) rest)
+notMemLoanIdConsNe neq notMem mem-loan-id-head = elim (neq eq-refl) [ ]
+notMemLoanIdConsNe neq notMem (mem-loan-id-tail mem) = notMem mem
+
+data NoActiveLoan : Nat → List Loan → Type 0 where
+  no-active-loan-nil : {id : Nat} → NoActiveLoan id nil
+  no-active-loan-cons : {id resource loan : Nat} {rest : List Loan} →
+    (NatEq id resource → ⊥) →
+    NoActiveLoan id rest →
+    NoActiveLoan id (cons (mk-loan resource loan) rest)
+
+data EndLoan : Nat → List Loan → List Loan → Type 0 where
+  end-loan-head : {resource loan : Nat} {rest : List Loan} →
+    EndLoan loan (cons (mk-loan resource loan) rest) rest
+  end-loan-tail : {id resource other : Nat} {rest out : List Loan} →
+    (NatEq id other → ⊥) →
+    EndLoan id rest out →
+    EndLoan id (cons (mk-loan resource other) rest) out
+
+data NoActiveLoans : List Loan → Type 0 where
+  no-active-loans-nil : NoActiveLoans nil
+
+record BState : Type 0 where
+  allocated : List Nat
+  deleted : List Nat
+  active : List Loan
+  seen : List Loan
+
+abbrev bInitial : BState
+bInitial = record { allocated = nil; deleted = nil; active = nil; seen = nil }
+
+data BEvent : Type 0 where
+  resource-event : Event → BEvent
+  borrow-start : Nat → Nat → BEvent
+  borrow-end : Nat → Nat → BEvent
+  borrow-read : Nat → Nat → BEvent
+
+data BorrowTraceSafeFrom : BState → List BEvent → BState → Type 0 where
+  bts-nil : {s : BState} → BorrowTraceSafeFrom s nil s
+  bts-allocate : {s : BState} {id : Nat} {rest : List BEvent} {sf : BState} →
+    BorrowTraceSafeFrom (record s { allocated = cons id s.allocated }) rest sf →
+    BorrowTraceSafeFrom s (cons (resource-event (ev-allocate id)) rest) sf
+  bts-delete : {s : BState} {id : Nat} {rest : List BEvent} {sf : BState} →
+    NotMem id s.deleted →
+    NoActiveLoan id s.active →
+    BorrowTraceSafeFrom (record s { deleted = cons id s.deleted }) rest sf →
+    BorrowTraceSafeFrom s (cons (resource-event (ev-delete id)) rest) sf
+  bts-drop : {s : BState} {id : Nat} {rest : List BEvent} {sf : BState} →
+    NotMem id s.deleted →
+    NoActiveLoan id s.active →
+    BorrowTraceSafeFrom (record s { deleted = cons id s.deleted }) rest sf →
+    BorrowTraceSafeFrom s (cons (resource-event (ev-drop id)) rest) sf
+  bts-start : {s : BState} {resource loan : Nat} {rest : List BEvent} {sf : BState} →
+    NotMem resource s.deleted →
+    NotMemLoanId loan s.seen →
+    BorrowTraceSafeFrom
+      (record s {
+        active = cons (mk-loan resource loan) s.active;
+        seen = cons (mk-loan resource loan) s.seen;
+      })
+      rest
+      sf →
+    BorrowTraceSafeFrom s (cons (borrow-start resource loan) rest) sf
+  bts-end : {s : BState} {resource loan : Nat} {active : List Loan}
+    {rest : List BEvent} {sf : BState} →
+    EndLoan loan s.active active →
+    BorrowTraceSafeFrom (record s { active = active }) rest sf →
+    BorrowTraceSafeFrom s (cons (borrow-end resource loan) rest) sf
+  bts-read : {s : BState} {resource loan : Nat} {rest : List BEvent} {sf : BState} →
+    MemLoanId loan s.active →
+    BorrowTraceSafeFrom s rest sf →
+    BorrowTraceSafeFrom s (cons (borrow-read resource loan) rest) sf
+
+data BNoDuplicateFreeFrom : List Nat → List BEvent → Type 0 where
+  bnd-nil : {deleted : List Nat} → BNoDuplicateFreeFrom deleted nil
+  bnd-allocate : {id : Nat} {deleted : List Nat} {rest : List BEvent} →
+    BNoDuplicateFreeFrom deleted rest →
+    BNoDuplicateFreeFrom deleted (cons (resource-event (ev-allocate id)) rest)
+  bnd-delete : {id : Nat} {deleted : List Nat} {rest : List BEvent} →
+    NotMem id deleted →
+    BNoDuplicateFreeFrom (cons id deleted) rest →
+    BNoDuplicateFreeFrom deleted (cons (resource-event (ev-delete id)) rest)
+  bnd-drop : {id : Nat} {deleted : List Nat} {rest : List BEvent} →
+    NotMem id deleted →
+    BNoDuplicateFreeFrom (cons id deleted) rest →
+    BNoDuplicateFreeFrom deleted (cons (resource-event (ev-drop id)) rest)
+  bnd-borrow-start : {resource loan : Nat} {deleted : List Nat} {rest : List BEvent} →
+    BNoDuplicateFreeFrom deleted rest →
+    BNoDuplicateFreeFrom deleted (cons (borrow-start resource loan) rest)
+  bnd-borrow-end : {resource loan : Nat} {deleted : List Nat} {rest : List BEvent} →
+    BNoDuplicateFreeFrom deleted rest →
+    BNoDuplicateFreeFrom deleted (cons (borrow-end resource loan) rest)
+  bnd-borrow-read : {resource loan : Nat} {deleted : List Nat} {rest : List BEvent} →
+    BNoDuplicateFreeFrom deleted rest →
+    BNoDuplicateFreeFrom deleted (cons (borrow-read resource loan) rest)
+
+borrowTraceSafeSound :
+  {s sf : BState} {trace : List BEvent} →
+  BorrowTraceSafeFrom s trace sf →
+  BNoDuplicateFreeFrom s.deleted trace
+borrowTraceSafeSound bts-nil = bnd-nil
+borrowTraceSafeSound (bts-allocate ih) =
+  bnd-allocate (borrowTraceSafeSound ih)
+borrowTraceSafeSound (bts-delete notMem active ih) =
+  bnd-delete notMem (borrowTraceSafeSound ih)
+borrowTraceSafeSound (bts-drop notMem active ih) =
+  bnd-drop notMem (borrowTraceSafeSound ih)
+borrowTraceSafeSound (bts-start notDeleted notSeen ih) =
+  bnd-borrow-start (borrowTraceSafeSound ih)
+borrowTraceSafeSound (bts-end ended ih) =
+  bnd-borrow-end (borrowTraceSafeSound ih)
+borrowTraceSafeSound (bts-read active ih) =
+  bnd-borrow-read (borrowTraceSafeSound ih)
+
+data CommittedBorrowSemanticSafety :
+  ProgramCommitment → List BEvent → BState → Type 0 where
+  committed-borrow-semantic-safe :
+    {commitment : ProgramCommitment} {trace : List BEvent} {sf : BState} →
+    BorrowTraceSafeFrom bInitial trace sf →
+    BNoDuplicateFreeFrom nil trace →
+    NoActiveLoans sf.active →
+    CommittedBorrowSemanticSafety commitment trace sf

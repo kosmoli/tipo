@@ -1,5 +1,6 @@
 mod antt;
 mod ast;
+mod borrow_correspondence;
 mod certificate;
 mod contract;
 mod correspondence;
@@ -19,6 +20,11 @@ pub use antt::{
     ANTT_EXPECTED_COMMIT, ANTT_EXPECTED_VERSION, ANTT_SAFETY_THEOREM_FRAGMENT,
 };
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
+pub use borrow_correspondence::{
+    borrow_correspondence_source_digest, check_borrow_correspondence_source,
+    emit_borrow_correspondence_proof, encode_borrow_correspondence, BorrowCorrespondenceError,
+    BorrowCorrespondenceManifest, BORROW_CORRESPONDENCE_THEOREM,
+};
 pub use certificate::{
     check_certificate, check_certificate_with_antt, check_certificate_with_correspondence,
     check_program_correct, check_program_correct_with_antt,

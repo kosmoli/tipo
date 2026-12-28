@@ -7,6 +7,10 @@ use crate::antt::{
     check_antt_proof, verify_antt_receipt, AnttConfig, AnttError, AnttReceipt,
     ANTT_SAFETY_THEOREM_FRAGMENT,
 };
+use crate::borrow_correspondence::{
+    emit_borrow_correspondence_proof, encode_borrow_correspondence, BorrowCorrespondenceError,
+    BORROW_CORRESPONDENCE_THEOREM,
+};
 use crate::contract::{
     check_contract, specification_digest, Contract, ContractError, ContractReport,
 };
@@ -116,6 +120,7 @@ pub enum CertificateError {
     AnttBindingMismatch(String),
     Antt(AnttError),
     Correspondence(CorrespondenceError),
+    BorrowCorrespondence(BorrowCorrespondenceError),
     ErasureMismatch(String),
     Execution(String),
 }
@@ -145,6 +150,9 @@ impl fmt::Display for CertificateError {
             CertificateError::Antt(error) => write!(f, "AnTT facade failure: {error}"),
             CertificateError::Correspondence(error) => {
                 write!(f, "correspondence failure: {error}")
+            }
+            CertificateError::BorrowCorrespondence(error) => {
+                write!(f, "borrow correspondence failure: {error}")
             }
             CertificateError::ErasureMismatch(message) => write!(f, "erasure mismatch: {message}"),
             CertificateError::Execution(error) => {
@@ -580,14 +588,19 @@ pub fn generate_certificate_with_correspondence(
     base_proof_source: &str,
     theorem: &str,
 ) -> Result<Certificate, CertificateError> {
-    if theorem != CORRESPONDENCE_THEOREM {
+    let proof_source = if theorem == BORROW_CORRESPONDENCE_THEOREM {
+        let manifest = encode_borrow_correspondence(typed, contract)
+            .map_err(CertificateError::BorrowCorrespondence)?;
+        emit_borrow_correspondence_proof(base_proof_source, &manifest)
+    } else if theorem == CORRESPONDENCE_THEOREM {
+        let manifest =
+            encode_correspondence(typed, contract).map_err(CertificateError::Correspondence)?;
+        emit_correspondence_proof(base_proof_source, &manifest)
+    } else {
         return Err(CertificateError::Correspondence(
             CorrespondenceError::TheoremMismatch,
         ));
-    }
-    let manifest =
-        encode_correspondence(typed, contract).map_err(CertificateError::Correspondence)?;
-    let proof_source = emit_correspondence_proof(base_proof_source, &manifest);
+    };
     generate_certificate_with_antt(typed, env, contract, config, &proof_source, theorem)
 }
 
@@ -600,14 +613,19 @@ pub fn check_program_correct_with_correspondence(
     base_proof_source: &str,
     theorem: &str,
 ) -> Result<ProgramCorrect, CertificateError> {
-    if theorem != CORRESPONDENCE_THEOREM {
+    let proof_source = if theorem == BORROW_CORRESPONDENCE_THEOREM {
+        let manifest = encode_borrow_correspondence(typed, contract)
+            .map_err(CertificateError::BorrowCorrespondence)?;
+        emit_borrow_correspondence_proof(base_proof_source, &manifest)
+    } else if theorem == CORRESPONDENCE_THEOREM {
+        let manifest =
+            encode_correspondence(typed, contract).map_err(CertificateError::Correspondence)?;
+        emit_correspondence_proof(base_proof_source, &manifest)
+    } else {
         return Err(CertificateError::Correspondence(
             CorrespondenceError::TheoremMismatch,
         ));
-    }
-    let manifest =
-        encode_correspondence(typed, contract).map_err(CertificateError::Correspondence)?;
-    let proof_source = emit_correspondence_proof(base_proof_source, &manifest);
+    };
     check_program_correct_with_antt(
         typed,
         env,
