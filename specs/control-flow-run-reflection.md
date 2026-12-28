@@ -9,20 +9,24 @@ recorder.
 The proved objects remain AnTT-encoded functions. The Rust `proof_core` mirror
 is tested against the independent oracle and is not directly verified.
 
-## Context alignment
+## Context relation repair
 
-The Rust continuation returns previously ignored some saved contexts, while
-`TStep` requires exact context restoration. Both layers now fail fast with
-`InvalidContext` when:
+The previous `TStep` continuation constructors used one context variable for
+both the saved lexical context and the current runtime context. That excluded
+valid runs where a nested expression changed an outer slot's ownership state.
 
-- a Let-value, Begin-return, or If-return current context differs from the
-  context saved in the continuation;
-- a LetBody tail differs from its saved outer context;
-- a LetBody head is `BorrowedOwner` or `Borrowed`;
-- a Borrow-return head/tail does not exactly match the saved borrowed context.
+M2.20 separates these contexts in `t-step-let-value`, `t-step-let-body`,
+`t-step-return-begin`, and the If-return constructors. The produced context
+still follows the existing Rust semantics:
 
-Valid typed runs are unchanged. Malformed configurations are rejected before
-cleanup or branch selection.
+- Let-value binds into the saved outer context;
+- LetBody restores the actual current tail;
+- Begin/If returns evaluate with the saved outer context;
+- Borrow-return keeps its exact borrowed-head/inner-context check and restores
+  the saved outer context.
+
+Rust behavior is unchanged except that LetBody cleanup now rejects a
+`BorrowedOwner` slot, matching `TLetClean`. Valid typed runs are unaffected.
 
 ## Complete single-step reflection
 

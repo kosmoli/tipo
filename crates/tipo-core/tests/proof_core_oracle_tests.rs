@@ -542,3 +542,119 @@ fn oracle_run_pins_the_1024_step_boundary() {
         Err(tipo_core::proof_core::ProofStepError::StepLimit)
     );
 }
+
+#[test]
+fn continuation_returns_preserve_rust_context_semantics() {
+    let invalid = tipo_core::proof_core::ProofStepError::InvalidContext;
+    let successful = vec![
+        (
+            done(
+                vec![ProofSlot::Unit],
+                ProofValue::Int(1),
+                ProofState::initial(),
+                vec![ProofCont::Let {
+                    ctx: vec![],
+                    ty: ProofType::Int,
+                    body: ProofExpr::Int(2),
+                }],
+            ),
+            eval(
+                vec![ProofSlot::Int(1)],
+                ProofExpr::Int(2),
+                ProofState::initial(),
+                vec![ProofCont::LetBody {
+                    ctx: vec![],
+                    ty: ProofType::Int,
+                    body: ProofExpr::Int(2),
+                }],
+            ),
+        ),
+        (
+            done(
+                vec![ProofSlot::Unit],
+                ProofValue::Unit,
+                ProofState::initial(),
+                vec![ProofCont::Begin {
+                    ctx: vec![],
+                    body: ProofExpr::Unit,
+                }],
+            ),
+            eval(vec![], ProofExpr::Unit, ProofState::initial(), vec![]),
+        ),
+        (
+            done(
+                vec![ProofSlot::Unit],
+                ProofValue::Bool(true),
+                ProofState::initial(),
+                vec![ProofCont::If {
+                    ctx: vec![],
+                    then_expr: ProofExpr::Unit,
+                    else_expr: ProofExpr::Unit,
+                }],
+            ),
+            eval(vec![], ProofExpr::Unit, ProofState::initial(), vec![]),
+        ),
+        (
+            done(
+                vec![ProofSlot::Int(1), ProofSlot::Unit],
+                ProofValue::Int(1),
+                ProofState::initial(),
+                vec![ProofCont::LetBody {
+                    ctx: vec![],
+                    ty: ProofType::Int,
+                    body: ProofExpr::Unit,
+                }],
+            ),
+            done(
+                vec![ProofSlot::Unit],
+                ProofValue::Int(1),
+                ProofState::initial(),
+                vec![],
+            ),
+        ),
+    ];
+    for (config, expected) in successful {
+        assert_eq!(step(&config), Ok((vec![], expected.clone())), "{config:?}");
+        assert_eq!(oracle_step(&config), Ok((vec![], expected)), "{config:?}");
+    }
+
+    let rejected = vec![
+        done(
+            vec![ProofSlot::BorrowedOwner(ResourceId(0))],
+            ProofValue::Unit,
+            ProofState::initial(),
+            vec![ProofCont::LetBody {
+                ctx: vec![],
+                ty: ProofType::Handle,
+                body: ProofExpr::Unit,
+            }],
+        ),
+        done(
+            vec![
+                ProofSlot::Borrowed {
+                    resource: ResourceId(0),
+                    loan: LoanId(0),
+                },
+                ProofSlot::Unit,
+            ],
+            ProofValue::Unit,
+            ProofState {
+                active: vec![tipo_core::proof_core::ProofLoan {
+                    resource: ResourceId(0),
+                    loan: LoanId(0),
+                }],
+                ..ProofState::initial()
+            },
+            vec![ProofCont::Borrow {
+                outer: vec![],
+                inner_outer: vec![],
+                resource: ResourceId(0),
+                loan: LoanId(0),
+            }],
+        ),
+    ];
+    for config in rejected {
+        assert_eq!(step(&config), Err(invalid.clone()), "{config:?}");
+        assert_eq!(oracle_step(&config), Err(invalid.clone()), "{config:?}");
+    }
+}

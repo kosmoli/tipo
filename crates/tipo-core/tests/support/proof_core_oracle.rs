@@ -252,8 +252,7 @@ fn let_clean(
         | (ProofSlot::Bool(_), _)
         | (ProofSlot::Int(_), _)
         | (ProofSlot::Moved(_), _)
-        | (ProofSlot::Deleted(_), _)
-        | (ProofSlot::BorrowedOwner(_), _) => Ok((Vec::new(), state.clone())),
+        | (ProofSlot::Deleted(_), _) => Ok((Vec::new(), state.clone())),
         (ProofSlot::Owned(resource), ProofValue::Handle(result)) if resource == result => {
             Ok((Vec::new(), state.clone()))
         }
