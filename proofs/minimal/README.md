@@ -1,4 +1,4 @@
-# M2.16 AnTT proof
+# M2.17 AnTT proof
 
 `Lib.antt` proves:
 
@@ -81,10 +81,12 @@ The file also contains machine-checked non-vacuity probes:
   quantification.
 - `FunctionContract` / `FunctionRunSafe` / `functionContractSemanticSafety`:
   finite quantified function-contract artifacts.
+- `ModuleCommitment` / `ModuleEvidence` / `committedModuleArtifactSound`:
+  restricted module-certificate artifacts.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.16 facade checks this file in a fresh temporary project and returns a receipt
-for the requested theorem. M2.16 can generate canonical
+M2.17 facade checks this file in a fresh temporary project and returns a receipt
+for the requested theorem. M2.17 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
 `tipoBorrowLowerSemanticSafety` proofs for structural borrow lowering with
@@ -102,7 +104,9 @@ derivation checker, contract checker, proof-erasure checker, external facade,
 full-language correspondence, macro expander, or C backend.
 M2.16 proves finite-domain quantified-contract artifact semantics; the Rust
 contract parser, witness enumerator, function evaluator, and certificate
-pipeline remain tested.
+pipeline remain tested. M2.17 proves restricted module-certificate artifact
+semantics; module execution, sequential globals, cross-declaration calls, and
+the Rust module certificate pipeline remain tested.
 
 Machine-check command:
 
@@ -115,5 +119,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 493 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 529 declaration(s) admitted, 0 rejected, 0 with holes
 ```

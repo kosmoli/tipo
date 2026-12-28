@@ -1,4 +1,4 @@
-# M2.16 proof interface
+# M2.17 proof interface
 
 ## Top-level checker interface
 
@@ -122,6 +122,28 @@ ContractSemanticSafety ...
 The artifact semantics is proved. The Rust parser, finite witness enumerator,
 function evaluator, contract checker, and certificate pipeline remain tested.
 
+## M2.17 module certificate interface
+
+`specs/module-certificates.md` defines total ordered module contracts and a
+separate `ModuleCertificate`. AnTT provides `ModuleDeclaration`,
+`ModuleCommitment`, `ModuleContracts`, `ModuleEvidence`, `NoDuplicateDeclIds`,
+`CommittedModuleSafety`, `ModuleArtifactSafety`, and
+`committedModuleArtifactSound`.
+
+```text
+ModuleEvidence declarations contracts ->
+AllDeclarationsSatisfied declarations contracts
+
+CommittedModuleSafety commitment declarations contracts bodyContract
+  body result events value final ->
+ModuleArtifactSafety declarations contracts bodyContract
+  body result events value final
+```
+
+The restricted artifact relation is proved. Module execution, sequential global
+environments, cross-declaration calls, source elaboration, digest correctness,
+and the Rust module certificate pipeline remain tested.
+
 ## M0.2 theorem
 
 ```text
@@ -190,7 +212,8 @@ erasure. M2.14 proves type preservation, progress, general trace safety, and
 closed-run loan balance for its pure resource fragment. M2.15 adds the
 proof-core artifact schema and soundness projection for canonical run
 certificates. M2.16 adds finite-domain quantified-contract artifact semantics.
-None of these results prove the Rust generator, recorder, interpreter,
-derivation checker, contract checker, module certificates, C backend erasure,
-the macro expander, code generation, the external AnTT facade, or full-language
-canonical correspondence.
+M2.17 adds restricted module-certificate artifact semantics. None of these
+results prove the Rust generator, recorder, interpreter, derivation checker,
+contract checker, module execution semantics, module certificates as executable
+artifacts, C backend erasure, the macro expander, code generation, the external
+AnTT facade, or full-language canonical correspondence.

@@ -35,12 +35,12 @@ MUTATIONS = [
         "path": CONTRACT,
         "target": "contract_tests",
         "test": "false_quantified_ensure_is_rejected",
-        "old": "        match eval_contract_expr(&contract.ensure, &environment)? {\n"
-        "            Value::Bool(true) => {}\n"
-        "            Value::Bool(false) => return Err(ContractError::EnsureFailed),",
-        "new": "        match eval_contract_expr(&contract.ensure, &environment)? {\n"
-        "            Value::Bool(true) => {}\n"
-        "            Value::Bool(false) => {},",
+        "old": "            match eval_contract_expr(&contract.ensure, &environment)? {\n"
+        "                Value::Bool(true) => {}\n"
+        "                Value::Bool(false) => return Err(ContractError::EnsureFailed),",
+        "new": "            match eval_contract_expr(&contract.ensure, &environment)? {\n"
+        "                Value::Bool(true) => {}\n"
+        "                Value::Bool(false) => {},",
         "expected": "false_quantified_ensure_is_rejected",
     },
     {

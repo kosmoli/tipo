@@ -97,3 +97,7 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-091 | Quantified function contracts v1 quantify only over finite Bool/Unit domains and exhaustively enumerate every witness. |
 | ADR-092 | Function contracts remain separate from module certificates; the CLI accepts exactly one module declaration. |
 | ADR-093 | Finite quantified-contract artifacts are proved in AnTT while the Rust parser, evaluator, checker, and certificate pipeline remain tested. |
+| ADR-094 | Module contracts are total and ordered: one attachment per declaration in source order plus one closed body contract. |
+| ADR-095 | Module certificates use a separate versioned schema and bind named typed modules, Ownership IR, coverage, specification, and computational outcomes. |
+| ADR-096 | Declaration contracts execute against authoritative declaration prefixes so earlier globals remain visible and later declarations are excluded. |
+| ADR-097 | AnTT module evidence proves a restricted artifact relation, not module execution, sequential globals, cross-declaration calls, or Rust module correctness. |

@@ -71,10 +71,10 @@ byte-compatible. New domain-separated digests are used for module artifacts:
 - `coverage_digest`: existing module coverage report digest;
 - `computational_digest`: existing canonical full-module outcome digest.
 
-Source declaration order is semantic. Reordering contract attachments or
-changing whitespace does not change the module specification digest when the
-ordered semantic content is unchanged; reordering or renaming source
-declarations changes the named typed module digest.
+Source declaration order is semantic. Changing whitespace or comments does not
+change the module specification digest; reordering declaration attachments does.
+Renaming or reordering source declarations changes the named typed module
+digest.
 
 ## Module certificate
 
@@ -118,8 +118,8 @@ unchanged.
 AnTT adds a restricted module artifact layer:
 
 - ordered `ModuleDeclaration` records with unique IDs;
-- `ModuleCommitment` binding the declaration list and a proof-core body
-  commitment;
+- `ModuleCommitment` binding the declaration list, contract list, and a
+  proof-core body commitment;
 - aligned `ModuleContracts` and `ModuleEvidence`;
 - finite-domain evidence plus `FunctionSatisfies` for each declaration;
 - `CommittedModuleSafety` equality-binding the commitment and carrying body-run

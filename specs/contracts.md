@@ -1,4 +1,4 @@
-# M2.16 contracts
+# M2.17 contracts
 
 ## Closed-expression syntax
 
@@ -55,6 +55,22 @@ Quantified function certificates use the existing certificate schema and
 execution validation instead of treating the function value itself as a scalar
 runtime result.
 
+## Module contracts
+
+```scheme
+(module-contract module-spec-name
+  (declaration first-name (contract first-contract ...))
+  (declaration second-name (contract second-contract ...))
+  (body (contract body-contract ...)))
+```
+
+Module contracts are total and ordered: every source declaration has exactly
+one attachment in source order, and the body has one closed contract. Arrow
+declarations require finite quantified `Bool`/`Unit` contracts; non-arrow
+declarations and the body require closed contracts. See
+`specs/module-certificates.md` for binding, execution, digest, and erasure
+rules.
+
 ## CLI
 
 ```sh
@@ -63,6 +79,9 @@ tipo verify program.scm certificate.json contract.scm
 tipo certify-function module.scm contract.scm
 tipo verify-function module.scm certificate.json contract.scm
 tipo verify-function-erasure module.scm certificate.json contract.scm
+tipo certify-module module.scm module-contract.scm
+tipo verify-module module.scm certificate.json module-contract.scm
+tipo verify-module-erasure module.scm certificate.json module-contract.scm
 tipo forge program.scm contract.scm --kind omit-drop
 ```
 
@@ -70,7 +89,9 @@ tipo forge program.scm contract.scm --kind omit-drop
 
 AnTT proves finite-domain quantified-contract artifact semantics:
 `FiniteValueOf`/`AllFinite` completeness, `FunctionRunSafety`, and
-`functionContractSemanticSafety`. The Rust parser, witness enumerator, function
-evaluator, contract checker, and certificate pipeline remain tested, not proved.
-Module-level contract attachment, infinite-domain quantification, recursion,
-and richer specification languages remain deferred.
+`functionContractSemanticSafety`. It also proves restricted module-certificate
+artifact semantics through `ModuleEvidence`, `CommittedModuleSafety`, and
+`committedModuleArtifactSound`. The Rust parsers, evaluators, contract checkers,
+certificate pipelines, and CLIs remain tested, not proved. Infinite-domain
+quantification, recursion, full module execution semantics, and richer
+specification languages remain deferred.
