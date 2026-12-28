@@ -4756,3 +4756,428 @@ duplicateDeclIdsNotUnique :
 unfolding declIds
 duplicateDeclIdsNotUnique (no-duplicate-decl-cons notMem rest) =
   notMem mem-head
+
+-- M2.19 executable proof-core correctness reflection.
+data TOption (A : Type 0) : Type 0 where
+  to-none : TOption A
+  to-some : A → TOption A
+
+tOptionBind : {A B : Type 0} → TOption A → (A → TOption B) → TOption B
+tOptionBind to-none next = to-none
+tOptionBind (to-some value) next = next value
+
+tTypeBoolCase : BBool → TOption TType → TOption TType → TOption TType
+tTypeBoolCase b-true onTrue onFalse = onTrue
+tTypeBoolCase b-false onTrue onFalse = onFalse
+
+tBindingAt : Nat → List TBinding → TOption TBinding
+tBindingAt zero (cons binding rest) = to-some binding
+tBindingAt (suc index) (cons binding rest) = tBindingAt index rest
+tBindingAt index nil = to-none
+
+tTypeEqB : TType → TType → BBool
+tTypeEqB tt-unit tt-unit = b-true
+tTypeEqB tt-bool tt-bool = b-true
+tTypeEqB tt-int tt-int = b-true
+tTypeEqB tt-handle tt-handle = b-true
+tTypeEqB tt-ref tt-ref = b-true
+tTypeEqB first second = b-false
+
+tLetBindingF : TType → TOption TBinding
+tLetBindingF tt-unit = to-some tb-unit
+tLetBindingF tt-bool = to-some tb-bool
+tLetBindingF tt-int = to-some tb-int
+tLetBindingF tt-handle = to-some tb-owned
+tLetBindingF tt-ref = to-none
+
+tReadableB : TBinding → BBool
+tReadableB tb-unit = b-true
+tReadableB tb-bool = b-true
+tReadableB tb-int = b-true
+tReadableB tb-owned = b-false
+tReadableB tb-borrowed-owner = b-false
+tReadableB tb-moved = b-false
+tReadableB tb-deleted = b-false
+tReadableB tb-borrowed = b-false
+
+tOwnableB : TBinding → BBool
+tOwnableB tb-owned = b-true
+tOwnableB tb-borrowed-owner = b-true
+tOwnableB tb-unit = b-false
+tOwnableB tb-bool = b-false
+tOwnableB tb-int = b-false
+tOwnableB tb-moved = b-false
+tOwnableB tb-deleted = b-false
+tOwnableB tb-borrowed = b-false
+
+tOwnedB : TBinding → BBool
+tOwnedB tb-owned = b-true
+tOwnedB tb-unit = b-false
+tOwnedB tb-bool = b-false
+tOwnedB tb-int = b-false
+tOwnedB tb-borrowed-owner = b-false
+tOwnedB tb-moved = b-false
+tOwnedB tb-deleted = b-false
+tOwnedB tb-borrowed = b-false
+
+tBorrowedB : TBinding → BBool
+tBorrowedB tb-borrowed = b-true
+tBorrowedB tb-unit = b-false
+tBorrowedB tb-bool = b-false
+tBorrowedB tb-int = b-false
+tBorrowedB tb-owned = b-false
+tBorrowedB tb-borrowed-owner = b-false
+tBorrowedB tb-moved = b-false
+tBorrowedB tb-deleted = b-false
+
+tInfer : List TBinding → TExpr → TOption TType
+tInfer ctx t-unit = to-some tt-unit
+tInfer ctx (t-bool value) = to-some tt-bool
+tInfer ctx (t-int value) = to-some tt-int
+tInfer ctx t-new = to-some tt-handle
+tInfer ctx (t-var index) =
+  tOptionBind (tBindingAt index ctx)
+    (λ binding. tTypeBoolCase (tReadableB binding) (to-some (tbType binding)) to-none)
+tInfer ctx (t-let ty value body) =
+  tOptionBind (tInfer ctx value)
+    (λ found. tTypeBoolCase (tTypeEqB found ty)
+      (tOptionBind (tLetBindingF ty) (λ binding. tInfer (cons binding ctx) body))
+      to-none)
+tInfer ctx (t-begin first second) =
+  tOptionBind (tInfer ctx first) (λ ignored. tInfer ctx second)
+tInfer ctx (t-if cond thenExpr elseExpr) =
+  tOptionBind (tInfer ctx cond)
+    (λ condType. tTypeBoolCase (tTypeEqB condType tt-bool)
+      (tOptionBind (tInfer ctx thenExpr)
+        (λ thenType. tOptionBind (tInfer ctx elseExpr)
+          (λ elseType. tTypeBoolCase (tTypeEqB thenType elseType)
+            (to-some thenType) to-none)))
+      to-none)
+tInfer ctx (t-move index) =
+  tOptionBind (tBindingAt index ctx)
+    (λ binding. tTypeBoolCase (tOwnedB binding) (to-some tt-handle) to-none)
+tInfer ctx (t-delete index) =
+  tOptionBind (tBindingAt index ctx)
+    (λ binding. tTypeBoolCase (tOwnedB binding) (to-some tt-unit) to-none)
+tInfer ctx (t-with-borrow owner body) =
+  tOptionBind (tBindingAt owner ctx)
+    (λ binding. tTypeBoolCase (tOwnableB binding)
+      (tOptionBind
+        (tInfer (cons tb-borrowed (tSetAt TBinding owner tb-borrowed-owner ctx)) body)
+        (λ out. tTypeBoolCase (tTypeEqB out tt-ref) to-none (to-some out)))
+      to-none)
+tInfer ctx (t-read index) =
+  tOptionBind (tBindingAt index ctx)
+    (λ binding. tTypeBoolCase (tBorrowedB binding) (to-some tt-unit) to-none)
+
+toSomeInj : {A : Type 0} {first second : A} →
+  Id (TOption A) (to-some first) (to-some second) → Id A first second
+toSomeInj Prim.refl = Prim.refl
+
+tHasTypeRespect :
+  {ctx : List TBinding} {expr : TExpr} {first second : TType} →
+  Id TType first second → THasType ctx expr first → THasType ctx expr second
+tHasTypeRespect Prim.refl typed = typed
+
+tAtRespect :
+  {A : Type 0} {index : Nat} {ctx : List A} {first second : A} →
+  Id A first second → TAt A index ctx first → TAt A index ctx second
+tAtRespect Prim.refl at = at
+
+tBindingAtSound :
+  {index : Nat} {ctx : List TBinding} {binding : TBinding} →
+  Id (TOption TBinding) (tBindingAt index ctx) (to-some binding) →
+  TAt TBinding index ctx binding
+unfolding tBindingAt
+tBindingAtSound {index = zero} {ctx = cons head rest} {binding = binding} h =
+  tAtRespect (toSomeInj h) t-at-zero
+tBindingAtSound {index = suc index} {ctx = cons binding rest} h =
+  t-at-suc (tBindingAtSound h)
+tBindingAtSound {ctx = nil} h = elim h [ ]
+
+tTypeEqBTrue :
+  {first second : TType} →
+  Id BBool (tTypeEqB first second) b-true → Id TType first second
+unfolding tTypeEqB
+tTypeEqBTrue {first = tt-unit} {second = tt-unit} h = Prim.refl
+tTypeEqBTrue {first = tt-unit} {second = tt-bool} h = elim h [ ]
+tTypeEqBTrue {first = tt-unit} {second = tt-int} h = elim h [ ]
+tTypeEqBTrue {first = tt-unit} {second = tt-handle} h = elim h [ ]
+tTypeEqBTrue {first = tt-unit} {second = tt-ref} h = elim h [ ]
+tTypeEqBTrue {first = tt-bool} {second = tt-unit} h = elim h [ ]
+tTypeEqBTrue {first = tt-bool} {second = tt-bool} h = Prim.refl
+tTypeEqBTrue {first = tt-bool} {second = tt-int} h = elim h [ ]
+tTypeEqBTrue {first = tt-bool} {second = tt-handle} h = elim h [ ]
+tTypeEqBTrue {first = tt-bool} {second = tt-ref} h = elim h [ ]
+tTypeEqBTrue {first = tt-int} {second = tt-unit} h = elim h [ ]
+tTypeEqBTrue {first = tt-int} {second = tt-bool} h = elim h [ ]
+tTypeEqBTrue {first = tt-int} {second = tt-int} h = Prim.refl
+tTypeEqBTrue {first = tt-int} {second = tt-handle} h = elim h [ ]
+tTypeEqBTrue {first = tt-int} {second = tt-ref} h = elim h [ ]
+tTypeEqBTrue {first = tt-handle} {second = tt-unit} h = elim h [ ]
+tTypeEqBTrue {first = tt-handle} {second = tt-bool} h = elim h [ ]
+tTypeEqBTrue {first = tt-handle} {second = tt-int} h = elim h [ ]
+tTypeEqBTrue {first = tt-handle} {second = tt-handle} h = Prim.refl
+tTypeEqBTrue {first = tt-handle} {second = tt-ref} h = elim h [ ]
+tTypeEqBTrue {first = tt-ref} {second = tt-unit} h = elim h [ ]
+tTypeEqBTrue {first = tt-ref} {second = tt-bool} h = elim h [ ]
+tTypeEqBTrue {first = tt-ref} {second = tt-int} h = elim h [ ]
+tTypeEqBTrue {first = tt-ref} {second = tt-handle} h = elim h [ ]
+tTypeEqBTrue {first = tt-ref} {second = tt-ref} h = Prim.refl
+
+tTypeEqBRefl : {ty : TType} → Id BBool (tTypeEqB ty ty) b-true
+unfolding tTypeEqB
+tTypeEqBRefl {ty = tt-unit} = Prim.refl
+tTypeEqBRefl {ty = tt-bool} = Prim.refl
+tTypeEqBRefl {ty = tt-int} = Prim.refl
+tTypeEqBRefl {ty = tt-handle} = Prim.refl
+tTypeEqBRefl {ty = tt-ref} = Prim.refl
+
+tLetBindingFSound :
+  {ty : TType} {binding : TBinding} →
+  Id (TOption TBinding) (tLetBindingF ty) (to-some binding) →
+  TLetBinding ty binding
+unfolding tLetBindingF
+tLetBindingFSound {ty = tt-unit} {binding = tb-unit} h = t-let-binding-unit
+tLetBindingFSound {ty = tt-unit} {binding = tb-bool} h = elim h [ ]
+tLetBindingFSound {ty = tt-unit} {binding = tb-int} h = elim h [ ]
+tLetBindingFSound {ty = tt-unit} {binding = tb-owned} h = elim h [ ]
+tLetBindingFSound {ty = tt-unit} {binding = tb-borrowed-owner} h = elim h [ ]
+tLetBindingFSound {ty = tt-unit} {binding = tb-moved} h = elim h [ ]
+tLetBindingFSound {ty = tt-unit} {binding = tb-deleted} h = elim h [ ]
+tLetBindingFSound {ty = tt-unit} {binding = tb-borrowed} h = elim h [ ]
+tLetBindingFSound {ty = tt-bool} {binding = tb-unit} h = elim h [ ]
+tLetBindingFSound {ty = tt-bool} {binding = tb-bool} h = t-let-binding-bool
+tLetBindingFSound {ty = tt-bool} {binding = tb-int} h = elim h [ ]
+tLetBindingFSound {ty = tt-bool} {binding = tb-owned} h = elim h [ ]
+tLetBindingFSound {ty = tt-bool} {binding = tb-borrowed-owner} h = elim h [ ]
+tLetBindingFSound {ty = tt-bool} {binding = tb-moved} h = elim h [ ]
+tLetBindingFSound {ty = tt-bool} {binding = tb-deleted} h = elim h [ ]
+tLetBindingFSound {ty = tt-bool} {binding = tb-borrowed} h = elim h [ ]
+tLetBindingFSound {ty = tt-int} {binding = tb-unit} h = elim h [ ]
+tLetBindingFSound {ty = tt-int} {binding = tb-bool} h = elim h [ ]
+tLetBindingFSound {ty = tt-int} {binding = tb-int} h = t-let-binding-int
+tLetBindingFSound {ty = tt-int} {binding = tb-owned} h = elim h [ ]
+tLetBindingFSound {ty = tt-int} {binding = tb-borrowed-owner} h = elim h [ ]
+tLetBindingFSound {ty = tt-int} {binding = tb-moved} h = elim h [ ]
+tLetBindingFSound {ty = tt-int} {binding = tb-deleted} h = elim h [ ]
+tLetBindingFSound {ty = tt-int} {binding = tb-borrowed} h = elim h [ ]
+tLetBindingFSound {ty = tt-handle} {binding = tb-unit} h = elim h [ ]
+tLetBindingFSound {ty = tt-handle} {binding = tb-bool} h = elim h [ ]
+tLetBindingFSound {ty = tt-handle} {binding = tb-int} h = elim h [ ]
+tLetBindingFSound {ty = tt-handle} {binding = tb-owned} h = t-let-binding-handle
+tLetBindingFSound {ty = tt-handle} {binding = tb-borrowed-owner} h = elim h [ ]
+tLetBindingFSound {ty = tt-handle} {binding = tb-moved} h = elim h [ ]
+tLetBindingFSound {ty = tt-handle} {binding = tb-deleted} h = elim h [ ]
+tLetBindingFSound {ty = tt-handle} {binding = tb-borrowed} h = elim h [ ]
+tLetBindingFSound {ty = tt-ref} {binding = tb-unit} h = elim h [ ]
+tLetBindingFSound {ty = tt-ref} {binding = tb-bool} h = elim h [ ]
+tLetBindingFSound {ty = tt-ref} {binding = tb-int} h = elim h [ ]
+tLetBindingFSound {ty = tt-ref} {binding = tb-owned} h = elim h [ ]
+tLetBindingFSound {ty = tt-ref} {binding = tb-borrowed-owner} h = elim h [ ]
+tLetBindingFSound {ty = tt-ref} {binding = tb-moved} h = elim h [ ]
+tLetBindingFSound {ty = tt-ref} {binding = tb-deleted} h = elim h [ ]
+tLetBindingFSound {ty = tt-ref} {binding = tb-borrowed} h = elim h [ ]
+
+tReadableBSound :
+  {binding : TBinding} →
+  Id BBool (tReadableB binding) b-true → TReadableBinding binding
+unfolding tReadableB
+tReadableBSound {binding = tb-unit} h = t-readable-unit
+tReadableBSound {binding = tb-bool} h = t-readable-bool
+tReadableBSound {binding = tb-int} h = t-readable-int
+tReadableBSound {binding = tb-owned} h = elim h [ ]
+tReadableBSound {binding = tb-borrowed-owner} h = elim h [ ]
+tReadableBSound {binding = tb-moved} h = elim h [ ]
+tReadableBSound {binding = tb-deleted} h = elim h [ ]
+tReadableBSound {binding = tb-borrowed} h = elim h [ ]
+
+tOwnableBSound :
+  {binding : TBinding} →
+  Id BBool (tOwnableB binding) b-true → TOwnableBinding binding
+unfolding tOwnableB
+tOwnableBSound {binding = tb-owned} h = t-ownable-owned
+tOwnableBSound {binding = tb-borrowed-owner} h = t-ownable-borrowed-owner
+tOwnableBSound {binding = tb-unit} h = elim h [ ]
+tOwnableBSound {binding = tb-bool} h = elim h [ ]
+tOwnableBSound {binding = tb-int} h = elim h [ ]
+tOwnableBSound {binding = tb-moved} h = elim h [ ]
+tOwnableBSound {binding = tb-deleted} h = elim h [ ]
+tOwnableBSound {binding = tb-borrowed} h = elim h [ ]
+
+tOwnedBSound :
+  {binding : TBinding} →
+  Id BBool (tOwnedB binding) b-true → Id TBinding binding tb-owned
+unfolding tOwnedB
+tOwnedBSound {binding = tb-owned} h = Prim.refl
+tOwnedBSound {binding = tb-unit} h = elim h [ ]
+tOwnedBSound {binding = tb-bool} h = elim h [ ]
+tOwnedBSound {binding = tb-int} h = elim h [ ]
+tOwnedBSound {binding = tb-borrowed-owner} h = elim h [ ]
+tOwnedBSound {binding = tb-moved} h = elim h [ ]
+tOwnedBSound {binding = tb-deleted} h = elim h [ ]
+tOwnedBSound {binding = tb-borrowed} h = elim h [ ]
+
+tBorrowedBSound :
+  {binding : TBinding} →
+  Id BBool (tBorrowedB binding) b-true → Id TBinding binding tb-borrowed
+unfolding tBorrowedB
+tBorrowedBSound {binding = tb-borrowed} h = Prim.refl
+tBorrowedBSound {binding = tb-unit} h = elim h [ ]
+tBorrowedBSound {binding = tb-bool} h = elim h [ ]
+tBorrowedBSound {binding = tb-int} h = elim h [ ]
+tBorrowedBSound {binding = tb-owned} h = elim h [ ]
+tBorrowedBSound {binding = tb-borrowed-owner} h = elim h [ ]
+tBorrowedBSound {binding = tb-moved} h = elim h [ ]
+tBorrowedBSound {binding = tb-deleted} h = elim h [ ]
+
+tNoEscapeOfNotRef :
+  {ty : TType} → Id BBool (tTypeEqB ty tt-ref) b-false → TNoEscape ty
+unfolding tTypeEqB
+tNoEscapeOfNotRef {ty = tt-unit} h = t-no-escape-unit
+tNoEscapeOfNotRef {ty = tt-bool} h = t-no-escape-bool
+tNoEscapeOfNotRef {ty = tt-int} h = t-no-escape-int
+tNoEscapeOfNotRef {ty = tt-handle} h = t-no-escape-handle
+tNoEscapeOfNotRef {ty = tt-ref} h = elim h [ ]
+
+tOptionBindSomeInv :
+  {A : Type 0} {option : TOption A} {next : A → TOption TType} {ty : TType} →
+  Id (TOption TType) (tOptionBind option next) (to-some ty) →
+  (value : A) ×
+    Id (TOption A) option (to-some value) ×
+    Id (TOption TType) (next value) (to-some ty)
+unfolding tOptionBind
+tOptionBindSomeInv {option = to-none} h = elim h [ ]
+tOptionBindSomeInv {option = to-some value} h = (value, Prim.refl, h)
+
+tTypeBoolCaseInv :
+  {condition : BBool} {onTrue onFalse : TOption TType} {ty : TType} →
+  Id (TOption TType) (tTypeBoolCase condition onTrue onFalse) (to-some ty) →
+  BEither
+    (Id BBool condition b-true × Id (TOption TType) onTrue (to-some ty))
+    (Id BBool condition b-false × Id (TOption TType) onFalse (to-some ty))
+unfolding tTypeBoolCase
+tTypeBoolCaseInv {condition = b-true} h = b-left (Prim.refl, h)
+tTypeBoolCaseInv {condition = b-false} h = b-right (Prim.refl, h)
+
+tTypeBoolCaseInvElim :
+  {C : Type 0} {condition : BBool} {onTrue onFalse : TOption TType} {ty : TType} →
+  Id (TOption TType) (tTypeBoolCase condition onTrue onFalse) (to-some ty) →
+  (Id BBool condition b-true → Id (TOption TType) onTrue (to-some ty) → C) →
+  (Id BBool condition b-false → Id (TOption TType) onFalse (to-some ty) → C) →
+  C
+unfolding tTypeBoolCase
+tTypeBoolCaseInvElim {condition = b-true} h onTrue onFalse =
+  onTrue Prim.refl h
+tTypeBoolCaseInvElim {condition = b-false} h onTrue onFalse =
+  onFalse Prim.refl h
+
+tInferSound :
+  {ctx : List TBinding} {expr : TExpr} {ty : TType} →
+  Id (TOption TType) (tInfer ctx expr) (to-some ty) → THasType ctx expr ty
+unfolding tInfer tOptionBind tOptionBindSomeInv
+tInferSound {ctx} {expr = t-unit} {ty} h =
+  tHasTypeRespect (toSomeInj h) th-unit
+tInferSound {ctx} {expr = t-bool value} {ty} h =
+  tHasTypeRespect (toSomeInj h) th-bool
+tInferSound {ctx} {expr = t-int value} {ty} h =
+  tHasTypeRespect (toSomeInj h) th-int
+tInferSound {ctx} {expr = t-new} {ty} h =
+  tHasTypeRespect (toSomeInj h) th-new
+tInferSound {ctx} {expr = t-var index} {ty} h =
+  let bindingInv = tOptionBindSomeInv h in
+  let at = tBindingAtSound bindingInv.1 in
+  tTypeBoolCaseInvElim bindingInv.2
+    (λ readableEq typeEq.
+      tHasTypeRespect (toSomeInj typeEq)
+        (th-var at (tReadableBSound readableEq)))
+    (λ falseEq noneEq. elim noneEq [ ])
+tInferSound {ctx} {expr = t-let valueTy value body} {ty} h =
+  let valueInv = tOptionBindSomeInv h in
+  let valueTyped = tInferSound valueInv.1 in
+  tTypeBoolCaseInvElim valueInv.2
+    (λ typeEq letNext.
+      let bindingInv = tOptionBindSomeInv letNext in
+      th-let (tHasTypeRespect (tTypeEqBTrue typeEq) valueTyped)
+        (tLetBindingFSound bindingInv.1)
+        (tInferSound {ctx = cons bindingInv.0 ctx} {expr = body} {ty = ty}
+          bindingInv.2))
+    (λ falseEq noneEq. elim noneEq [ ])
+tInferSound {ctx} {expr = t-begin first second} {ty} h =
+  let inv = tOptionBindSomeInv h in
+  th-begin (tInferSound inv.1) (tInferSound inv.2)
+tInferSound {ctx} {expr = t-if cond thenExpr elseExpr} {ty} h =
+  let condInv = tOptionBindSomeInv h in
+  let condTyped = tInferSound condInv.1 in
+  tTypeBoolCaseInvElim condInv.2
+    (λ condEq thenNext.
+      let condTypedBool = tHasTypeRespect (tTypeEqBTrue condEq) condTyped in
+      let thenInv = tOptionBindSomeInv thenNext in
+      let thenTyped = tInferSound thenInv.1 in
+      let elseBindInv = tOptionBindSomeInv thenInv.2 in
+      let elseTyped = tInferSound elseBindInv.1 in
+      tTypeBoolCaseInvElim elseBindInv.2
+        (λ branchesEq typeEq.
+          tHasTypeRespect (toSomeInj typeEq)
+            (th-if condTypedBool thenTyped
+              (tHasTypeRespect (idSym (tTypeEqBTrue branchesEq)) elseTyped)))
+        (λ falseEq noneEq. elim noneEq [ ]))
+    (λ falseEq noneEq. elim noneEq [ ])
+tInferSound {ctx} {expr = t-move index} {ty} h =
+  let bindingInv = tOptionBindSomeInv h in
+  let at = tBindingAtSound bindingInv.1 in
+  tTypeBoolCaseInvElim bindingInv.2
+    (λ ownedEq typeEq.
+      tHasTypeRespect (toSomeInj typeEq)
+        (th-move (tAtRespect (tOwnedBSound ownedEq) at)))
+    (λ falseEq noneEq. elim noneEq [ ])
+tInferSound {ctx} {expr = t-delete index} {ty} h =
+  let bindingInv = tOptionBindSomeInv h in
+  let at = tBindingAtSound bindingInv.1 in
+  tTypeBoolCaseInvElim bindingInv.2
+    (λ ownedEq typeEq.
+      tHasTypeRespect (toSomeInj typeEq)
+        (th-delete (tAtRespect (tOwnedBSound ownedEq) at)))
+    (λ falseEq noneEq. elim noneEq [ ])
+tInferSound {ctx} {expr = t-with-borrow owner body} {ty} h =
+  let bindingInv = tOptionBindSomeInv h in
+  let at = tBindingAtSound bindingInv.1 in
+  tTypeBoolCaseInvElim bindingInv.2
+    (λ ownableEq bodyNext.
+      let bodyInv = tOptionBindSomeInv bodyNext in
+      let bodyTyped =
+        tInferSound
+          {ctx = cons tb-borrowed (tSetAt TBinding owner tb-borrowed-owner ctx)}
+          {expr = body}
+          {ty = bodyInv.0}
+          bodyInv.1 in
+      tTypeBoolCaseInvElim bodyInv.2
+        (λ refEq noneEq. elim noneEq [ ])
+        (λ refFalseEq typeEq.
+          tHasTypeRespect (toSomeInj typeEq)
+            (th-with-borrow at (tOwnableBSound ownableEq) bodyTyped
+              (tNoEscapeOfNotRef refFalseEq))))
+    (λ falseEq noneEq. elim noneEq [ ])
+tInferSound {ctx} {expr = t-read index} {ty} h =
+  let bindingInv = tOptionBindSomeInv h in
+  let at = tBindingAtSound bindingInv.1 in
+  tTypeBoolCaseInvElim bindingInv.2
+    (λ borrowedEq typeEq.
+      tHasTypeRespect (toSomeInj typeEq)
+        (th-read (tAtRespect (tBorrowedBSound borrowedEq) at)))
+    (λ falseEq noneEq. elim noneEq [ ])
+
+tInferUnitRefl :
+  Id (TOption TType) (tInfer nil t-unit) (to-some tt-unit)
+unfolding tInfer
+tInferUnitRefl = Prim.refl
+
+tInferBadDeleteRefl :
+  Id (TOption TType) (tInfer nil (t-delete zero)) to-none
+unfolding tInfer tBindingAt tOptionBind
+tInferBadDeleteRefl = Prim.refl
+
+tInferDeleteRefl :
+  Id (TOption TType) (tInfer (cons tb-owned nil) (t-delete zero)) (to-some tt-unit)
+unfolding tInfer tBindingAt tOwnedB tTypeBoolCase tOptionBind
+tInferDeleteRefl = Prim.refl
