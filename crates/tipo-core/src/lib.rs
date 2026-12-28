@@ -7,6 +7,7 @@ mod correspondence;
 mod coverage;
 mod eval;
 mod eval_ownership;
+mod full_correspondence;
 mod lower;
 mod module_certificate;
 mod module_contract;
@@ -58,6 +59,10 @@ pub use eval::{
     eval_typed, eval_typed_module, live_resources, reachable_resources, runtime_value_matches_type,
     terminal_resources_match, validate_execution, validate_runtime_value, EvalError, EvalOutcome,
     Frame, ResourceState, RuntimeTypeError, State, Value,
+};
+pub use full_correspondence::{
+    check_typed_proof_core_source, emit_typed_proof_core_source, encode_typed_proof_core_run,
+    FullCorrespondenceError,
 };
 pub use lower::{lower_resolved, lower_resolved_module, lower_typed, lower_typed_module};
 pub use module_certificate::{
