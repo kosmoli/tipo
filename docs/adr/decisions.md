@@ -78,3 +78,5 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-072 | Borrow correspondence is trace-level and does not modify the proved resource State/Lower relation. |
 | ADR-073 | BorrowTraceSafeFrom validates active loans, fresh loan IDs, matched ends, and no free while borrowed. |
 | ADR-074 | Computational digests use canonical sorted state serialization to avoid HashMap-order drift. |
+| ADR-075 | Borrow-aware lowering uses a separate BExpr/BorrowLower relation and does not modify the resource State/Lower proof. |
+| ADR-076 | BorrowLower proves trace safety and closed loans; raw executability and result accounting remain deferred. |

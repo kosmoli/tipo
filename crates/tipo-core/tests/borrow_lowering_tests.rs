@@ -102,6 +102,20 @@ fn encodes_nested_borrow_lowering() {
 }
 
 #[test]
+fn encodes_shadowed_borrow_lowering() {
+    let manifest = encode_borrow_lowering(
+        &typed("(let ((h (new-handle))) (with-borrow h b (let ((x (new-handle))) (with-borrow h b2 (read b2)))))"),
+        &contract(),
+    )
+    .unwrap();
+    assert_eq!(manifest.lowering.matches("bl-with-borrow").count(), 2);
+    assert!(manifest
+        .expression
+        .contains("b-with-borrow (suc (suc zero)) (suc zero)"));
+    assert!(manifest.trace.contains("borrow-start zero (suc zero)"));
+}
+
+#[test]
 fn emits_and_rechecks_borrow_lowering_proof() {
     let typed = typed("(let ((h (new-handle))) (with-borrow h b (read b)))");
     let contract = contract();

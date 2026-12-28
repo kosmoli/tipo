@@ -1,4 +1,4 @@
-# M2.9 proof interface
+# M2.10 proof interface
 
 ## Top-level checker interface
 
@@ -53,11 +53,11 @@ enum ProofObligation {
 }
 ```
 
-M2.9 adds a trace-level borrow extension. The checker regenerates a canonical
-`BEvent` trace and `BorrowTraceSafeFrom` proof from authoritative Typed Core
-and contract, requires byte-identical proof source, and verifies the resulting
-AnTT receipt. This is not a borrow-aware expression lowering. See
-`specs/borrow-correspondence.md`.
+M2.10 adds structural borrow-aware lowering. `BorrowLower` follows `BExpr`
+shape and `borrowLowerTraceSafe` proves that every lowering yields a safe
+trace. The checker regenerates the concrete lowering proof from authoritative
+Typed Core and contract, requires byte-identical source, and verifies the
+receipt. See `specs/borrow-lowering.md`.
 
 ## M0.2 theorem
 
@@ -124,5 +124,5 @@ expression-lowering contract. M2.4 adds the abstract
 `ProgramCorrect -> SemanticSafety` connection and executable proof erasure, but
 does not prove the Rust derivation checker, quantified function contracts,
 module certificates, C backend erasure, the macro expander, code generation, the
-external AnTT facade, full-language canonical correspondence, or borrow-aware
-expression lowering.
+external AnTT facade, full-language canonical correspondence, raw borrow
+executability, or borrow-lowering result accounting.

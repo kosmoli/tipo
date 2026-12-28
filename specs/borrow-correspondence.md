@@ -1,4 +1,4 @@
-# M2.9 borrow-trace correspondence
+# M2.10 borrow-trace correspondence
 
 ## Purpose
 
@@ -40,7 +40,9 @@ It emits a concrete `BEvent` list, final `BState`, and a
 `BorrowTraceSafeFrom` proof term. `emit_borrow_correspondence_proof` appends a
 `tipoBorrowSemanticSafety` theorem to the base AnTT source.
 
-## Certificate and CLI
+M2.10 upgrades this trace-level result to structural `BorrowLower` proofs; see
+`specs/borrow-lowering.md`. The trace-level generator remains available for
+compatibility and independent trace evidence.
 
 `--correspondence --theorem tipoBorrowSemanticSafety` selects the borrow trace
 generator. The same certificate, receipt binding, and erasure paths used by

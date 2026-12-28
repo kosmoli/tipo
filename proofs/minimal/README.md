@@ -1,4 +1,4 @@
-# M2.9 AnTT proof
+# M2.10 AnTT proof
 
 `Lib.antt` proves:
 
@@ -58,18 +58,23 @@ The file also contains machine-checked non-vacuity probes:
   program-specific correspondence theorems.
 - `BorrowTraceSafeFrom` / `borrowTraceSafeSound` / `CommittedBorrowSemanticSafety`:
   trace-level borrow safety and canonical borrow correspondence.
+- `BExpr` / `BorrowLower` / `borrowLowerTraceSafe` /
+  `CommittedBorrowLowerSemanticSafety`: structural borrow-aware lowering to
+  safe traces.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.9 facade checks this file in a fresh temporary project and returns a receipt
-for the requested theorem. M2.9 can generate canonical
-`tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow and
-`tipoBorrowSemanticSafety` proofs for borrow traces. The AnTT development proves
-a minimal expression-lowering contract, the abstract
-`ProgramCorrect -> SemanticSafety` connection, and trace-level borrow safety,
-but it does not prove the Rust checker, Ownership IR lowering, coverage checker,
-derivation checker, contract checker, proof-erasure checker, external facade,
-borrow-aware expression lowering, full-language correspondence, macro expander,
-or C backend.
+M2.10 facade checks this file in a fresh temporary project and returns a receipt
+for the requested theorem. M2.10 can generate canonical
+`tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
+`tipoBorrowSemanticSafety` proofs for borrow traces, and
+`tipoBorrowLowerSemanticSafety` proofs for structural borrow lowering. The AnTT
+development proves a minimal expression-lowering contract, the abstract
+`ProgramCorrect -> SemanticSafety` connection, trace-level borrow safety, and
+structural borrow-lowering trace safety, but it does not prove the Rust checker,
+Ownership IR lowering, coverage checker, derivation checker, contract checker,
+proof-erasure checker, external facade, raw borrow executability,
+borrow-lowering result accounting, full-language correspondence, macro
+expander, or C backend.
 
 Machine-check command:
 
@@ -82,5 +87,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 170 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 186 declaration(s) admitted, 0 rejected, 0 with holes
 ```
