@@ -1,4 +1,4 @@
-# M2.18 AnTT proof
+# M2.19 AnTT proof
 
 `Lib.antt` proves:
 
@@ -86,9 +86,11 @@ The file also contains machine-checked non-vacuity probes:
 - Canonical generated proofs add typed proof-core runs and module correspondence
   products over `FunctionRunSafe`, `ContractSemanticSafety`, and
   `CommittedProofCoreSafety`.
+- `tInfer` / `tInferSound` prove executable expression-checker soundness.
+- `tStepF` / `tStepFSound` prove primitive single-step evaluator soundness.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.18 facade checks this file in a fresh temporary project and returns a receipt
+M2.19 facade checks this file in a fresh temporary project and returns a receipt
 for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
@@ -111,7 +113,10 @@ pipeline remain tested. M2.17 proves restricted module-certificate artifact
 semantics; module execution, sequential globals, cross-declaration calls, and
 the Rust module certificate pipeline remain tested. M2.18 generates canonical
 typed proof-core and module correspondence proofs; the Rust bridge, witness
-recorder, proof emitter, and byte-equality checker remain tested.
+recorder, proof emitter, and byte-equality checker remain tested. M2.19 proves
+reflection of the AnTT-encoded `tInfer` and primitive `tStepF`; the Rust
+`proof_core` implementation is tested against an independent oracle, not
+directly verified.
 
 Machine-check command:
 

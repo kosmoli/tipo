@@ -1,4 +1,4 @@
-# M2.18 proof interface
+# M2.19 proof interface
 
 ## Top-level checker interface
 
@@ -168,6 +168,28 @@ AnTT checks the concrete evidence. The Rust bridge, witness recorder, proof
 emitter, byte-equality checker, module execution semantics, global environments,
 cross-declaration calls, and direct Rust correctness remain tested or deferred.
 
+## M2.19 checker/primitive-evaluator reflection
+
+`specs/checker-evaluator-correctness.md` defines executable AnTT functions
+`tInfer` and `tStepF`.
+
+```text
+tInferSound :
+  tInfer ctx expr = to-some ty → THasType ctx expr ty
+
+tStepFSound :
+  tStepF config = ts-step events next → TStep config events next
+```
+
+`tStepF` covers primitive evaluator success cases: literals, allocation,
+variable lookup, move, delete, and read. Control-flow entry and continuation
+returns are `te-unsupported` and are not claimed by the theorem.
+
+`tipoProofCoreCheckerEvaluatorSound` packages both results, and
+`tipoProofCoreUnitCorrect` is a concrete non-vacuous instance. The independent
+Rust oracle differentially tests the real `proof_core` implementation; it is
+not a direct Rust correctness proof.
+
 ## M0.2 theorem
 
 ```text
@@ -237,8 +259,9 @@ closed-run loan balance for its pure resource fragment. M2.15 adds the
 proof-core artifact schema and soundness projection for canonical run
 certificates. M2.16 adds finite-domain quantified-contract artifact semantics.
 M2.17 adds restricted module-certificate artifact semantics. M2.18 adds
-canonical typed proof-core and module correspondence proof generation. None of
-these results prove the Rust generator, recorder, interpreter, derivation
-checker, contract checker, Typed Core-to-ProofExpr bridge, module execution
-semantics, C backend erasure, the macro expander, code generation, the external
-AnTT facade, or full-language canonical correspondence.
+canonical typed proof-core and module correspondence proof generation. M2.19
+adds AnTT-encoded checker and primitive-evaluator reflection. None of these
+results prove the Rust generator, recorder, interpreter, derivation checker,
+contract checker, Typed Core-to-ProofExpr bridge, module execution semantics, C
+backend erasure, the macro expander, code generation, the external AnTT facade,
+or full-language canonical correspondence.

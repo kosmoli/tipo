@@ -105,3 +105,7 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-099 | The Typed Core-to-ProofExpr bridge supports the closed M2.14 fragment and explicitly rejects Lambda/Apply, globals, Ref types, and negative integers. |
 | ADR-100 | Module correspondence emits concrete per-witness and closed-run evidence; it does not derive universal FunctionSatisfies or module execution semantics. |
 | ADR-101 | Canonical artifact proof sources require byte-identical regeneration and real AnTT admission; the Rust bridge and emitter remain tested. |
+| ADR-102 | M2.19 proves soundness of AnTT-encoded `tInfer` and primitive `tStepF`, not direct correctness of Rust source. |
+| ADR-103 | Primitive step reflection covers literals, allocation, variable lookup, move, delete, and read; control-flow entry and continuations are explicitly unsupported. |
+| ADR-104 | The Rust proof-core mirror is tested against an independent oracle with exact error, event, context, state, and history comparisons. |
+| ADR-105 | General primitive completeness, continuation reflection, full run reflection, and direct Rust correctness remain deferred. |

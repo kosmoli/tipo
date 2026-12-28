@@ -10,8 +10,9 @@ The relation is:
 
 - `tInfer` is an AnTT executable transcription of the Rust `proof_core::infer`
   algorithm;
-- `tStepF` is an AnTT total transcription of `proof_core::step`;
-- `tInfer` is sound and complete with respect to `THasType`;
+- `tStepF` is an AnTT total transcription of the primitive `proof_core::step`
+  cases;
+- `tInfer` is sound with respect to `THasType`;
 - `tStepF` is sound with respect to `TStep` for the primitive evaluator forms;
 - primitive completeness is exercised by concrete reflection probes, while the
   general primitive-completeness theorem remains deferred;
@@ -49,9 +50,9 @@ Expression typing:
 
 ```text
 tInfer ctx expr = to-some ty  ->  THasType ctx expr ty
-THasType ctx expr ty          ->  tInfer ctx expr = to-some ty
-tInfer ctx expr = to-none     ->  THasType ctx expr ty -> bottom
 ```
+
+Inference completeness and none-rejection remain deferred.
 
 Primitive single-step evaluation:
 
