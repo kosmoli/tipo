@@ -1,4 +1,4 @@
-# M2.21 AnTT proof
+# M2.22 AnTT proof
 
 `Lib.antt` proves:
 
@@ -93,9 +93,11 @@ The file also contains machine-checked non-vacuity probes:
 - `tRunF` / `tRunFSound` / `tRunFCompleteRecorded` / `tRunFComputedStuck` /
   `tRunFComputedLimit` / `tRunFComplete` prove total fuel-indexed run recording
   and complete done/stuck/limit reflection.
+- `TStepFails` / `tStepFStuckSound` / `tStepFStuckComplete` define the independent
+  failure relation and prove exact stuck-error reflection.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.21 facade checks this file in a fresh temporary project and returns a receipt
+M2.22 facade checks this file in a fresh temporary project and returns a receipt
 for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
@@ -123,7 +125,8 @@ reflection of the AnTT-encoded `tInfer` and `tStepF`; the Rust `proof_core`
 implementation is tested against an independent oracle, not directly verified.
 M2.20 adds full step completeness and successful run-recorder reflection. M2.21
 adds inference completeness/none-rejection and complete done/stuck/limit run
-reflection; a separate error semantics remains deferred.
+reflection. M2.22 adds the independent `TStepFails` relation and exact
+stuck-error soundness/completeness; direct Rust correctness remains deferred.
 
 Machine-check command:
 
@@ -136,5 +139,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 529 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 996 declaration(s) admitted, 0 rejected, 0 with holes
 ```

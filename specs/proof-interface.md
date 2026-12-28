@@ -1,4 +1,4 @@
-# M2.21 proof interface
+# M2.22 proof interface
 
 ## Top-level checker interface
 
@@ -168,12 +168,13 @@ AnTT checks the concrete evidence. The Rust bridge, witness recorder, proof
 emitter, byte-equality checker, module execution semantics, global environments,
 cross-declaration calls, and direct Rust correctness remain tested or deferred.
 
-## M2.19–M2.21 checker, evaluator, and run reflection
+## M2.19–M2.22 checker, evaluator, run, and failure reflection
 
 `specs/checker-evaluator-correctness.md`,
-`specs/control-flow-run-reflection.md`, and
-`specs/failure-inference-completeness.md` define executable AnTT functions
-`tInfer`, `tStepF`, and `tRunF`.
+`specs/control-flow-run-reflection.md`,
+`specs/failure-inference-completeness.md`, and `specs/error-relation.md`
+define executable AnTT functions `tInfer`, `tStepF`, and `tRunF`, plus the
+independent `TStepFails` relation.
 
 ```text
 tInferSound :
@@ -207,7 +208,21 @@ not a direct Rust correctness proof.
 `tRunFComputedStuck` and `tRunFComputedLimit` prove failure-record completeness,
 and `tRunFComplete` dispatches over all three constructors.
 `tRecordedStepsToSteps` converts recorded steps to the inductive trace relation.
-A separate error semantics remains deferred.
+
+## M2.22 failure relation
+
+```text
+tStepFStuckSound :
+  tStepF config = ts-stuck error → TStepFails config error
+
+tStepFStuckComplete :
+  TStepFails config error → tStepF config = ts-stuck error
+```
+
+`TStepFails` is an independent inductive relation with semantic guard evidence
+for unbound lookup, slot classification, liveness, allocation/loan freshness,
+let/if mismatch, and malformed continuation context. `te-unsupported` has no
+constructor. `tipoProofCoreErrorReflection` packages both directions.
 
 ## M0.2 theorem
 
@@ -282,6 +297,7 @@ canonical typed proof-core and module correspondence proof generation. M2.19
 adds AnTT-encoded checker and primitive-evaluator reflection. M2.20 completes
 step reflection and adds successful run-recorder reflection. M2.21 adds
 inference completeness/none-rejection and complete done/stuck/limit run
+reflection. M2.22 adds the independent failure relation and exact stuck-error
 reflection. None of these results prove the Rust generator, recorder,
 interpreter, derivation checker, contract checker, Typed Core-to-ProofExpr
 bridge, module execution semantics, C backend erasure, the macro expander, code

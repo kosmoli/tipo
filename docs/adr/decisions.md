@@ -118,4 +118,5 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-112 | Run completeness preserves strict `Below` for done/stuck and exact count equality for limit; limit has no terminal premise. |
 | ADR-113 | `tRunFComplete` dispatches over all `TRunFRel` constructors, completing done/stuck/limit reflection. |
 | ADR-114 | Rust boundary tests pin 1023-transition success, 1024-transition limit, initial-Done success, and stuck precedence on the last permitted iteration. |
-| ADR-115 | A separate inductive error semantics and exact error completeness remain deferred. |
+| ADR-115 | M2.22 introduces independent `TStepFails` semantics and proves exact stuck-error reflection in both directions. |
+| ADR-116 | Failure reflection is unconditional over raw configurations; `te-unsupported` has no relation constructor, and guard order and zero payloads are preserved. |

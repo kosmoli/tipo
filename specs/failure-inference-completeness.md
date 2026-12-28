@@ -8,7 +8,8 @@ M2.21 closes two completeness gaps in the proof-core reflection:
 - every `TRunFRel` result is reproduced by total fuel-indexed `tRunF`, including
   stuck and limit records.
 
-It does not add a separate error semantics or prove direct Rust correctness.
+It does not define the independent error relation added in M2.22 or prove
+direct Rust correctness.
 
 ## Inference completeness
 
@@ -72,9 +73,11 @@ round trips for all three `TRunResult` constructors.
 AnTT proves completeness of the encoded inference and run-recorder functions.
 The Rust implementation remains tested by the independent oracle.
 
+The independent error relation and exact error reflection are proved separately
+in `specs/error-relation.md`.
+
 Deferred:
 
-- a separate inductive error relation and exact error completeness;
 - unbounded termination;
 - direct correctness of Rust source or its representation;
 - Typed Core/frontend correspondence;
