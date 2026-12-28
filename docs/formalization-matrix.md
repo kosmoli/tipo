@@ -1,4 +1,4 @@
-# M2.17 formalization matrix
+# M2.18 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -26,6 +26,9 @@
 | Module contract execution | Tested | Prefix declaration execution with globals, isolated finite witness calls, full body execution, and per-outcome validation |
 | Module certificate and erasure | Tested | Separate versioned schema, named module/Ownership/coverage/computational digests, tamper rejection, and full recheck |
 | Module certificate artifacts | Proved + tested | AnTT `ModuleEvidence`, `CommittedModuleSafety`, and `committedModuleArtifactSound`; concrete Bool/Unit module witness |
+| Typed Core-to-ProofExpr bridge | Tested | Lexical de Bruijn translation for the closed M2.14 fragment; Lambda/Apply/globals/Ref/negative Int rejected |
+| Typed proof-core artifact generation | Proved + tested | Canonical `tipoProofRunCorrect` generated from authoritative Typed Core and checked by real AnTT |
+| Module correspondence artifacts | Proved + tested | Per-witness `ContractSemanticSafety`, closed declaration/body `CommittedProofCoreSafety`, and canonical product theorem checked by real AnTT |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
@@ -58,7 +61,7 @@
 | C backend proof erasure | Deferred | No C backend artifact exists yet |
 | Borrow raw executability | Proved + tested | Total `BRawStep`/`BRawEval`; `bSafeTraceExecutes` and `borrowLowerExecutes` |
 | General borrow-lowering accounting preservation | Proved + tested | `BAccountedComplete` equivalence and `borrowLowerAccounted` |
-| Full-language canonical correspondence | Deferred | Encoder supports nested resource control flow but not borrows as lowering, conditionals, functions, modules, or effects |
+| Lambda/Apply and module execution semantics | Deferred | Function values, global environments, cross-declaration calls, and source elaboration are not modelled in AnTT |
 | AnTT receipt-to-program correspondence | Deferred | Structural digest binding is tested; semantic correspondence is unproved |
 
 The AnTT development proves an abstract operation machine, a minimal
@@ -68,12 +71,14 @@ machine. M2.14 adds type preservation, progress, general trace safety, and
 closed-run loan balance for the pure resource fragment. M2.15 proves the
 proof-core artifact schema and soundness projection for canonical run
 certificates. M2.16 proves finite-domain quantified-contract artifact semantics.
-M2.17 proves restricted module-certificate artifact semantics. The Rust
-`proof_core` mirror, recorder, and generator are tested, not proved.
+M2.17 proves restricted module-certificate artifact semantics. M2.18 generates
+canonical typed proof-core and module correspondence evidence. The Rust
+`proof_core` mirror, recorder, generator, Typed Core bridge, and module proof
+emitter are tested, not proved.
 M2.13 adds canonical nested resource
 correspondence, borrow-trace safety, structural borrow lowering, borrow result
 liveness, general accounting preservation, and total raw borrow execution, but
 does not prove the Rust resolver, checker, Ownership IR lowering, coverage
 checker, derivation checker, contract checker, erasure checker, external facade,
-full-language correspondence, infinite-domain contracts, full module execution
-semantics, or backend.
+full-language correspondence, Lambda/Apply or module execution semantics,
+infinite-domain contracts, or backend.

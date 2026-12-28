@@ -1,6 +1,6 @@
-# M2.17 trust model
+# M2.18 trust model
 
-Trusted in M2.17:
+Trusted in M2.18:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -22,6 +22,8 @@ Implemented but not formally trusted:
 - finite quantified function-contract parsing, witness enumeration, and checking;
 - total ordered module-contract parsing, binding, execution, and checking;
 - module certificate generation, verification, and erasure;
+- the Typed Core-to-ProofExpr bridge and typed proof-core artifact generation;
+- module correspondence witness evidence and canonical proof-source generation;
 - `ProgramCorrect` evidence and `SemanticSafety` projection;
 - proof-erasure re-execution and commitment comparison;
 - the isolated AnTT facade, pinned checker identity, and receipt comparison;
@@ -50,6 +52,7 @@ Not yet trusted or implemented:
 - source-to-IR correctness for the full language;
 - infinite-domain quantified function contracts;
 - full module execution semantics and sequential global-environment correctness;
+- Lambda/Apply semantics, cross-declaration calls, and function/module elaboration;
 - a proof that the Rust derivation checker implements the AnTT contract;
 - macro expander;
 - C backend proof erasure or artifact verification;
@@ -65,11 +68,13 @@ machine. M2.15 adds `ProofCoreCommitment`, `CommittedProofCoreSafety`, and
 `FiniteValueOf`, `AllFinite`, `FunctionContract`, `FunctionRunSafe`, and
 `ContractSemanticSafety` for finite quantified function contracts. M2.17 adds
 `ModuleCommitment`, `ModuleEvidence`, `CommittedModuleSafety`, and
-`ModuleArtifactSafety` for restricted module-certificate artifacts. The M2.13
+`ModuleArtifactSafety` for restricted module-certificate artifacts. M2.18
+generates canonical typed proof-core and module correspondence evidence but
+does not change the proved abstract machines. The M2.13
 derivation, contract, erasure, AnTT facade, receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,
 accounting-preservation, and raw-execution checks are executable and tested,
 but not proved. The Rust `proof_core` mirror, run recorder, and canonical
 certificate generator are also tested, not proved. These checks do not cover
-full-language correspondence, infinite-domain contracts, full module execution
-semantics, C backend artifacts, or generated executables.
+full-language correspondence, Lambda/Apply or module execution semantics,
+infinite-domain contracts, C backend artifacts, or generated executables.

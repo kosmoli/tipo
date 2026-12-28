@@ -121,7 +121,7 @@ def main() -> int:
                 raise RuntimeError("Rust source restoration hash mismatch")
 
     for target, expected in (
-        ("module_contract_tests", "13 passed"),
+        ("module_contract_tests", "14 passed"),
         ("module_certificate_tests", "7 passed"),
     ):
         restored = subprocess.run(

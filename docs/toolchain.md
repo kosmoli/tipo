@@ -1,4 +1,4 @@
-# M2.17 toolchain and reproducibility
+# M2.18 toolchain and reproducibility
 
 ## Pinned inputs
 
@@ -10,7 +10,7 @@
 
 ## Build
 
-The M2.17 checker was built with:
+The M2.18 checker was built with:
 
 ```sh
 CARGO_PROFILE_RELEASE_LTO=false \
@@ -26,7 +26,7 @@ the `antt` binary showed `-C overflow-checks=on`.
 Put `antt` on `PATH`, or set `ANTT_BIN` explicitly:
 
 ```sh
-ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_17.sh
+ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_18.sh
 ```
 
 The pinned Rattle/AnTT checkout and release binary are kept outside scratch
@@ -46,6 +46,14 @@ antt type --no-cache Lib.antt finiteWitnessComplete
 antt type --no-cache Lib.antt moduleEvidenceSound
 antt type --no-cache Lib.antt committedModuleArtifactSound
 antt type --no-cache Lib.antt duplicateDeleteNotSafe
+
+Canonical artifact commands:
+
+```sh
+tipo emit-typed-proof-core-proof program.scm proofs/minimal/Lib.antt
+tipo check-typed-proof-core program.scm proofs/minimal/Lib.antt proof.antt
+tipo emit-module-correspondence-proof module.scm contract.scm certificate.json proofs/minimal/Lib.antt
+tipo check-module-correspondence module.scm contract.scm certificate.json proofs/minimal/Lib.antt proof.antt
 ```
 
 The Rust workspace is tested with the stable toolchain available on the host.

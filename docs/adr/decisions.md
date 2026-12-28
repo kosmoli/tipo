@@ -101,3 +101,7 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-095 | Module certificates use a separate versioned schema and bind named typed modules, Ownership IR, coverage, specification, and computational outcomes. |
 | ADR-096 | Declaration contracts execute against authoritative declaration prefixes so earlier globals remain visible and later declarations are excluded. |
 | ADR-097 | AnTT module evidence proves a restricted artifact relation, not module execution, sequential globals, cross-declaration calls, or Rust module correctness. |
+| ADR-098 | M2.18 is canonical artifact correspondence, not an unqualified full-language semantics claim. |
+| ADR-099 | The Typed Core-to-ProofExpr bridge supports the closed M2.14 fragment and explicitly rejects Lambda/Apply, globals, Ref types, and negative integers. |
+| ADR-100 | Module correspondence emits concrete per-witness and closed-run evidence; it does not derive universal FunctionSatisfies or module execution semantics. |
+| ADR-101 | Canonical artifact proof sources require byte-identical regeneration and real AnTT admission; the Rust bridge and emitter remain tested. |

@@ -1,4 +1,4 @@
-# M2.17 AnTT proof
+# M2.18 AnTT proof
 
 `Lib.antt` proves:
 
@@ -83,10 +83,13 @@ The file also contains machine-checked non-vacuity probes:
   finite quantified function-contract artifacts.
 - `ModuleCommitment` / `ModuleEvidence` / `committedModuleArtifactSound`:
   restricted module-certificate artifacts.
+- Canonical generated proofs add typed proof-core runs and module correspondence
+  products over `FunctionRunSafe`, `ContractSemanticSafety`, and
+  `CommittedProofCoreSafety`.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.17 facade checks this file in a fresh temporary project and returns a receipt
-for the requested theorem. M2.17 can generate canonical
+M2.18 facade checks this file in a fresh temporary project and returns a receipt
+for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
 `tipoBorrowLowerSemanticSafety` proofs for structural borrow lowering with
@@ -106,7 +109,9 @@ M2.16 proves finite-domain quantified-contract artifact semantics; the Rust
 contract parser, witness enumerator, function evaluator, and certificate
 pipeline remain tested. M2.17 proves restricted module-certificate artifact
 semantics; module execution, sequential globals, cross-declaration calls, and
-the Rust module certificate pipeline remain tested.
+the Rust module certificate pipeline remain tested. M2.18 generates canonical
+typed proof-core and module correspondence proofs; the Rust bridge, witness
+recorder, proof emitter, and byte-equality checker remain tested.
 
 Machine-check command:
 

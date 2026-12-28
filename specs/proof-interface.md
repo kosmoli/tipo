@@ -1,4 +1,4 @@
-# M2.17 proof interface
+# M2.18 proof interface
 
 ## Top-level checker interface
 
@@ -144,6 +144,30 @@ The restricted artifact relation is proved. Module execution, sequential global
 environments, cross-declaration calls, source elaboration, digest correctness,
 and the Rust module certificate pipeline remain tested.
 
+## M2.18 canonical artifact correspondence
+
+`specs/full-correspondence.md` defines the authoritative Typed Core-to-ProofExpr
+bridge and the module correspondence sidecar. The bridge supports the closed
+M2.14 expression fragment and rejects Lambda/Apply, globals, Ref types, and
+negative integers.
+
+The module sidecar rebuilds M2.17 `ModuleCorrect`, emits concrete
+`FunctionRun`/`FunctionRunSafe`/`ContractSemanticSafety` evidence for every
+canonical Bool/Unit witness, and emits `CommittedProofCoreSafety` for closed
+declarations and supported bodies. Its final theorem is a canonical product of
+the module-certificate digest and all accepted evidence.
+
+```text
+tipoModuleRunCorrespondenceSafety :
+  List Nat ×
+  ContractSemanticSafety ... ×
+  CommittedProofCoreSafety ...
+```
+
+AnTT checks the concrete evidence. The Rust bridge, witness recorder, proof
+emitter, byte-equality checker, module execution semantics, global environments,
+cross-declaration calls, and direct Rust correctness remain tested or deferred.
+
 ## M0.2 theorem
 
 ```text
@@ -212,8 +236,9 @@ erasure. M2.14 proves type preservation, progress, general trace safety, and
 closed-run loan balance for its pure resource fragment. M2.15 adds the
 proof-core artifact schema and soundness projection for canonical run
 certificates. M2.16 adds finite-domain quantified-contract artifact semantics.
-M2.17 adds restricted module-certificate artifact semantics. None of these
-results prove the Rust generator, recorder, interpreter, derivation checker,
-contract checker, module execution semantics, module certificates as executable
-artifacts, C backend erasure, the macro expander, code generation, the external
+M2.17 adds restricted module-certificate artifact semantics. M2.18 adds
+canonical typed proof-core and module correspondence proof generation. None of
+these results prove the Rust generator, recorder, interpreter, derivation
+checker, contract checker, Typed Core-to-ProofExpr bridge, module execution
+semantics, C backend erasure, the macro expander, code generation, the external
 AnTT facade, or full-language canonical correspondence.
