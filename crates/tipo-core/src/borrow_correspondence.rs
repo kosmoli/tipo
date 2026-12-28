@@ -686,7 +686,8 @@ fn encode_expr(
             }
             final_ctx.remove(0);
             let mut ended = body.final_state.clone();
-            let (end_proof, active) = end_loan_proof(loan, &ended.active)?;
+            let (_, active) = end_loan_proof(loan, &ended.active)?;
+            let end_proof = mem_loan_proof(loan, &ended.active)?;
             ended.active = active;
             let mut events = vec![BEvent::BorrowStart(resource, loan)];
             events.extend(body.events);
@@ -730,7 +731,11 @@ fn encode_expr(
                 result: BResult::Unit,
                 final_state: state.clone(),
                 final_ctx: ctx.to_vec(),
-                lowering: format!("bl-read ({}) ({active})", b_at_proof(index, ctx)),
+                lowering: format!(
+                    "bl-read ({}) ({}) ({active})",
+                    b_at_proof(index, ctx),
+                    live_proof(resource, state)?
+                ),
             })
         }
         _ => Err(unsupported(typed)),
@@ -791,26 +796,29 @@ fn prove_events(
         BEvent::Delete(id) => {
             let not_mem = not_mem_proof(*id, &state.deleted)?;
             let no_active = no_active_loan_proof(*id, &state.active)?;
+            let mem_allocated = mem_proof(*id, &state.allocated)?;
             let mut next = state.clone();
             next.deleted.insert(0, *id);
             let (ih, final_state) = prove_events(&next, rest)?;
             (
-                format!("bts-delete ({not_mem}) ({no_active}) ({ih})"),
+                format!("bts-delete ({mem_allocated}) ({not_mem}) ({no_active}) ({ih})"),
                 final_state,
             )
         }
         BEvent::Drop(id) => {
             let not_mem = not_mem_proof(*id, &state.deleted)?;
             let no_active = no_active_loan_proof(*id, &state.active)?;
+            let mem_allocated = mem_proof(*id, &state.allocated)?;
             let mut next = state.clone();
             next.deleted.insert(0, *id);
             let (ih, final_state) = prove_events(&next, rest)?;
             (
-                format!("bts-drop ({not_mem}) ({no_active}) ({ih})"),
+                format!("bts-drop ({mem_allocated}) ({not_mem}) ({no_active}) ({ih})"),
                 final_state,
             )
         }
         BEvent::BorrowStart(resource, loan) => {
+            let mem_allocated = mem_proof(*resource, &state.allocated)?;
             let not_deleted = not_mem_proof(*resource, &state.deleted)?;
             let not_seen = not_mem_loan_proof(*loan, &state.seen)?;
             let mut next = state.clone();
@@ -819,21 +827,26 @@ fn prove_events(
             next.seen.insert(0, (*resource, *loan));
             let (ih, final_state) = prove_events(&next, rest)?;
             (
-                format!("bts-start ({not_deleted}) ({not_seen}) ({ih})"),
+                format!("bts-start ({mem_allocated}) ({not_deleted}) ({not_seen}) ({ih})"),
                 final_state,
             )
         }
         BEvent::BorrowEnd(_, loan) => {
-            let (ended, active) = end_loan_proof(*loan, &state.active)?;
+            let (_, active) = end_loan_proof(*loan, &state.active)?;
+            let ended = mem_loan_proof(*loan, &state.active)?;
             let mut next = state.clone();
             next.active = active;
             let (ih, final_state) = prove_events(&next, rest)?;
             (format!("bts-end ({ended}) ({ih})"), final_state)
         }
-        BEvent::BorrowRead(_, loan) => {
+        BEvent::BorrowRead(resource, loan) => {
+            let not_deleted = not_mem_proof(*resource, &state.deleted)?;
             let active = mem_loan_proof(*loan, &state.active)?;
             let (ih, final_state) = prove_events(state, rest)?;
-            (format!("bts-read ({active}) ({ih})"), final_state)
+            (
+                format!("bts-read ({not_deleted}) ({active}) ({ih})"),
+                final_state,
+            )
         }
     };
     Ok((proof, next))
@@ -1025,7 +1038,7 @@ tipoBorrowFinal = {final_state}
 
 tipoBorrowLower :
   BorrowLower nil tipoBorrowExpr bInitial tipoBorrowTrace tipoBorrowResult tipoBorrowFinal nil
-unfolding append setAtB
+unfolding append setAtB removeLoanId removeLoanIdCons eqDec
 tipoBorrowLower =
   {lowering}
 
@@ -1060,6 +1073,7 @@ tipoBorrowLowerSemanticSafety =
     no-active-loans-nil
     tipoBorrowResultLive
     tipoBorrowAccounted
+    (borrowLowerExecutes tipoBorrowLower)
 "#,
         typed = nat_list(manifest.typed_ir_digest),
         ownership = nat_list(manifest.ownership_ir_digest),

@@ -76,6 +76,9 @@ eqSucInj eq-refl = eq-refl
 natEqSym : {i j : Nat} → NatEq i j → NatEq j i
 natEqSym eq-refl = eq-refl
 
+natEqSuc : {i j : Nat} → NatEq i j → NatEq (suc i) (suc j)
+natEqSuc eq-refl = eq-refl
+
 data EqDec : Nat → Nat → Type 0 where
   eq-yes : {n : Nat} → EqDec n n
   eq-no : {i j : Nat} → (NatEq i j → ⊥) → EqDec i j
@@ -89,6 +92,30 @@ eqDec zero zero = eq-yes
 eqDec zero (suc j) = eq-no (λ h. elim h [ ])
 eqDec (suc i) zero = eq-no (λ h. elim h [ ])
 eqDec (suc i) (suc j) = eqDecSuc (eqDec i j)
+
+eqDecSucRespect :
+  {i j : Nat} {dec : EqDec i j} →
+  Id (EqDec i j) (eqDec i j) dec →
+  Id (EqDec (suc i) (suc j)) (eqDec (suc i) (suc j)) (eqDecSuc dec)
+unfolding eqDec eqDecSuc
+eqDecSucRespect Prim.refl = Prim.refl
+
+eqDecSelf : (id : Nat) → Id (EqDec id id) (eqDec id id) eq-yes
+unfolding eqDec eqDecSuc
+eqDecSelf zero = Prim.refl
+eqDecSelf (suc id) = eqDecSucRespect (eqDecSelf id)
+
+eqDecNo :
+  {i j : Nat} →
+  (neq : NatEq i j → ⊥) →
+  Id (EqDec i j) (eqDec i j) (eq-no neq)
+unfolding eqDec eqDecSuc eqSucInj
+eqDecNo {i = zero} {j = zero} neq = elim (neq eq-refl) [ ]
+eqDecNo {i = zero} {j = suc j} neq = Prim.refl
+eqDecNo {i = suc i} {j = zero} neq = Prim.refl
+eqDecNo {i = suc i} {j = suc j} neq =
+  eqDecSucRespect {i = i} {j = j}
+    (eqDecNo {i = i} {j = j} (λ eq. neq (natEqSuc eq)))
 
 data DecMem : Nat → List Nat → Type 0 where
   dec-mem-yes : {id : Nat} {xs : List Nat} → Mem id xs → DecMem id xs
@@ -814,6 +841,11 @@ notMemConsNe :
 notMemConsNe neq notMem mem-head = elim (neq eq-refl) [ ]
 notMemConsNe neq notMem (mem-tail mem) = notMem mem
 
+notMemTail :
+  {id x : Nat} {xs : List Nat} →
+  NotMem id (cons x xs) → NotMem id xs
+notMemTail notMem = λ mem. notMem (mem-tail mem)
+
 cleanPreservesResultLive :
   {slot slot' : Slot} {v : RVal} {s sf : State} {ops : Ops} →
   Clean slot slot' v ops s sf → LiveRVal v s → LiveRVal v sf
@@ -1105,6 +1137,240 @@ data EndLoan : Nat → List Loan → List Loan → Type 0 where
 data NoActiveLoans : List Loan → Type 0 where
   no-active-loans-nil : NoActiveLoans nil
 
+data MemLoanIdDec : Nat → List Loan → Type 0 where
+  mem-loan-id-dec-yes : {id : Nat} {loans : List Loan} →
+    MemLoanId id loans → MemLoanIdDec id loans
+  mem-loan-id-dec-no : {id : Nat} {loans : List Loan} →
+    NotMemLoanId id loans → MemLoanIdDec id loans
+
+memLoanIdDecCons :
+  {id resource other : Nat} {rest : List Loan} →
+  EqDec id other →
+  MemLoanIdDec id rest →
+  MemLoanIdDec id (cons (mk-loan resource other) rest)
+memLoanIdDecCons eq-yes rest = mem-loan-id-dec-yes mem-loan-id-head
+memLoanIdDecCons (eq-no neq) (mem-loan-id-dec-yes mem) =
+  mem-loan-id-dec-yes (mem-loan-id-tail mem)
+memLoanIdDecCons (eq-no neq) (mem-loan-id-dec-no notMem) =
+  mem-loan-id-dec-no (notMemLoanIdConsNe neq notMem)
+
+memLoanIdDec : (id : Nat) → (loans : List Loan) → MemLoanIdDec id loans
+memLoanIdDec id nil = mem-loan-id-dec-no notMemLoanIdNil
+memLoanIdDec id (cons (mk-loan resource other) rest) =
+  memLoanIdDecCons (eqDec id other) (memLoanIdDec id rest)
+
+data MemLoanResource : Nat → List Loan → Type 0 where
+  mem-loan-resource-head : {resource loan : Nat} {rest : List Loan} →
+    MemLoanResource resource (cons (mk-loan resource loan) rest)
+  mem-loan-resource-tail : {resource r l : Nat} {rest : List Loan} →
+    MemLoanResource resource rest →
+    MemLoanResource resource (cons (mk-loan r l) rest)
+
+data NoActiveLoanDec : Nat → List Loan → Type 0 where
+  no-active-loan-dec-yes : {id : Nat} {loans : List Loan} →
+    NoActiveLoan id loans → NoActiveLoanDec id loans
+  no-active-loan-dec-no : {id : Nat} {loans : List Loan} →
+    MemLoanResource id loans → NoActiveLoanDec id loans
+
+noActiveLoanDecCons :
+  {id resource other : Nat} {rest : List Loan} →
+  EqDec id resource →
+  NoActiveLoanDec id rest →
+  NoActiveLoanDec id (cons (mk-loan resource other) rest)
+noActiveLoanDecCons eq-yes rest =
+  no-active-loan-dec-no mem-loan-resource-head
+noActiveLoanDecCons (eq-no neq) (no-active-loan-dec-yes noActive) =
+  no-active-loan-dec-yes (no-active-loan-cons neq noActive)
+noActiveLoanDecCons (eq-no neq) (no-active-loan-dec-no mem) =
+  no-active-loan-dec-no (mem-loan-resource-tail mem)
+
+noActiveLoanDec : (id : Nat) → (loans : List Loan) → NoActiveLoanDec id loans
+noActiveLoanDec id nil = no-active-loan-dec-yes no-active-loan-nil
+noActiveLoanDec id (cons (mk-loan resource other) rest) =
+  noActiveLoanDecCons (eqDec id resource) (noActiveLoanDec id rest)
+
+removeLoanIdCons :
+  {id resource other : Nat} →
+  EqDec other id → List Loan → List Loan
+removeLoanIdCons eq-yes rest = rest
+removeLoanIdCons {resource = resource} {other = other} (eq-no neq) rest =
+  cons (mk-loan resource other) rest
+
+removeLoanIdConsRespect :
+  {id resource other : Nat} {dec : EqDec other id} {rest : List Loan} →
+  Id (EqDec other id) (eqDec other id) dec →
+  Id (List Loan) (removeLoanIdCons {id = id} {resource = resource} {other = other}
+        (eqDec other id) rest)
+    (removeLoanIdCons {id = id} {resource = resource} {other = other} dec rest)
+removeLoanIdConsRespect Prim.refl = Prim.refl
+
+removeLoanIdConsSelf :
+  {id resource : Nat} {rest : List Loan} →
+  Id (List Loan) (removeLoanIdCons {id = id} {resource = resource} {other = id}
+        (eqDec id id) rest)
+    rest
+unfolding removeLoanIdCons
+removeLoanIdConsSelf {id = id} = removeLoanIdConsRespect (eqDecSelf id)
+
+removeLoanId : (id : Nat) → List Loan → List Loan
+removeLoanId id nil = nil
+removeLoanId id (cons (mk-loan resource other) rest) =
+  removeLoanIdCons {resource = resource} {other = other} (eqDec other id) (removeLoanId id rest)
+
+idTrans :
+  {A : Type 0} {x y z : A} →
+  Id A x y → Id A y z → Id A x z
+idTrans Prim.refl second = second
+
+idSym :
+  {A : Type 0} {x y : A} →
+  Id A x y → Id A y x
+idSym Prim.refl = Prim.refl
+
+consId :
+  {x : Loan} {xs ys : List Loan} →
+  Id (List Loan) xs ys →
+  Id (List Loan) (cons x xs) (cons x ys)
+consId Prim.refl = Prim.refl
+
+memLoanIdHeadOfEq :
+  {id resource other : Nat} {rest : List Loan} →
+  NatEq id other →
+  MemLoanId id (cons (mk-loan resource other) rest)
+memLoanIdHeadOfEq eq-refl = mem-loan-id-head
+
+notMemLoanIdHeadNe :
+  {id resource other : Nat} {rest : List Loan} →
+  NotMemLoanId id (cons (mk-loan resource other) rest) →
+  NatEq id other →
+  ⊥
+notMemLoanIdHeadNe notMem eq = notMem (memLoanIdHeadOfEq eq)
+
+notMemLoanIdTail :
+  {id resource other : Nat} {rest : List Loan} →
+  NotMemLoanId id (cons (mk-loan resource other) rest) →
+  NotMemLoanId id rest
+notMemLoanIdTail notMem = λ mem. notMem (mem-loan-id-tail mem)
+
+removeLoanIdConsNotMem :
+  {id resource other : Nat} {rest : List Loan} →
+  NotMemLoanId id (cons (mk-loan resource other) rest) →
+  Id (List Loan) (removeLoanId id rest) rest →
+  Id (List Loan)
+    (removeLoanIdCons {id = id} {resource = resource} {other = other}
+      (eqDec other id) (removeLoanId id rest))
+    (cons (mk-loan resource other) rest)
+unfolding removeLoanIdCons
+removeLoanIdConsNotMem {id = id} {resource = resource} {other = other} notMem tailEq =
+  idTrans
+    (removeLoanIdConsRespect
+      {dec = eq-no (λ eq. notMemLoanIdHeadNe notMem (natEqSym eq))}
+      (eqDecNo (λ eq. notMemLoanIdHeadNe notMem (natEqSym eq))))
+    (consId tailEq)
+
+removeLoanIdNotMem :
+  {id : Nat} {loans : List Loan} →
+  NotMemLoanId id loans →
+  Id (List Loan) (removeLoanId id loans) loans
+unfolding removeLoanId
+removeLoanIdNotMem {loans = nil} notMem = Prim.refl
+removeLoanIdNotMem {id = id} {loans = cons (mk-loan resource other) rest} notMem =
+  removeLoanIdConsNotMem notMem (removeLoanIdNotMem (notMemLoanIdTail notMem))
+
+data BRemoveLoan : Nat → List Loan → List Loan → Type 0 where
+  b-remove-nil : {id : Nat} {loans : List Loan} →
+    NotMemLoanId id loans →
+    BRemoveLoan id loans loans
+  b-remove-head : {id resource : Nat} {rest out : List Loan} →
+    BRemoveLoan id rest out →
+    BRemoveLoan id (cons (mk-loan resource id) rest) out
+  b-remove-tail : {id resource other : Nat} {rest out : List Loan} →
+    (NatEq id other → ⊥) →
+    BRemoveLoan id rest out →
+    BRemoveLoan id (cons (mk-loan resource other) rest)
+      (cons (mk-loan resource other) out)
+
+bRemoveLoanOutputTransport :
+  {id : Nat} {xs ys zs : List Loan} →
+  Id (List Loan) ys zs →
+  BRemoveLoan id xs ys →
+  BRemoveLoan id xs zs
+bRemoveLoanOutputTransport Prim.refl removed = removed
+
+removeLoanIdSpecTail :
+  {id resource other : Nat} {rest : List Loan} →
+  EqDec other id →
+  BRemoveLoan id rest (removeLoanId id rest) →
+  BRemoveLoan id (cons (mk-loan resource other) rest)
+    (removeLoanIdCons {resource = resource} {other = other}
+      (eqDec other id) (removeLoanId id rest))
+unfolding removeLoanIdCons
+removeLoanIdSpecTail {id = id} {resource = resource} {rest = rest} eq-yes removed =
+  bRemoveLoanOutputTransport
+    (idSym (removeLoanIdConsSelf {id = id} {resource = resource} {rest = removeLoanId id rest}))
+    (b-remove-head removed)
+removeLoanIdSpecTail {id = id} {resource = resource} {other = other} {rest = rest} (eq-no neq) removed =
+  bRemoveLoanOutputTransport
+    (idSym (removeLoanIdConsRespect
+      (eqDecNo {i = other} {j = id} (λ eq. neq eq))))
+    (b-remove-tail (λ eq. neq (natEqSym eq)) removed)
+
+removeLoanIdSpecAux :
+  {id : Nat} → (loans : List Loan) →
+  MemLoanIdDec id loans →
+  BRemoveLoan id loans (removeLoanId id loans)
+unfolding removeLoanId removeLoanIdCons eqDec
+removeLoanIdSpecAux nil (mem-loan-id-dec-yes mem) = elim mem [ ]
+removeLoanIdSpecAux nil (mem-loan-id-dec-no notMem) = b-remove-nil notMem
+removeLoanIdSpecAux {id = id} (cons (mk-loan resource other) rest)
+  (mem-loan-id-dec-yes mem-loan-id-head) =
+  bRemoveLoanOutputTransport
+    (idSym (removeLoanIdConsSelf {id = id} {resource = resource} {rest = removeLoanId id rest}))
+    (b-remove-head (removeLoanIdSpecAux rest (memLoanIdDec id rest)))
+removeLoanIdSpecAux {id = id} (cons (mk-loan resource other) rest)
+  (mem-loan-id-dec-yes (mem-loan-id-tail mem)) =
+  removeLoanIdSpecTail (eqDec other id)
+    (removeLoanIdSpecAux rest (mem-loan-id-dec-yes mem))
+removeLoanIdSpecAux {id = id} (cons (mk-loan resource other) rest)
+  (mem-loan-id-dec-no notMem) =
+  bRemoveLoanOutputTransport (idSym (removeLoanIdNotMem notMem)) (b-remove-nil notMem)
+
+removeLoanIdSpecDec :
+  {id : Nat} {loans : List Loan} →
+  MemLoanIdDec id loans →
+  BRemoveLoan id loans (removeLoanId id loans)
+removeLoanIdSpecDec {loans = loans} decided = removeLoanIdSpecAux loans decided
+
+removeLoanIdSpec :
+  {id : Nat} {loans : List Loan} →
+  MemLoanId id loans →
+  BRemoveLoan id loans (removeLoanId id loans)
+removeLoanIdSpec {loans = loans} mem =
+  removeLoanIdSpecAux loans (mem-loan-id-dec-yes mem)
+
+endLoanHeadToBRemove :
+  {loan resource : Nat} {rest : List Loan} →
+  BRemoveLoan loan (cons (mk-loan resource loan) rest)
+    (removeLoanId loan (cons (mk-loan resource loan) rest))
+unfolding removeLoanId removeLoanIdCons
+endLoanHeadToBRemove {loan = loan} {resource = resource} {rest = rest} =
+  bRemoveLoanOutputTransport
+    (idSym (removeLoanIdConsSelf {id = loan} {resource = resource} {rest = removeLoanId loan rest}))
+    (b-remove-head (removeLoanIdSpecDec (memLoanIdDec loan rest)))
+
+endLoanToBRemove :
+  {id : Nat} {loans out : List Loan} →
+  EndLoan id loans out →
+  BRemoveLoan id loans (removeLoanId id loans)
+unfolding removeLoanId removeLoanIdCons eqDec
+endLoanToBRemove end-loan-head = endLoanHeadToBRemove
+endLoanToBRemove {id = id} (end-loan-tail {resource = resource} {other = other} {rest = rest} neq ended) =
+  bRemoveLoanOutputTransport
+    (idSym (removeLoanIdConsRespect
+      (eqDecNo {i = other} {j = id} (λ eq. neq (natEqSym eq)))))
+    (b-remove-tail neq (endLoanToBRemove ended))
+
+
 record BState : Type 0 where
   nextId : Nat
   nextLoan : Nat
@@ -1122,22 +1388,386 @@ data BEvent : Type 0 where
   borrow-end : Nat → Nat → BEvent
   borrow-read : Nat → Nat → BEvent
 
+data BBool : Type 0 where
+  b-true : BBool
+  b-false : BBool
+
+memBCons : {id x : Nat} → EqDec id x → BBool → BBool
+memBCons eq-yes rest = b-true
+memBCons (eq-no neq) rest = rest
+
+memB : (id : Nat) → List Nat → BBool
+memB id nil = b-false
+memB id (cons x xs) = memBCons (eqDec id x) (memB id xs)
+
+memBConsRespect :
+  {id x : Nat} {xs : List Nat} {dec : EqDec id x} →
+  Id (EqDec id x) (eqDec id x) dec →
+  Id BBool (memBCons (eqDec id x) (memB id xs)) (memBCons dec (memB id xs))
+memBConsRespect Prim.refl = Prim.refl
+
+memBTrueCons :
+  {id x : Nat} {xs : List Nat} →
+  (dec : EqDec id x) →
+  Id BBool (memB id xs) b-true →
+  Id BBool (memBCons dec (memB id xs)) b-true
+unfolding memBCons
+memBTrueCons eq-yes ih = Prim.refl
+memBTrueCons (eq-no neq) ih = ih
+
+memBTrue :
+  {id : Nat} {xs : List Nat} →
+  Mem id xs →
+  Id BBool (memB id xs) b-true
+unfolding memB memBCons
+memBTrue {id = id} mem-head = memBConsRespect (eqDecSelf id)
+memBTrue {id = id} (mem-tail {j = x} mem) = memBTrueCons (eqDec id x) (memBTrue mem)
+
+memBFalseCons :
+  {id x : Nat} {xs : List Nat} →
+  NotMem id (cons x xs) →
+  (dec : EqDec id x) →
+  Id BBool (memB id xs) b-false →
+  Id BBool (memBCons dec (memB id xs)) b-false
+unfolding memBCons memB
+memBFalseCons notMem eq-yes ih = elim (notMem mem-head) [ ]
+memBFalseCons notMem (eq-no neq) ih = ih
+
+memBFalse :
+  {id : Nat} {xs : List Nat} →
+  NotMem id xs →
+  Id BBool (memB id xs) b-false
+unfolding memB
+memBFalse {xs = nil} notMem = Prim.refl
+memBFalse {id = id} {xs = cons x xs} notMem =
+  memBFalseCons notMem (eqDec id x) (memBFalse (notMemTail notMem))
+
+loanMemBCons : {id other : Nat} → EqDec id other → BBool → BBool
+loanMemBCons eq-yes rest = b-true
+loanMemBCons (eq-no neq) rest = rest
+
+loanMemB : (id : Nat) → List Loan → BBool
+loanMemB id nil = b-false
+loanMemB id (cons (mk-loan resource other) rest) =
+  loanMemBCons (eqDec id other) (loanMemB id rest)
+
+loanMemBConsRespect :
+  {id other : Nat} {rest : List Loan} {dec : EqDec id other} →
+  Id (EqDec id other) (eqDec id other) dec →
+  Id BBool (loanMemBCons (eqDec id other) (loanMemB id rest))
+    (loanMemBCons dec (loanMemB id rest))
+loanMemBConsRespect Prim.refl = Prim.refl
+
+loanMemBTrueCons :
+  {id other : Nat} {rest : List Loan} →
+  (dec : EqDec id other) →
+  Id BBool (loanMemB id rest) b-true →
+  Id BBool (loanMemBCons dec (loanMemB id rest)) b-true
+unfolding loanMemBCons
+loanMemBTrueCons eq-yes ih = Prim.refl
+loanMemBTrueCons (eq-no neq) ih = ih
+
+loanMemBTrue :
+  {id : Nat} {loans : List Loan} →
+  MemLoanId id loans →
+  Id BBool (loanMemB id loans) b-true
+unfolding loanMemB loanMemBCons
+loanMemBTrue {id = id} mem-loan-id-head = loanMemBConsRespect (eqDecSelf id)
+loanMemBTrue {id = id} (mem-loan-id-tail {loan = other} mem) =
+  loanMemBTrueCons (eqDec id other) (loanMemBTrue mem)
+
+loanMemBFalseCons :
+  {id resource other : Nat} {rest : List Loan} →
+  NotMemLoanId id (cons (mk-loan resource other) rest) →
+  (dec : EqDec id other) →
+  Id BBool (loanMemB id rest) b-false →
+  Id BBool (loanMemBCons dec (loanMemB id rest)) b-false
+unfolding loanMemBCons loanMemB
+loanMemBFalseCons notMem eq-yes ih = elim (notMem mem-loan-id-head) [ ]
+loanMemBFalseCons notMem (eq-no neq) ih = ih
+
+loanMemBFalse :
+  {id : Nat} {loans : List Loan} →
+  NotMemLoanId id loans →
+  Id BBool (loanMemB id loans) b-false
+unfolding loanMemB
+loanMemBFalse {loans = nil} notMem = Prim.refl
+loanMemBFalse {id = id} {loans = cons (mk-loan resource other) rest} notMem =
+  loanMemBFalseCons notMem (eqDec id other) (loanMemBFalse (notMemLoanIdTail notMem))
+
+noActiveLoanBCons : {id resource : Nat} → EqDec id resource → BBool → BBool
+noActiveLoanBCons eq-yes rest = b-false
+noActiveLoanBCons (eq-no neq) rest = rest
+
+noActiveLoanB : (id : Nat) → List Loan → BBool
+noActiveLoanB id nil = b-true
+noActiveLoanB id (cons (mk-loan resource other) rest) =
+  noActiveLoanBCons (eqDec id resource) (noActiveLoanB id rest)
+
+noActiveLoanBConsRespect :
+  {id resource : Nat} {rest : List Loan} {dec : EqDec id resource} →
+  Id (EqDec id resource) (eqDec id resource) dec →
+  Id BBool (noActiveLoanBCons (eqDec id resource) (noActiveLoanB id rest))
+    (noActiveLoanBCons dec (noActiveLoanB id rest))
+noActiveLoanBConsRespect Prim.refl = Prim.refl
+
+noActiveLoanBTrueCons :
+  {id resource : Nat} {rest : List Loan} →
+  (NatEq id resource → ⊥) →
+  (dec : EqDec id resource) →
+  Id BBool (noActiveLoanB id rest) b-true →
+  Id BBool (noActiveLoanBCons dec (noActiveLoanB id rest)) b-true
+unfolding noActiveLoanBCons
+noActiveLoanBTrueCons neq eq-yes ih = elim (neq eq-refl) [ ]
+noActiveLoanBTrueCons neq (eq-no neq') ih = ih
+
+noActiveLoanBTrue :
+  {id : Nat} {loans : List Loan} →
+  NoActiveLoan id loans →
+  Id BBool (noActiveLoanB id loans) b-true
+unfolding noActiveLoanB
+noActiveLoanBTrue no-active-loan-nil = Prim.refl
+noActiveLoanBTrue {id = id} (no-active-loan-cons {resource = resource} neq noActive) =
+  noActiveLoanBTrueCons neq (eqDec id resource) (noActiveLoanBTrue noActive)
+
+noActiveLoanBFalseCons :
+  {id resource : Nat} {rest : List Loan} →
+  (dec : EqDec id resource) →
+  Id BBool (noActiveLoanB id rest) b-false →
+  Id BBool (noActiveLoanBCons dec (noActiveLoanB id rest)) b-false
+unfolding noActiveLoanBCons
+noActiveLoanBFalseCons eq-yes ih = Prim.refl
+noActiveLoanBFalseCons (eq-no neq) ih = ih
+
+noActiveLoanBFalse :
+  {id : Nat} {loans : List Loan} →
+  MemLoanResource id loans →
+  Id BBool (noActiveLoanB id loans) b-false
+unfolding noActiveLoanB noActiveLoanBCons
+noActiveLoanBFalse {id = id} mem-loan-resource-head = noActiveLoanBConsRespect (eqDecSelf id)
+noActiveLoanBFalse {id = id} (mem-loan-resource-tail {r = resource} mem) =
+  noActiveLoanBFalseCons (eqDec id resource) (noActiveLoanBFalse mem)
+
+data BRawOutcome : Type 0 where
+  b-raw-ok : BState → BRawOutcome
+  b-raw-invalid-free : Nat → BRawOutcome
+  b-raw-double-free : Nat → BRawOutcome
+  b-raw-free-while-borrowed : Nat → BRawOutcome
+  b-raw-use-after-free : Nat → BRawOutcome
+  b-raw-duplicate-loan : Nat → BRawOutcome
+  b-raw-unknown-loan : Nat → BRawOutcome
+  b-raw-invalid-event : Event → BRawOutcome
+
+bRawFreeStep :
+  {s : BState} → Nat → BBool → BBool → BBool → BRawOutcome
+bRawFreeStep id b-false allocated deleted = b-raw-invalid-free id
+bRawFreeStep id b-true b-true deleted = b-raw-double-free id
+bRawFreeStep id b-true b-false b-false = b-raw-free-while-borrowed id
+bRawFreeStep {s = s} id b-true b-false b-true =
+  b-raw-ok (record s { deleted = cons id s.deleted })
+
+bRawStartStep :
+  {s : BState} → Nat → Nat → BBool → BBool → BBool → BRawOutcome
+bRawStartStep resource loan b-false deleted seen = b-raw-use-after-free resource
+bRawStartStep resource loan b-true b-true seen = b-raw-use-after-free resource
+bRawStartStep resource loan b-true b-false b-true = b-raw-duplicate-loan loan
+bRawStartStep {s = s} resource loan b-true b-false b-false =
+  b-raw-ok (record s {
+    nextLoan = suc s.nextLoan;
+    active = cons (mk-loan resource loan) s.active;
+    seen = cons (mk-loan resource loan) s.seen;
+  })
+
+bRawEndStep : {s : BState} → Nat → BBool → BRawOutcome
+bRawEndStep loan b-false = b-raw-unknown-loan loan
+bRawEndStep {s = s} loan b-true = b-raw-ok (record s { active = removeLoanId loan s.active })
+
+bRawReadStep : {s : BState} → Nat → Nat → BBool → BBool → BRawOutcome
+bRawReadStep resource loan b-false deleted = b-raw-unknown-loan loan
+bRawReadStep resource loan b-true b-true = b-raw-use-after-free resource
+bRawReadStep {s = s} resource loan b-true b-false = b-raw-ok s
+
+bRawStep : BEvent → BState → BRawOutcome
+bRawStep (resource-event (ev-allocate id)) s =
+  b-raw-ok (record s { nextId = suc s.nextId; allocated = cons id s.allocated })
+bRawStep (resource-event (ev-delete id)) s =
+  bRawFreeStep {s = s} id (memB id s.allocated) (memB id s.deleted) (noActiveLoanB id s.active)
+bRawStep (resource-event (ev-drop id)) s =
+  bRawFreeStep {s = s} id (memB id s.allocated) (memB id s.deleted) (noActiveLoanB id s.active)
+bRawStep (resource-event (ev-double-delete id)) s = b-raw-invalid-event (ev-double-delete id)
+bRawStep (resource-event (ev-double-drop id)) s = b-raw-invalid-event (ev-double-drop id)
+bRawStep (resource-event (ev-invalid-delete id)) s = b-raw-invalid-event (ev-invalid-delete id)
+bRawStep (resource-event (ev-invalid-drop id)) s = b-raw-invalid-event (ev-invalid-drop id)
+bRawStep (borrow-start resource loan) s =
+  bRawStartStep {s = s} resource loan (memB resource s.allocated) (memB resource s.deleted)
+    (loanMemB loan s.seen)
+bRawStep (borrow-end resource loan) s =
+  bRawEndStep {s = s} loan (loanMemB loan s.active)
+bRawStep (borrow-read resource loan) s =
+  bRawReadStep {s = s} resource loan (loanMemB loan s.active) (memB resource s.deleted)
+
+bRawEvalStep : {s : BState} → BRawOutcome → (BState → BRawOutcome) → BRawOutcome
+bRawEvalStep (b-raw-ok mid) continue = continue mid
+bRawEvalStep (b-raw-invalid-free id) continue = b-raw-invalid-free id
+bRawEvalStep (b-raw-double-free id) continue = b-raw-double-free id
+bRawEvalStep (b-raw-free-while-borrowed id) continue = b-raw-free-while-borrowed id
+bRawEvalStep (b-raw-use-after-free id) continue = b-raw-use-after-free id
+bRawEvalStep (b-raw-duplicate-loan id) continue = b-raw-duplicate-loan id
+bRawEvalStep (b-raw-unknown-loan id) continue = b-raw-unknown-loan id
+bRawEvalStep (b-raw-invalid-event event) continue = b-raw-invalid-event event
+
+bRawEval : List BEvent → BState → BRawOutcome
+bRawEval nil s = b-raw-ok s
+bRawEval (cons event rest) s =
+  bRawEvalStep {s = s} (bRawStep event s) (λ mid. bRawEval rest mid)
+
+abbrev BRawRuns : List BEvent → BState → BRawOutcome → Type 0
+BRawRuns trace s outcome = Id BRawOutcome (bRawEval trace s) outcome
+
+bRawFreeStepRespect :
+  {id : Nat} {s : BState} {allocated deleted active : BBool} →
+  Id BBool allocated b-true →
+  Id BBool deleted b-false →
+  Id BBool active b-true →
+  Id BRawOutcome (bRawFreeStep {s = s} id allocated deleted active)
+    (b-raw-ok (record s { deleted = cons id s.deleted }))
+unfolding bRawFreeStep
+bRawFreeStepRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+bRawFreeOk :
+  {id : Nat} {s : BState} →
+  Mem id s.allocated →
+  NotMem id s.deleted →
+  NoActiveLoan id s.active →
+  Id BRawOutcome (bRawStep (resource-event (ev-delete id)) s)
+    (b-raw-ok (record s { deleted = cons id s.deleted }))
+unfolding bRawStep
+bRawFreeOk memAllocated notDeleted noActive =
+  bRawFreeStepRespect (memBTrue memAllocated) (memBFalse notDeleted)
+    (noActiveLoanBTrue noActive)
+
+bRawDropOk :
+  {id : Nat} {s : BState} →
+  Mem id s.allocated →
+  NotMem id s.deleted →
+  NoActiveLoan id s.active →
+  Id BRawOutcome (bRawStep (resource-event (ev-drop id)) s)
+    (b-raw-ok (record s { deleted = cons id s.deleted }))
+unfolding bRawStep
+bRawDropOk memAllocated notDeleted noActive =
+  bRawFreeStepRespect (memBTrue memAllocated) (memBFalse notDeleted)
+    (noActiveLoanBTrue noActive)
+
+bRawStartStepRespect :
+  {resource loan : Nat} {s : BState} {allocated deleted seen : BBool} →
+  Id BBool allocated b-true →
+  Id BBool deleted b-false →
+  Id BBool seen b-false →
+  Id BRawOutcome (bRawStartStep {s = s} resource loan allocated deleted seen)
+    (b-raw-ok (record s {
+      nextLoan = suc s.nextLoan;
+      active = cons (mk-loan resource loan) s.active;
+      seen = cons (mk-loan resource loan) s.seen;
+    }))
+unfolding bRawStartStep
+bRawStartStepRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+bRawStartOk :
+  {resource loan : Nat} {s : BState} →
+  Mem resource s.allocated →
+  NotMem resource s.deleted →
+  NotMemLoanId loan s.seen →
+  Id BRawOutcome (bRawStep (borrow-start resource loan) s)
+    (b-raw-ok (record s {
+      nextLoan = suc s.nextLoan;
+      active = cons (mk-loan resource loan) s.active;
+      seen = cons (mk-loan resource loan) s.seen;
+    }))
+unfolding bRawStep
+bRawStartOk memAllocated notDeleted notSeen =
+  bRawStartStepRespect (memBTrue memAllocated) (memBFalse notDeleted)
+    (loanMemBFalse notSeen)
+
+bRawEndStepRespect :
+  {loan : Nat} {s : BState} {active : BBool} →
+  Id BBool active b-true →
+  Id BRawOutcome (bRawEndStep {s = s} loan active)
+    (b-raw-ok (record s { active = removeLoanId loan s.active }))
+unfolding bRawEndStep
+bRawEndStepRespect Prim.refl = Prim.refl
+
+bRawEndOk :
+  {resource loan : Nat} {s : BState} →
+  MemLoanId loan s.active →
+  Id BRawOutcome (bRawStep (borrow-end resource loan) s)
+    (b-raw-ok (record s { active = removeLoanId loan s.active }))
+unfolding bRawStep
+bRawEndOk memActive = bRawEndStepRespect (loanMemBTrue memActive)
+
+bRawReadStepRespect :
+  {resource loan : Nat} {s : BState} {active deleted : BBool} →
+  Id BBool active b-true →
+  Id BBool deleted b-false →
+  Id BRawOutcome (bRawReadStep {s = s} resource loan active deleted) (b-raw-ok s)
+unfolding bRawReadStep
+bRawReadStepRespect Prim.refl Prim.refl = Prim.refl
+
+bRawReadOk :
+  {resource loan : Nat} {s : BState} →
+  MemLoanId loan s.active →
+  NotMem resource s.deleted →
+  Id BRawOutcome (bRawStep (borrow-read resource loan) s) (b-raw-ok s)
+unfolding bRawStep
+bRawReadOk memActive notDeleted =
+  bRawReadStepRespect (loanMemBTrue memActive) (memBFalse notDeleted)
+
+bRawEvalStepCongr :
+  {s : BState} {continue : BState → BRawOutcome} {first second : BRawOutcome} →
+  Id BRawOutcome first second →
+  Id BRawOutcome (bRawEvalStep {s = s} first continue)
+    (bRawEvalStep {s = s} second continue)
+bRawEvalStepCongr Prim.refl = Prim.refl
+
+bRawEvalStepRespect :
+  {event : BEvent} {rest : List BEvent} {s mid : BState} {outcome : BRawOutcome} →
+  Id BRawOutcome (bRawStep event s) (b-raw-ok mid) →
+  Id BRawOutcome (bRawEval rest mid) outcome →
+  Id BRawOutcome
+    (bRawEvalStep {s = s} (bRawStep event s) (λ next. bRawEval rest next))
+    outcome
+unfolding bRawEvalStep bRawEval
+bRawEvalStepRespect {rest = rest} {s = s} stepOk ih =
+  idTrans
+    (bRawEvalStepCongr {s = s} {continue = λ next. bRawEval rest next} stepOk)
+    ih
+
+bRawEvalConsOk :
+  {event : BEvent} {rest : List BEvent} {s mid sf : BState} →
+  Id BRawOutcome (bRawStep event s) (b-raw-ok mid) →
+  Id BRawOutcome (bRawEval rest mid) (b-raw-ok sf) →
+  Id BRawOutcome (bRawEval (cons event rest) s) (b-raw-ok sf)
+unfolding bRawEval
+bRawEvalConsOk stepOk ih = bRawEvalStepRespect stepOk ih
+
 data BorrowTraceSafeFrom : BState → List BEvent → BState → Type 0 where
   bts-nil : {s : BState} → BorrowTraceSafeFrom s nil s
   bts-allocate : {s : BState} {id : Nat} {rest : List BEvent} {sf : BState} →
     BorrowTraceSafeFrom (record s { nextId = suc s.nextId; allocated = cons id s.allocated }) rest sf →
     BorrowTraceSafeFrom s (cons (resource-event (ev-allocate id)) rest) sf
   bts-delete : {s : BState} {id : Nat} {rest : List BEvent} {sf : BState} →
+    Mem id s.allocated →
     NotMem id s.deleted →
     NoActiveLoan id s.active →
     BorrowTraceSafeFrom (record s { deleted = cons id s.deleted }) rest sf →
     BorrowTraceSafeFrom s (cons (resource-event (ev-delete id)) rest) sf
   bts-drop : {s : BState} {id : Nat} {rest : List BEvent} {sf : BState} →
+    Mem id s.allocated →
     NotMem id s.deleted →
     NoActiveLoan id s.active →
     BorrowTraceSafeFrom (record s { deleted = cons id s.deleted }) rest sf →
     BorrowTraceSafeFrom s (cons (resource-event (ev-drop id)) rest) sf
   bts-start : {s : BState} {resource loan : Nat} {rest : List BEvent} {sf : BState} →
+    Mem resource s.allocated →
     NotMem resource s.deleted →
     NotMemLoanId loan s.seen →
     BorrowTraceSafeFrom
@@ -1149,12 +1779,13 @@ data BorrowTraceSafeFrom : BState → List BEvent → BState → Type 0 where
       rest
       sf →
     BorrowTraceSafeFrom s (cons (borrow-start resource loan) rest) sf
-  bts-end : {s : BState} {resource loan : Nat} {active : List Loan}
+  bts-end : {s : BState} {resource loan : Nat}
     {rest : List BEvent} {sf : BState} →
-    EndLoan loan s.active active →
-    BorrowTraceSafeFrom (record s { active = active }) rest sf →
+    MemLoanId loan s.active →
+    BorrowTraceSafeFrom (record s { active = removeLoanId loan s.active }) rest sf →
     BorrowTraceSafeFrom s (cons (borrow-end resource loan) rest) sf
   bts-read : {s : BState} {resource loan : Nat} {rest : List BEvent} {sf : BState} →
+    NotMem resource s.deleted →
     MemLoanId loan s.active →
     BorrowTraceSafeFrom s rest sf →
     BorrowTraceSafeFrom s (cons (borrow-read resource loan) rest) sf
@@ -1189,16 +1820,80 @@ borrowTraceSafeSound :
 borrowTraceSafeSound bts-nil = bnd-nil
 borrowTraceSafeSound (bts-allocate ih) =
   bnd-allocate (borrowTraceSafeSound ih)
-borrowTraceSafeSound (bts-delete notMem active ih) =
+borrowTraceSafeSound (bts-delete memAllocated notMem active ih) =
   bnd-delete notMem (borrowTraceSafeSound ih)
-borrowTraceSafeSound (bts-drop notMem active ih) =
+borrowTraceSafeSound (bts-drop memAllocated notMem active ih) =
   bnd-drop notMem (borrowTraceSafeSound ih)
-borrowTraceSafeSound (bts-start notDeleted notSeen ih) =
+borrowTraceSafeSound (bts-start memAllocated notDeleted notSeen ih) =
   bnd-borrow-start (borrowTraceSafeSound ih)
-borrowTraceSafeSound (bts-end ended ih) =
+borrowTraceSafeSound (bts-end memActive ih) =
   bnd-borrow-end (borrowTraceSafeSound ih)
-borrowTraceSafeSound (bts-read active ih) =
+borrowTraceSafeSound (bts-read notDeleted active ih) =
   bnd-borrow-read (borrowTraceSafeSound ih)
+
+bRawAllocateOk :
+  {id : Nat} {s : BState} →
+  Id BRawOutcome (bRawStep (resource-event (ev-allocate id)) s)
+    (b-raw-ok (record s { nextId = suc s.nextId; allocated = cons id s.allocated }))
+unfolding bRawStep
+bRawAllocateOk = Prim.refl
+
+bSafeTraceExecutes :
+  {s sf : BState} {trace : List BEvent} →
+  BorrowTraceSafeFrom s trace sf →
+  Id BRawOutcome (bRawEval trace s) (b-raw-ok sf)
+unfolding bRawStep bRawEval
+bSafeTraceExecutes {s = s} bts-nil = Prim.refl
+bSafeTraceExecutes (bts-allocate {s = s} {id = id} ih) =
+  bRawEvalConsOk {event = resource-event (ev-allocate id)}
+    (bRawAllocateOk {id = id} {s = s}) (bSafeTraceExecutes ih)
+bSafeTraceExecutes (bts-delete {s = s} {id = id} memAllocated notDeleted noActive ih) =
+  bRawEvalConsOk {event = resource-event (ev-delete id)}
+    (bRawFreeOk memAllocated notDeleted noActive) (bSafeTraceExecutes ih)
+bSafeTraceExecutes (bts-drop {s = s} {id = id} memAllocated notDeleted noActive ih) =
+  bRawEvalConsOk {event = resource-event (ev-drop id)}
+    (bRawDropOk memAllocated notDeleted noActive) (bSafeTraceExecutes ih)
+bSafeTraceExecutes (bts-start {s = s} {resource = resource} {loan = loan} memAllocated notDeleted notSeen ih) =
+  bRawEvalConsOk {event = borrow-start resource loan}
+    (bRawStartOk memAllocated notDeleted notSeen) (bSafeTraceExecutes ih)
+bSafeTraceExecutes (bts-end {s = s} {resource = resource} {loan = loan} memActive ih) =
+  bRawEvalConsOk {event = borrow-end resource loan}
+    (bRawEndOk {resource = resource} memActive) (bSafeTraceExecutes ih)
+bSafeTraceExecutes (bts-read {s = s} {resource = resource} {loan = loan} notDeleted memActive ih) =
+  bRawEvalConsOk {event = borrow-read resource loan}
+    (bRawReadOk memActive notDeleted) (bSafeTraceExecutes ih)
+
+bRawTotal : List BEvent → BState → BRawOutcome
+bRawTotal trace s = bRawEval trace s
+
+bRawBadDelete :
+  Id BRawOutcome
+    (bRawEval (cons (resource-event (ev-delete zero)) nil) bInitial)
+    (b-raw-invalid-free zero)
+unfolding bRawEval bRawStep bRawFreeStep memB bRawEvalStep
+bRawBadDelete = Prim.refl
+
+bRawBadEnd :
+  Id BRawOutcome
+    (bRawEval (cons (borrow-end zero zero) nil) bInitial)
+    (b-raw-unknown-loan zero)
+unfolding bRawEval bRawStep bRawEndStep loanMemB bRawEvalStep
+bRawBadEnd = Prim.refl
+
+bRawBadRead :
+  Id BRawOutcome
+    (bRawEval (cons (borrow-read zero zero) nil) bInitial)
+    (b-raw-unknown-loan zero)
+unfolding bRawEval bRawStep bRawReadStep loanMemB bRawEvalStep
+bRawBadRead = Prim.refl
+
+bBadTraceNotSafe :
+  BNoDuplicateFreeFrom nil
+    (cons (resource-event (ev-delete zero))
+      (cons (resource-event (ev-delete zero)) nil)) →
+  ⊥
+bBadTraceNotSafe (bnd-delete notMem (bnd-delete notMemAgain ih)) =
+  notMemAgain mem-head
 
 data CommittedBorrowSemanticSafety :
   ProgramCommitment → List BEvent → BState → Type 0 where
@@ -1660,7 +2355,7 @@ data BorrowLower :
       (setAtB index (b-slot-deleted id) ctx)
   bl-with-borrow : {ctx : List BSlot} {s mid sf : BState}
     {index resource loan : Nat} {body : BExpr} {v : BVal}
-    {t1 t2 : List BEvent} {outer : List BSlot} {active : List Loan} →
+    {t1 t2 : List BEvent} {outer : List BSlot} →
     BAt index ctx (b-slot-owned resource) →
     BLive resource s →
     NatEq loan s.nextLoan →
@@ -1678,14 +2373,15 @@ data BorrowLower :
       v
       mid
       (cons (b-slot-borrowed resource loan) outer) →
-    EndLoan loan mid.active active →
+    MemLoanId loan mid.active →
     BorrowLower ctx (b-with-borrow index loan body) s
       (cons (borrow-start resource loan) (append BEvent t1 (cons (borrow-end resource loan) nil)))
       v
-      (record mid { active = active })
+      (record mid { active = removeLoanId loan mid.active })
       outer
   bl-read : {ctx : List BSlot} {s : BState} {index resource loan : Nat} →
     BAt index ctx (b-slot-borrowed resource loan) →
+    BLive resource s →
     MemLoanId loan s.active →
     BorrowLower ctx (b-read index) s
       (cons (borrow-read resource loan) nil) b-r-unit s ctx
@@ -1699,16 +2395,16 @@ unfolding append
 borrowTraceSafeAppend bts-nil second = second
 borrowTraceSafeAppend (bts-allocate ih) second =
   bts-allocate (borrowTraceSafeAppend ih second)
-borrowTraceSafeAppend (bts-delete notMem active ih) second =
-  bts-delete notMem active (borrowTraceSafeAppend ih second)
-borrowTraceSafeAppend (bts-drop notMem active ih) second =
-  bts-drop notMem active (borrowTraceSafeAppend ih second)
-borrowTraceSafeAppend (bts-start notDeleted notSeen ih) second =
-  bts-start notDeleted notSeen (borrowTraceSafeAppend ih second)
-borrowTraceSafeAppend (bts-end ended ih) second =
-  bts-end ended (borrowTraceSafeAppend ih second)
-borrowTraceSafeAppend (bts-read active ih) second =
-  bts-read active (borrowTraceSafeAppend ih second)
+borrowTraceSafeAppend (bts-delete memAllocated notMem active ih) second =
+  bts-delete memAllocated notMem active (borrowTraceSafeAppend ih second)
+borrowTraceSafeAppend (bts-drop memAllocated notMem active ih) second =
+  bts-drop memAllocated notMem active (borrowTraceSafeAppend ih second)
+borrowTraceSafeAppend (bts-start memAllocated notDeleted notSeen ih) second =
+  bts-start memAllocated notDeleted notSeen (borrowTraceSafeAppend ih second)
+borrowTraceSafeAppend (bts-end memActive ih) second =
+  bts-end memActive (borrowTraceSafeAppend ih second)
+borrowTraceSafeAppend (bts-read notDeleted active ih) second =
+  bts-read notDeleted active (borrowTraceSafeAppend ih second)
 
 bCleanSafe :
   {original body : BSlot} {v : BVal} {s sf : BState} {trace : List BEvent} →
@@ -1718,7 +2414,7 @@ bCleanSafe b-clean-moved = bts-nil
 bCleanSafe b-clean-deleted = bts-nil
 bCleanSafe b-clean-keep = bts-nil
 bCleanSafe (b-clean-drop different live noActive) =
-  bts-drop live.1 noActive bts-nil
+  bts-drop live.0 live.1 noActive bts-nil
 
 bDiscardSafe :
   {v : BVal} {s sf : BState} {trace : List BEvent} →
@@ -1726,7 +2422,7 @@ bDiscardSafe :
   BorrowTraceSafeFrom s trace sf
 bDiscardSafe b-discard-unit = bts-nil
 bDiscardSafe (b-discard-handle live noActive) =
-  bts-drop live.1 noActive bts-nil
+  bts-drop live.0 live.1 noActive bts-nil
 
 borrowLowerTraceSafe :
   {ctx sfCtx : List BSlot} {e : BExpr} {s sf : BState}
@@ -1746,16 +2442,16 @@ borrowLowerTraceSafe (bl-begin first discard second) =
     (borrowTraceSafeAppend (bDiscardSafe discard) (borrowLowerTraceSafe second))
 borrowLowerTraceSafe (bl-move at live) = bts-nil
 borrowLowerTraceSafe (bl-delete at live noActive) =
-  bts-delete live.1 noActive bts-nil
-borrowLowerTraceSafe (bl-with-borrow at live fresh notSeen noBorrow body ended) =
+  bts-delete live.0 live.1 noActive bts-nil
+borrowLowerTraceSafe (bl-with-borrow at live fresh notSeen noBorrow body memActive) =
   bts-start
+    live.0
     live.1
     notSeen
     (borrowTraceSafeAppend
       (borrowLowerTraceSafe body)
-      (bts-end ended bts-nil))
-borrowLowerTraceSafe (bl-read at active) =
-  bts-read active bts-nil
+      (bts-end memActive bts-nil))
+borrowLowerTraceSafe (bl-read at live active) = bts-read live.1 active bts-nil
 
 borrowLowerResultLive :
   {ctx sfCtx : List BSlot} {e : BExpr} {s sf : BState}
@@ -1777,9 +2473,9 @@ borrowLowerResultLive (bl-begin first discard second) =
   borrowLowerResultLive second
 borrowLowerResultLive (bl-move at live) = b-live-handle live
 borrowLowerResultLive (bl-delete at live noActive) = b-live-unit
-borrowLowerResultLive (bl-with-borrow at live fresh notSeen noBorrow body ended) =
+borrowLowerResultLive (bl-with-borrow at live fresh notSeen noBorrow body memActive) =
   bLiveAfterEnd (borrowLowerResultLive body)
-borrowLowerResultLive (bl-read at active) = b-live-unit
+borrowLowerResultLive (bl-read at live active) = b-live-unit
 
 bMemAppendNilCaseAux :
   {x : Nat} → (xs : List Nat) →
@@ -1900,10 +2596,10 @@ borrowLowerAccountedComplete input (bl-move at live) =
 borrowLowerAccountedComplete {ctx = ctx} input (bl-delete {s = s} {index = index} {id = id} at live noActive) =
   bCompleteWeaken (λ x mem. memAppendLeft mem)
     (bCompleteWeakenOwnedIdsDelete at (bCompleteDelete {id = id} input))
-borrowLowerAccountedComplete input (bl-with-borrow {s = s} {mid = mid} {active = active} at live fresh notSeen noBorrow body ended) =
-  bCompleteAfterEnd {s = mid} {active = active}
+borrowLowerAccountedComplete input (bl-with-borrow {s = s} {mid = mid} {loan = loan} at live fresh notSeen noBorrow body memActive) =
+  bCompleteAfterEnd {s = mid} {active = removeLoanId loan mid.active}
     (borrowLowerAccountedComplete input body)
-borrowLowerAccountedComplete input (bl-read at active) =
+borrowLowerAccountedComplete input (bl-read at live active) =
   bCompleteWeaken (λ x mem. memAppendLeft mem) input
 
 borrowLowerAccounted :
@@ -1917,6 +2613,14 @@ borrowLowerAccounted input lowering =
   bAccountedCompleteSteps
     (borrowLowerAccountedComplete (bAccountedStepsComplete input) lowering)
 
+borrowLowerExecutes :
+  {ctx sfCtx : List BSlot} {e : BExpr} {s sf : BState}
+  {trace : List BEvent} {v : BVal} →
+  BorrowLower ctx e s trace v sf sfCtx →
+  BRawRuns trace s (b-raw-ok sf)
+borrowLowerExecutes lowering =
+  bSafeTraceExecutes (borrowLowerTraceSafe lowering)
+
 data CommittedBorrowLowerSemanticSafety :
   ProgramCommitment → BExpr → List BEvent → BVal → BState → Type 0 where
   committed-borrow-lower-safe :
@@ -1927,4 +2631,5 @@ data CommittedBorrowLowerSemanticSafety :
     NoActiveLoans sf.active →
     BLiveRVal v sf →
     BAccounted (escapeB v) sf.allocated sf.deleted →
+    BRawRuns trace bInitial (b-raw-ok sf) →
     CommittedBorrowLowerSemanticSafety commitment expr trace v sf
