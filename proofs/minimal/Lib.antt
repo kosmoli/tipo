@@ -4159,3 +4159,288 @@ tipoBadReadNoProofCoreSafety :
   ⊥
 tipoBadReadNoProofCoreSafety cert =
   tBadReadNotSafe (proofCoreRunSafe cert).0
+
+-- M2.16 finite quantified function contracts.
+data FiniteValueOf : TType → TValue → Type 0 where
+  finite-bool-false-of : FiniteValueOf tt-bool (tv-bool b-false)
+  finite-bool-true-of : FiniteValueOf tt-bool (tv-bool b-true)
+  finite-unit-of : FiniteValueOf tt-unit tv-unit
+
+data AllFinite : TType → (TValue → Type 0) → Type 1 where
+  all-finite-bool : {predicate : TValue → Type 0} →
+    predicate (tv-bool b-false) →
+    predicate (tv-bool b-true) →
+    AllFinite tt-bool predicate
+  all-finite-unit : {predicate : TValue → Type 0} →
+    predicate tv-unit →
+    AllFinite tt-unit predicate
+
+finiteComplete :
+  {ty : TType} {predicate : TValue → Type 0} →
+  AllFinite ty predicate →
+  {value : TValue} → FiniteValueOf ty value → predicate value
+finiteComplete (all-finite-bool falseProof trueProof) finite-bool-false-of = falseProof
+finiteComplete (all-finite-bool falseProof trueProof) finite-bool-true-of = trueProof
+finiteComplete (all-finite-unit unitProof) finite-unit-of = unitProof
+
+data FunctionContract (Argument Result : Type 0) : Type 1 where
+  mk-function-contract :
+    (Argument → Type 0) →
+    (Argument → Result → Type 0) →
+    FunctionContract Argument Result
+
+contractPre : {Argument Result : Type 0} →
+  FunctionContract Argument Result → Argument → Type 0
+contractPre (mk-function-contract pre post) = pre
+
+contractPost : {Argument Result : Type 0} →
+  FunctionContract Argument Result → Argument → Result → Type 0
+contractPost (mk-function-contract pre post) = post
+
+abbrev FiniteSatisfies :
+  (TValue → TValue → Type 0) →
+  FunctionContract TValue TValue →
+  TType → Type 0
+FiniteSatisfies behavior contract argumentType =
+  (argument : TValue) → FiniteValueOf argumentType argument →
+  contractPre contract argument →
+  (result : TValue) → behavior argument result → contractPost contract argument result
+
+data FunctionRun :
+  TExpr → TType → TType → TBinding → TValue → BState →
+  List BEvent → TValue → BState → List TSlot → Type 0 where
+  function-run :
+    {body : TExpr} {argumentType resultType : TType} {binding : TBinding}
+    {argument : TValue} {s : BState} {events : List BEvent}
+    {value : TValue} {sf : BState} {ctx : List TSlot} {slot : TSlot} →
+    TConfigHasType (tc-eval (cons slot nil) body s nil) resultType →
+    TLetBinding argumentType binding →
+    TValueSlot argument binding slot →
+    TCtxConsistent (cons slot nil) s →
+    TSteps (tc-eval (cons slot nil) body s nil) events (tc-done ctx value sf nil) →
+    FunctionRun body argumentType resultType binding argument s events value sf ctx
+
+abbrev FunctionBehavior :
+  TExpr → TType → TType → TBinding → TValue → TValue → Type 0
+FunctionBehavior body argumentType resultType binding argument value =
+  (s : BState) → (events : List BEvent) → (sf : BState) → (ctx : List TSlot) →
+  FunctionRun body argumentType resultType binding argument s events value sf ctx
+
+abbrev FunctionSatisfies :
+  TExpr → TType → TType → TBinding →
+  FunctionContract TValue TValue → Type 0
+FunctionSatisfies body argumentType resultType binding contract =
+  (argument : TValue) → FiniteValueOf argumentType argument →
+  contractPre contract argument →
+  (s : BState) → (events : List BEvent) → (sf : BState) → (ctx : List TSlot) →
+  (value : TValue) →
+  FunctionRun body argumentType resultType binding argument s events value sf ctx →
+  contractPost contract argument value
+
+data FunctionRunSafe :
+  TExpr → TType → TType → TBinding → TValue → BState →
+  List BEvent → TValue → BState → Type 0 where
+  function-run-safe :
+    {body : TExpr} {argumentType resultType : TType} {binding : TBinding}
+    {argument : TValue} {s sf : BState} {events : List BEvent} {value : TValue}
+    {ctx : List TSlot} →
+    FunctionRun body argumentType resultType binding argument s events value sf ctx →
+    BorrowTraceSafeFrom s events sf →
+    BNoDuplicateFreeFrom s.deleted events →
+    BRawRuns events s (b-raw-ok sf) →
+    TValueHasType value resultType →
+    TValueLive value sf →
+    TStateWellFormed sf →
+    NoActiveLoans sf.active →
+    FunctionRunSafe body argumentType resultType binding argument s events value sf
+
+data ContractSemanticSafety :
+  TExpr → TType → TType → TBinding →
+  FunctionContract TValue TValue → TValue → BState →
+  List BEvent → TValue → BState → Type 1 where
+  contract-semantic-safe :
+    {body : TExpr} {argumentType resultType : TType} {binding : TBinding}
+    {contract : FunctionContract TValue TValue} {argument : TValue}
+    {s sf : BState} {events : List BEvent} {value : TValue} →
+    FunctionRunSafe body argumentType resultType binding argument s events value sf →
+    contractPre contract argument →
+    contractPost contract argument value →
+    ContractSemanticSafety body argumentType resultType binding contract
+      argument s events value sf
+
+tStepsPreserveSafe :
+  {before after : TConfig} {events : List BEvent} →
+  TSafeConfig before → TSteps before events after → TSafeConfig after
+tStepsPreserveSafe safe t-steps-nil = safe
+tStepsPreserveSafe safe (t-steps-cons step rest) =
+  tStepsPreserveSafe (tStepSafe safe step).1 rest
+
+tDoneValueHasType :
+  {ctx : List TSlot} {value : TValue} {sf : BState} {result : TType} →
+  TConfigHasType (tc-done ctx value sf nil) result → TValueHasType value result
+tDoneValueHasType (tc-has-done valueTy kst-nil) = valueTy
+
+tSafeDoneWellFormed :
+  {ctx : List TSlot} {value : TValue} {s : BState} {kont : List TCont} →
+  TSafeConfig (tc-done ctx value s kont) → TStateWellFormed s
+tSafeDoneWellFormed (tsafe-done wellFormed live) = wellFormed
+
+tSafeDoneValueLive :
+  {ctx : List TSlot} {value : TValue} {s : BState} {kont : List TCont} →
+  TSafeConfig (tc-done ctx value s kont) → TValueLive value s
+tSafeDoneValueLive (tsafe-done wellFormed live) = live
+
+functionRunSafety :
+  {body : TExpr} {argumentType resultType : TType} {binding : TBinding}
+  {argument : TValue} {s sf : BState} {events : List BEvent}
+  {value : TValue} {ctx : List TSlot} →
+  FunctionRun body argumentType resultType binding argument s events value sf ctx →
+  TStateWellFormed s →
+  NoActiveLoans s.active →
+  FunctionRunSafe body argumentType resultType binding argument s events value sf
+unfolding tConfigState tConfigKont tConfigActive
+functionRunSafety (function-run typed letBinding valueSlot consistent steps) wellFormed noActive =
+  let safeBefore = tsafe-eval wellFormed in
+  let safeAfter = tStepsPreserveSafe safeBefore steps in
+  let traceSafe = tStepsTraceSafe typed safeBefore steps in
+  function-run-safe
+    (function-run typed letBinding valueSlot consistent steps)
+    traceSafe
+    (borrowTraceSafeSound traceSafe)
+    (bSafeTraceExecutes traceSafe)
+    (tDoneValueHasType (tStepsPreserveType typed steps))
+    (tSafeDoneValueLive safeAfter)
+    (tSafeDoneWellFormed safeAfter)
+    (tKontNilNoActive
+      (tStepsPreserveKontState safeBefore (kts-nil noActive) steps))
+
+functionContractSemanticSafety :
+  {body : TExpr} {argumentType resultType : TType} {binding : TBinding}
+  {contract : FunctionContract TValue TValue} {argument : TValue}
+  {s sf : BState} {events : List BEvent} {value : TValue} {ctx : List TSlot} →
+  FunctionSatisfies body argumentType resultType binding contract →
+  FiniteValueOf argumentType argument →
+  contractPre contract argument →
+  FunctionRun body argumentType resultType binding argument s events value sf ctx →
+  TStateWellFormed s →
+  NoActiveLoans s.active →
+  ContractSemanticSafety body argumentType resultType binding contract
+    argument s events value sf
+functionContractSemanticSafety {argument = argument}
+    {s = s} {sf = sf} {events = events} {value = value} {ctx = ctx}
+    satisfies finite pre run wellFormed noActive =
+  let safe = functionRunSafety run wellFormed noActive in
+  let post = satisfies argument finite pre s events sf ctx value run in
+  contract-semantic-safe safe pre post
+
+abbrev boolIdentityBody : TExpr
+boolIdentityBody = t-var zero
+
+boolIdentityRunFalse :
+  FunctionRun boolIdentityBody tt-bool tt-bool tb-bool (tv-bool b-false)
+    bInitial nil (tv-bool b-false) bInitial (cons (ts-bool b-false) nil)
+unfolding tBindings tbType append tsBinding
+boolIdentityRunFalse =
+  function-run
+    (tc-has-eval (th-var t-at-zero t-readable-bool) kst-nil)
+    t-let-binding-bool
+    t-value-slot-bool
+    (tctx-bool tctx-nil)
+    (t-steps-cons (t-step-var t-at-zero t-slot-value-bool) t-steps-nil)
+
+boolIdentityRunTrue :
+  FunctionRun boolIdentityBody tt-bool tt-bool tb-bool (tv-bool b-true)
+    bInitial nil (tv-bool b-true) bInitial (cons (ts-bool b-true) nil)
+unfolding tBindings tbType append tsBinding
+boolIdentityRunTrue =
+  function-run
+    (tc-has-eval (th-var t-at-zero t-readable-bool) kst-nil)
+    t-let-binding-bool
+    t-value-slot-bool
+    (tctx-bool tctx-nil)
+    (t-steps-cons (t-step-var t-at-zero t-slot-value-bool) t-steps-nil)
+
+unitConstantRun :
+  FunctionRun (t-int zero) tt-unit tt-int tb-unit tv-unit
+    bInitial nil (tv-int zero) bInitial (cons ts-unit nil)
+unfolding append
+unitConstantRun =
+  function-run
+    (tc-has-eval th-int kst-nil)
+    t-let-binding-unit
+    t-value-slot-unit
+    (tctx-unit tctx-nil)
+    (t-steps-cons t-step-int t-steps-nil)
+
+abbrev boolIdentityContract : FunctionContract TValue TValue
+boolIdentityContract =
+  mk-function-contract (λ argument. NatEq zero zero)
+    (λ argument result. NatEq zero zero)
+
+abbrev unitConstantContract : FunctionContract TValue TValue
+unitConstantContract =
+  mk-function-contract (λ argument. NatEq zero zero)
+    (λ argument result. NatEq zero zero)
+
+boolIdentitySatisfies :
+  FunctionSatisfies boolIdentityBody tt-bool tt-bool tb-bool boolIdentityContract
+unfolding contractPost
+boolIdentitySatisfies argument finite pre s events sf ctx value run = eq-refl
+
+unitConstantSatisfies :
+  FunctionSatisfies (t-int zero) tt-unit tt-int tb-unit unitConstantContract
+unfolding contractPost
+unitConstantSatisfies argument finite pre s events sf ctx value run = eq-refl
+
+boolIdentityRunSafeFalse :
+  FunctionRunSafe boolIdentityBody tt-bool tt-bool tb-bool (tv-bool b-false)
+    bInitial nil (tv-bool b-false) bInitial
+boolIdentityRunSafeFalse =
+  functionRunSafety boolIdentityRunFalse tInitialWellFormed no-active-loans-nil
+
+boolIdentityRunSafeTrue :
+  FunctionRunSafe boolIdentityBody tt-bool tt-bool tb-bool (tv-bool b-true)
+    bInitial nil (tv-bool b-true) bInitial
+boolIdentityRunSafeTrue =
+  functionRunSafety boolIdentityRunTrue tInitialWellFormed no-active-loans-nil
+
+unitConstantRunSafe :
+  FunctionRunSafe (t-int zero) tt-unit tt-int tb-unit tv-unit
+    bInitial nil (tv-int zero) bInitial
+unitConstantRunSafe =
+  functionRunSafety unitConstantRun tInitialWellFormed no-active-loans-nil
+
+boolIdentityContractSafe :
+  ContractSemanticSafety boolIdentityBody tt-bool tt-bool tb-bool
+    boolIdentityContract (tv-bool b-true) bInitial nil (tv-bool b-true) bInitial
+unfolding contractPre
+boolIdentityContractSafe =
+  functionContractSemanticSafety boolIdentitySatisfies finite-bool-true-of eq-refl
+    boolIdentityRunTrue tInitialWellFormed no-active-loans-nil
+
+unitConstantContractSafe :
+  ContractSemanticSafety (t-int zero) tt-unit tt-int tb-unit
+    unitConstantContract tv-unit bInitial nil (tv-int zero) bInitial
+unfolding contractPre
+unitConstantContractSafe =
+  functionContractSemanticSafety unitConstantSatisfies finite-unit-of eq-refl
+    unitConstantRun tInitialWellFormed no-active-loans-nil
+
+boolFiniteWitness : AllFinite tt-bool (λ value. NatEq zero zero)
+boolFiniteWitness = all-finite-bool eq-refl eq-refl
+
+unitFiniteWitness : AllFinite tt-unit (λ value. NatEq zero zero)
+unitFiniteWitness = all-finite-unit eq-refl
+
+abbrev falsePostContract : FunctionContract TValue TValue
+falsePostContract =
+  mk-function-contract (λ argument. NatEq zero zero)
+    (λ argument result. ⊥)
+
+falsePostNoSatisfies :
+  FunctionSatisfies boolIdentityBody tt-bool tt-bool tb-bool falsePostContract → ⊥
+unfolding contractPre contractPost
+falsePostNoSatisfies satisfies =
+  satisfies (tv-bool b-true) finite-bool-true-of eq-refl
+    bInitial nil bInitial (cons (ts-bool b-true) nil) (tv-bool b-true)
+    boolIdentityRunTrue

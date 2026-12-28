@@ -78,10 +78,11 @@ only when its function type and all finite witnesses pass.
 
 AnTT defines:
 
-- `FiniteValue` and the complete `Bool`/`Unit` witness list;
+- `FiniteValueOf` and the complete `Bool`/`Unit` witness lists;
 - `FunctionContract A R` with pre/post predicates;
-- `FiniteSatisfies` for quantified finite-domain behavior;
+- `FiniteSatisfies` for denotational finite-domain behavior;
 - `FunctionRun` and `FunctionBehavior` over the M2.14 typed expression machine;
+- `FunctionSatisfies`, a direct per-run quantified contract predicate;
 - `FunctionRunSafe` and `ContractSemanticSafety`;
 - a completeness theorem converting exhaustive finite witness evidence into
   `FiniteSatisfies`.
