@@ -63,6 +63,7 @@ fn program_correct_derives_semantic_safety() {
     assert!(safety.runtime_type_safe);
     assert!(safety.terminal_resources_match);
     assert!(safety.specification_satisfied);
+    assert!(safety.effect_safe);
     assert!(safety.all());
 }
 
@@ -87,6 +88,7 @@ fn erasure_preserves_computational_evidence() {
         erased.computational_digest,
         report.erased.computational_digest
     );
+    assert_eq!(erased.effect_ir_digest, report.erased.effect_ir_digest);
     assert!(report.trace_equal);
     assert!(report.result_equal);
     assert!(report.terminal_state_equal);
@@ -135,6 +137,11 @@ fn semantic_safety_projection_rejects_corrupted_evidence() {
     let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
     correct.contract_report.ensure_satisfied = false;
     assert!(!derive_semantic_safety(&correct).specification_satisfied);
+    assert!(!derive_semantic_safety(&correct).all());
+
+    let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    correct.effect_ir = tipo_core::EffectIr::infer_expr(&typed("(unit)"));
+    assert!(!derive_semantic_safety(&correct).effect_safe);
     assert!(!derive_semantic_safety(&correct).all());
 }
 

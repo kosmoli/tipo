@@ -108,6 +108,21 @@ fn tampered_binding_digest_is_rejected() {
 }
 
 #[test]
+fn tampered_binding_effect_digest_is_rejected() {
+    let typed = typed("(let ((h (new-handle))) (unit))");
+    let contract = contract();
+    let env = Env::default();
+    let config = fake_checker("SemanticSafety");
+    let mut cert =
+        generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM).unwrap();
+    cert.antt_binding.as_mut().unwrap().effect_ir_digest[0] ^= 0xff;
+    assert!(matches!(
+        check_certificate_with_antt(&typed, &env, &contract, &cert, &config, PROOF, THEOREM),
+        Err(CertificateError::AnttBindingMismatch(_))
+    ));
+}
+
+#[test]
 fn tampered_receipt_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
