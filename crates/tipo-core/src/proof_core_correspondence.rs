@@ -80,7 +80,7 @@ fn render_nat_list(items: &[u64]) -> String {
     render_list(&items.iter().map(|item| nat(*item)).collect::<Vec<_>>())
 }
 
-fn render_type(ty: ProofType) -> String {
+pub(crate) fn render_type(ty: ProofType) -> String {
     match ty {
         ProofType::Unit => "tt-unit".into(),
         ProofType::Bool => "tt-bool".into(),
@@ -98,7 +98,7 @@ fn render_bool(value: bool) -> &'static str {
     }
 }
 
-fn render_value(value: &ProofValue) -> String {
+pub(crate) fn render_value(value: &ProofValue) -> String {
     match value {
         ProofValue::Unit => "tv-unit".into(),
         ProofValue::Bool(value) => format!("(tv-bool {})", render_bool(*value)),
@@ -107,7 +107,7 @@ fn render_value(value: &ProofValue) -> String {
     }
 }
 
-fn render_expr(expr: &ProofExpr) -> String {
+pub(crate) fn render_expr(expr: &ProofExpr) -> String {
     match expr {
         ProofExpr::Unit => "t-unit".into(),
         ProofExpr::Bool(value) => format!("(t-bool {})", render_bool(*value)),
@@ -142,7 +142,7 @@ fn render_expr(expr: &ProofExpr) -> String {
     }
 }
 
-fn render_top_expr(expr: &ProofExpr) -> String {
+pub(crate) fn render_top_expr(expr: &ProofExpr) -> String {
     let rendered = render_expr(expr);
     if rendered.starts_with('(') && rendered.ends_with(')') {
         rendered[1..rendered.len() - 1].to_string()
@@ -160,7 +160,7 @@ fn render_loans(loans: &[ProofLoan]) -> String {
     )
 }
 
-fn render_state(state: &ProofState) -> String {
+pub(crate) fn render_state(state: &ProofState) -> String {
     format!(
         "record bInitial {{ nextId = {}; nextLoan = {}; allocated = {}; deleted = {}; active = {}; seen = {} }}",
         nat(state.next_id),
@@ -197,7 +197,7 @@ fn render_event(event: &TraceEvent) -> Result<String, ProofCoreError> {
     }
 }
 
-fn render_events(events: &[TraceEvent]) -> Result<String, ProofCoreError> {
+pub(crate) fn render_events(events: &[TraceEvent]) -> Result<String, ProofCoreError> {
     Ok(render_list(
         &events
             .iter()
@@ -332,7 +332,7 @@ fn ownable_binding_proof(binding: ProofBinding) -> Result<String, ProofCoreError
     }
 }
 
-fn let_binding_proof(ty: ProofType) -> Result<String, ProofCoreError> {
+pub(crate) fn let_binding_proof(ty: ProofType) -> Result<String, ProofCoreError> {
     match ty {
         ProofType::Unit => Ok("t-let-binding-unit".into()),
         ProofType::Bool => Ok("t-let-binding-bool".into()),
@@ -364,7 +364,7 @@ fn value_has_type_proof(value: &ProofValue, ty: ProofType) -> Result<String, Pro
     }
 }
 
-fn value_slot_proof(
+pub(crate) fn value_slot_proof(
     value: &ProofValue,
     binding: ProofBinding,
     slot: &ProofSlot,
@@ -729,7 +729,10 @@ fn cont_stack_typing_proof(
     ))
 }
 
-fn config_typing_proof(config: &ProofConfig, result: ProofType) -> Result<String, ProofCoreError> {
+pub(crate) fn config_typing_proof(
+    config: &ProofConfig,
+    result: ProofType,
+) -> Result<String, ProofCoreError> {
     match config {
         ProofConfig::Eval {
             ctx, expr, kont, ..
@@ -1028,7 +1031,7 @@ fn before_kont(config: &ProofConfig) -> Result<&Vec<ProofCont>, ProofCoreError> 
     }
 }
 
-fn steps_proof(run: &ProofRun, index: usize) -> Result<String, ProofCoreError> {
+pub(crate) fn steps_proof(run: &ProofRun, index: usize) -> Result<String, ProofCoreError> {
     if index == run.step_events.len() {
         return Ok("t-steps-nil".into());
     }

@@ -61,8 +61,9 @@ pub use eval::{
     Frame, ResourceState, RuntimeTypeError, State, Value,
 };
 pub use full_correspondence::{
-    check_typed_proof_core_source, emit_typed_proof_core_source, encode_typed_proof_core_run,
-    FullCorrespondenceError,
+    check_module_correspondence_source, check_typed_proof_core_source,
+    emit_module_correspondence_source, emit_typed_proof_core_source, encode_typed_proof_core_run,
+    FullCorrespondenceError, ModuleCorrespondenceManifest, MODULE_CORRESPONDENCE_THEOREM,
 };
 pub use lower::{lower_resolved, lower_resolved_module, lower_typed, lower_typed_module};
 pub use module_certificate::{
