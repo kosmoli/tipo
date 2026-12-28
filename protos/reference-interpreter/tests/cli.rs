@@ -835,3 +835,79 @@ fn cli_quantified_function_contract_certify_verify_and_erase() {
     assert!(String::from_utf8_lossy(&erased.stdout).contains("trace_equal"));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn cli_module_certificate_certify_verify_and_erase() {
+    let dir = std::env::temp_dir().join(format!("tipo-cli-module-cert-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let module = dir.join("module.scm");
+    let contract = dir.join("module-contract.scm");
+    let certificate = dir.join("certificate.json");
+    std::fs::write(
+        &module,
+        "(declare id (-> Bool Bool)) (define id (lambda (x) x)) \
+         (declare answer (-> Unit Int)) (define answer (lambda (x) 42)) \
+         (id #t)",
+    )
+    .unwrap();
+    std::fs::write(
+        &contract,
+        "(module-contract bool-module \
+           (declaration id (contract id-bool (forall (x Bool) (require #t) (ensure (result) (= result x))))) \
+           (declaration answer (contract answer-unit (forall (x Unit) (require #t) (ensure (result) (= result 42))))) \
+           (body (contract body-bool (require #t) (ensure (result) (= result #t)))))",
+    )
+    .unwrap();
+
+    let certified = run(
+        &[
+            "certify-module",
+            module.to_str().unwrap(),
+            contract.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(certified.status.success(), "{:?}", certified.stderr);
+    std::fs::write(&certificate, certified.stdout).unwrap();
+
+    let verified = run(
+        &[
+            "verify-module",
+            module.to_str().unwrap(),
+            certificate.to_str().unwrap(),
+            contract.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(verified.status.success(), "{:?}", verified.stderr);
+    assert!(String::from_utf8_lossy(&verified.stdout).contains("specification_satisfied"));
+
+    let erased = run(
+        &[
+            "verify-module-erasure",
+            module.to_str().unwrap(),
+            certificate.to_str().unwrap(),
+            contract.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(erased.status.success(), "{:?}", erased.stderr);
+    assert!(String::from_utf8_lossy(&erased.stdout).contains("module_execution_equal"));
+
+    let mut tampered: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&certificate).unwrap()).unwrap();
+    tampered["version"] = serde_json::json!(2);
+    std::fs::write(&certificate, serde_json::to_vec(&tampered).unwrap()).unwrap();
+    let rejected = run(
+        &[
+            "verify-module",
+            module.to_str().unwrap(),
+            certificate.to_str().unwrap(),
+            contract.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("version mismatch"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
