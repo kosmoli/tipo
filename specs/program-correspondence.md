@@ -1,4 +1,4 @@
-# M2.8 canonical program correspondence
+# M2.9 canonical program correspondence
 
 ## Purpose
 
@@ -20,7 +20,8 @@ The canonical encoder supports:
 
 Other expressions are rejected as unsupported rather than approximated.
 Borrowing, conditionals, functions, modules, and effects remain outside the
-canonical fragment.
+canonical resource-lowering fragment. Borrowing has a separate trace-level
+correspondence in `specs/borrow-correspondence.md`.
 
 ## Manifest
 
@@ -81,7 +82,7 @@ tipo verify-erasure program.scm certificate.json contract.scm \
 
 The generated `tipoCovered` and `tipoSemanticSafety` proofs are checked
 by AnTT for the supported fragment. The Rust encoder, byte-equality check, and
-certificate wiring are tested, not proved. M2.8 does not prove that the encoder
+certificate wiring are tested, not proved. M2.9 does not prove that the encoder
 covers the full language, that every source program has a contract, or that the
-theorem describes effects, borrows, functions, modules, or backend
-artifacts.
+theorem describes effects, borrows as expression lowering, functions, modules,
+or backend artifacts.

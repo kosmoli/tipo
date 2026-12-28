@@ -97,6 +97,7 @@ fn encodes_nested_borrows_and_inner_delete() {
     assert!(nested.trace.contains("borrow-start zero (suc zero)"));
     assert!(nested.trace.contains("borrow-end zero (suc zero)"));
     assert!(nested.trace.contains("borrow-end zero zero"));
+    assert!(nested.proof.contains("notMemLoanIdConsNe"));
 
     let inner = encode_borrow_correspondence(
         &typed("(let ((h (new-handle))) (with-borrow h b (let ((x (new-handle))) (delete x))))"),
@@ -107,6 +108,7 @@ fn encodes_nested_borrows_and_inner_delete() {
     assert!(inner.trace.contains("ev-allocate (suc zero)"));
     assert!(inner.trace.contains("ev-delete (suc zero)"));
     assert!(inner.trace.contains("borrow-end zero zero"));
+    assert!(inner.proof.contains("no-active-loan-cons"));
 }
 
 #[test]

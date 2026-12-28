@@ -1,6 +1,6 @@
-# M2.8 trust model
+# M2.9 trust model
 
-Trusted in M2.8:
+Trusted in M2.9:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -23,7 +23,8 @@ Implemented but not formally trusted:
 - proof-erasure re-execution and commitment comparison;
 - the isolated AnTT facade, pinned checker identity, and receipt comparison;
 - structural AnTT receipt binding to program/spec/IR commitments;
-- canonical correspondence generation for the nested resource fragment.
+- canonical correspondence generation for the nested resource fragment;
+- borrow-trace safety predicates and canonical trace generation.
 
 Not yet trusted or implemented:
 
@@ -35,14 +36,16 @@ Not yet trusted or implemented:
 - a proof that the Rust derivation checker implements the AnTT contract;
 - macro expander;
 - C backend proof erasure or artifact verification;
+- borrow-aware expression lowering and raw borrow executability;
 - full-language canonical correspondence;
 - a proof that the Rust encoder or byte-equality checker is correct;
 - FFI.
 
 The AnTT development proves the abstract allocation/free machine, total raw
 execution, state invariants, the minimal expression-lowering contract, and
-`CoveredLower + RawRuns -> SemanticSafety`. The M2.8 derivation, contract,
-erasure, AnTT facade, receipt-binding, and nested-correspondence checks are
-executable and tested, but not proved. They do not cover full-language
-correspondence, quantified function contracts, module certificates, C backend
-artifacts, or generated executables.
+`CoveredLower + RawRuns -> SemanticSafety`. The M2.9 derivation, contract,
+erasure, AnTT facade, receipt-binding, nested-correspondence, and borrow-trace
+checks are executable and tested, but not proved. They do not cover
+borrow-aware expression lowering, full-language correspondence, quantified
+function contracts, module certificates, C backend artifacts, or generated
+executables.

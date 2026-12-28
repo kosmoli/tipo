@@ -75,3 +75,6 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-069 | Generated tipoCovered and tipoSemanticSafety proofs are checked by AnTT; the Rust encoder remains tested. |
 | ADR-070 | The canonical encoder tracks lexical bindings, resource slots, allocation order, deletion order, and next resource ID recursively. |
 | ADR-071 | Nested let/begin, shadowing, and indexed move/delete are supported; borrows, conditionals, functions, modules, and effects are rejected. |
+| ADR-072 | Borrow correspondence is trace-level and does not modify the proved resource State/Lower relation. |
+| ADR-073 | BorrowTraceSafeFrom validates active loans, fresh loan IDs, matched ends, and no free while borrowed. |
+| ADR-074 | Computational digests use canonical sorted state serialization to avoid HashMap-order drift. |

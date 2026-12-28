@@ -1,4 +1,4 @@
-# M2.8 certificate and derivation checker
+# M2.9 certificate and derivation checker
 
 ## Trust model
 
@@ -86,10 +86,10 @@ expressions; see `specs/contracts.md`.
 program, and requires identical computational commitments; see
 `specs/semantic-safety.md`.
 
-M2.8 extends canonical correspondence to nested `let`/`begin`, shadowing,
-multiple allocations, and indexed move/delete. The checker regenerates the
-recursive proof from authoritative Typed Core and contract, then verifies the
-receipt against that exact source. See `specs/program-correspondence.md`.
+M2.9 adds `tipoBorrowSemanticSafety` mode. The checker regenerates a canonical
+borrow trace and `BorrowTraceSafeFrom` proof from authoritative Typed Core and
+contract, then verifies the receipt against that exact source. See
+`specs/borrow-correspondence.md`.
 
 ## CLI
 
@@ -104,13 +104,18 @@ tipo verify-erasure program.scm certificate.json contract.scm --antt-proof proof
 tipo certify program.scm contract.scm --correspondence --base-proof base.antt --theorem tipoSemanticSafety
 tipo verify program.scm certificate.json contract.scm --correspondence --base-proof base.antt --theorem tipoSemanticSafety
 tipo verify-erasure program.scm certificate.json contract.scm --correspondence --base-proof base.antt --theorem tipoSemanticSafety
+tipo emit-borrow-correspondence-proof program.scm contract.scm base.antt
+tipo certify program.scm contract.scm --correspondence --base-proof base.antt --theorem tipoBorrowSemanticSafety
+tipo verify program.scm certificate.json contract.scm --correspondence --base-proof base.antt --theorem tipoBorrowSemanticSafety
+tipo verify-erasure program.scm certificate.json contract.scm --correspondence --base-proof base.antt --theorem tipoBorrowSemanticSafety
 ```
 
 ## Proof boundary
 
 The independent checker is executable and mutation-tested, not proved in AnTT.
 The AnTT `CoveredLower` theorem supplies the abstract contract that certified
-lowerings must satisfy, but M2.7 does not prove that the Rust checker implements
+lowerings must satisfy, but M2.9 does not prove that the Rust checker implements
 that contract, that every source program has a certificate, that closed
 expression satisfaction generalizes to function contracts, that proof erasure
-verifies a C backend, or that the canonical encoder covers the full language.
+verifies a C backend, that the canonical encoder covers the full language, or
+that borrow-trace correspondence is a borrow-aware expression lowering.

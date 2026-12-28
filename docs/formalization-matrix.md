@@ -1,4 +1,4 @@
-# M2.8 formalization matrix
+# M2.9 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -28,6 +28,8 @@
 | Bound-certificate facade bypass rejection | Tested | Base verify and erasure reject certificates carrying an AnTT binding |
 | Canonical resource-fragment correspondence | Proved + tested | Generated `tipoCovered`/`tipoSemanticSafety` checked by AnTT; Rust regeneration tested |
 | Nested let/begin correspondence | Proved + tested | Recursive context/state encoder; nested cleanup, shadowing, indexed move/delete, and accounting checked by AnTT |
+| Borrow trace safety | Proved + tested | AnTT `BorrowTraceSafeFrom`, `borrowTraceSafeSound`, and canonical trace proofs |
+| Borrow certificate and erasure | Tested | `tipoBorrowSemanticSafety` receipt binding and computational re-execution |
 | Canonical proof-source tampering rejection | Tested | Byte-identical regeneration required before facade verification |
 | Terminal reachability | Tested | 4,000 expressions, 904 modules, and 128 handle-return modules |
 | Trace/terminal consistency | Tested | `replay_trace` and `validate_execution` compare replayed and runtime liveness |
@@ -41,13 +43,15 @@
 | Quantified function contracts | Deferred | Requires specification quantification and proof rules |
 | Module contract attachment | Deferred | Current contract CLI covers closed expressions only |
 | C backend proof erasure | Deferred | No C backend artifact exists yet |
-| Full-language canonical correspondence | Deferred | Encoder supports nested resource control flow but not borrows, conditionals, functions, modules, or effects |
+| Borrow-aware expression lowering | Deferred | M2.9 proves trace safety only |
+| Full-language canonical correspondence | Deferred | Encoder supports nested resource control flow but not borrows as lowering, conditionals, functions, modules, or effects |
 | AnTT receipt-to-program correspondence | Deferred | Structural digest binding is tested; semantic correspondence is unproved |
 
 The AnTT development proves an abstract operation machine, a minimal
 expression-lowering contract, and the abstract
-`ProgramCorrect -> SemanticSafety` connection. M2.8 adds canonical nested
-resource correspondence, but does not prove the Rust resolver, checker,
-Ownership IR lowering, coverage checker, derivation checker, contract checker,
-erasure checker, external facade, full-language correspondence, quantified
-function contracts, or backend.
+`ProgramCorrect -> SemanticSafety` connection. M2.9 adds canonical nested
+resource correspondence and borrow-trace safety, but does not prove the Rust
+resolver, checker, Ownership IR lowering, coverage checker, derivation checker,
+contract checker, erasure checker, external facade, borrow-aware expression
+lowering, full-language correspondence, quantified function contracts, or
+backend.
