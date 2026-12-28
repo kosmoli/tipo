@@ -8,6 +8,7 @@ use crate::certificate::{
     validate_contract_outcome, Certificate, CertificateError, Digest, Env, ProgramCorrect,
 };
 use crate::contract::{check_contract, specification_digest, Contract};
+use crate::effect_ir::{digest_effect_ir, EffectIr};
 use crate::eval::{
     eval_typed, runtime_value_matches_type, terminal_resources_match, EvalError, EvalOutcome,
     ResourceState, State, Value,
@@ -23,6 +24,7 @@ pub struct SemanticSafety {
     pub runtime_type_safe: bool,
     pub terminal_resources_match: bool,
     pub specification_satisfied: bool,
+    pub effect_safe: bool,
 }
 
 impl SemanticSafety {
@@ -31,12 +33,14 @@ impl SemanticSafety {
             && self.runtime_type_safe
             && self.terminal_resources_match
             && self.specification_satisfied
+            && self.effect_safe
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErasedProgram {
     pub typed_ir_digest: Digest,
+    pub effect_ir_digest: Digest,
     pub ownership_ir_digest: Digest,
     pub specification_digest: Digest,
     pub computational_digest: Digest,
@@ -156,12 +160,14 @@ pub fn derive_semantic_safety(correct: &ProgramCorrect) -> SemanticSafety {
             .unwrap_or(false),
         specification_satisfied: correct.contract_report.require_satisfied
             && correct.contract_report.ensure_satisfied,
+        effect_safe: correct.effect_ir.is_safe(&correct.outcome.trace),
     }
 }
 
 pub fn erase_program_correct(correct: &ProgramCorrect) -> ErasedProgram {
     ErasedProgram {
         typed_ir_digest: digest_typed(&correct.typed),
+        effect_ir_digest: correct.report.effect_ir_digest,
         ownership_ir_digest: digest_ownership(&correct.ownership_ir),
         specification_digest: correct.specification_digest,
         computational_digest: computational_digest(&correct.outcome),
@@ -232,6 +238,7 @@ fn verify_erasure_from_correct(
     let ir = lower_typed(typed);
     let recomputed = ErasedProgram {
         typed_ir_digest: digest_typed(typed),
+        effect_ir_digest: digest_effect_ir(&EffectIr::infer_expr(typed)),
         ownership_ir_digest: digest_ownership(&ir),
         specification_digest: specification_digest(contract),
         computational_digest: computational_digest(&outcome),

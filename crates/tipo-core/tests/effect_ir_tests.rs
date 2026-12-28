@@ -1,8 +1,8 @@
 use tipo_core::{
     check_certificate, check_module, check_module_certificate, check_program_correct,
-    check_resolved, digest_effect_ir, derive_semantic_safety, erase_program_correct,
+    check_resolved, derive_semantic_safety, digest_effect_ir, erase_program_correct,
     generate_certificate, generate_module_certificate, parse_contract, parse_module,
-    parse_program, parse_module_contract, resolve, verify_erasure, verify_module_erasure,
+    parse_module_contract, parse_program, resolve, verify_erasure, verify_module_erasure,
     CertificateError, EffectIr, EffectSummary, Env, LoanId, ModuleCertificateError, ResourceId,
     Trace, TraceEvent,
 };
@@ -43,11 +43,20 @@ fn module_inputs() -> (tipo_core::Module, tipo_core::ModuleContract) {
 
 #[test]
 fn literal_and_variable_summaries_are_empty() {
-    assert_eq!(EffectIr::infer_expr(&typed("(unit)")).summary, EffectSummary::default());
-    assert_eq!(EffectIr::infer_expr(&typed("42")).summary, EffectSummary::default());
+    assert_eq!(
+        EffectIr::infer_expr(&typed("(unit)")).summary,
+        EffectSummary::default()
+    );
+    assert_eq!(
+        EffectIr::infer_expr(&typed("42")).summary,
+        EffectSummary::default()
+    );
     assert_eq!(
         EffectIr::infer_expr(&typed("(let ((x 1)) x)")).summary,
-        EffectSummary::default().union(EffectSummary { drop: true, ..EffectSummary::default() })
+        EffectSummary::default().union(EffectSummary {
+            drop: true,
+            ..EffectSummary::default()
+        })
     );
 }
 
@@ -65,9 +74,9 @@ fn resource_operations_set_exact_summary_flags() {
     let delete = EffectIr::infer_expr(&typed("(let ((h (new-handle))) (delete h))")).summary;
     assert!(delete.delete);
 
-    let borrow = EffectIr::infer_expr(
-        &typed("(let ((h (new-handle))) (with-borrow h b (read b)))"),
-    )
+    let borrow = EffectIr::infer_expr(&typed(
+        "(let ((h (new-handle))) (with-borrow h b (read b)))",
+    ))
     .summary;
     assert!(borrow.borrow_start);
     assert!(borrow.borrow_end);
@@ -82,22 +91,22 @@ fn let_begin_and_function_cleanup_are_conservative() {
     let begin = EffectIr::infer_expr(&typed("(begin (unit) (unit))")).summary;
     assert!(begin.drop);
 
-    let module = parse_module(
-        "(declare id (-> Bool Bool)) (define id (lambda (x) x)) (id #t)",
-    )
-    .unwrap();
+    let module =
+        parse_module("(declare id (-> Bool Bool)) (define id (lambda (x) x)) (id #t)").unwrap();
     let typed_module = check_module(&module).unwrap();
-    assert!(EffectIr::infer_expr(&typed_module.declarations[0].value)
-        .summary
-        .drop);
+    assert!(
+        EffectIr::infer_expr(&typed_module.declarations[0].value)
+            .summary
+            .drop
+    );
     assert!(EffectIr::infer_module(&typed_module).summary.drop);
 }
 
 #[test]
 fn if_and_module_summaries_union_all_children() {
-    let conditional = EffectIr::infer_expr(
-        &typed("(if #t (new-handle) (unit))"),
-    )
+    let conditional = EffectIr::infer_expr(&typed(
+        "(if #t (let ((h (new-handle))) (unit)) (let ((h (new-handle))) (delete h)))",
+    ))
     .summary;
     assert!(conditional.allocate);
 
@@ -123,9 +132,18 @@ fn event_coverage_accepts_only_matching_internal_events() {
         TraceEvent::Move(ResourceId(0)),
         TraceEvent::Delete(ResourceId(0)),
         TraceEvent::Drop(ResourceId(0)),
-        TraceEvent::BorrowStart { resource: ResourceId(0), loan: LoanId(0) },
-        TraceEvent::BorrowEnd { resource: ResourceId(0), loan: LoanId(0) },
-        TraceEvent::ReadBorrow { resource: ResourceId(0), loan: LoanId(0) },
+        TraceEvent::BorrowStart {
+            resource: ResourceId(0),
+            loan: LoanId(0),
+        },
+        TraceEvent::BorrowEnd {
+            resource: ResourceId(0),
+            loan: LoanId(0),
+        },
+        TraceEvent::ReadBorrow {
+            resource: ResourceId(0),
+            loan: LoanId(0),
+        },
     ];
     for event in normal {
         assert!(all.allows(&event), "{event:?}");
@@ -140,7 +158,10 @@ fn event_coverage_accepts_only_matching_internal_events() {
         TraceEvent::UseAfterMove(ResourceId(0)),
         TraceEvent::InvalidDelete(ResourceId(0)),
         TraceEvent::InvalidRead(ResourceId(0)),
-        TraceEvent::UseAfterBorrowEnd { resource: ResourceId(0), loan: LoanId(0) },
+        TraceEvent::UseAfterBorrowEnd {
+            resource: ResourceId(0),
+            loan: LoanId(0),
+        },
     ];
     for event in errors {
         assert!(!all.allows(&event), "{event:?}");

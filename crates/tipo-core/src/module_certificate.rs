@@ -9,6 +9,7 @@ use crate::contract::{
     bind_module_contract, module_specification_digest, ModuleContract, ModuleContractError,
 };
 use crate::coverage::check_coverage_module;
+use crate::effect_ir::{digest_effect_ir, EffectIr};
 use crate::eval::{runtime_value_matches_type, terminal_resources_match, EvalOutcome, Value};
 use crate::lower::lower_typed_module;
 use crate::module_contract::{check_module_contract, ModuleContractReport};
@@ -18,8 +19,8 @@ use crate::safety::{computational_digest, SemanticSafety};
 use crate::trace::{validate_trace, ValidatedTrace};
 use crate::typecheck::{check_module, Type, TypedExpr, TypedModule};
 
-pub const MODULE_CERTIFICATE_VERSION: u32 = 1;
-pub const MODULE_CERTIFICATE_THEOREM: &str = "ModuleDerivationCorrect/1";
+pub const MODULE_CERTIFICATE_VERSION: u32 = 2;
+pub const MODULE_CERTIFICATE_THEOREM: &str = "ModuleDerivationCorrect/2";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +29,7 @@ pub struct ModuleCertificate {
     pub specification_name: String,
     pub specification_digest: Digest,
     pub typed_ir_digest: Digest,
+    pub effect_ir_digest: Digest,
     pub ownership_ir_digest: Digest,
     pub coverage_digest: Digest,
     pub computational_digest: Digest,
@@ -44,6 +46,7 @@ pub enum ModuleCertificateError {
     SpecificationNameMismatch,
     SpecificationMismatch,
     TypedIrDigestMismatch,
+    EffectIrDigestMismatch,
     OwnershipIrDigestMismatch,
     CoverageDigestMismatch,
     ComputationalDigestMismatch,
@@ -65,6 +68,7 @@ impl fmt::Display for ModuleCertificateError {
             }
             Self::SpecificationMismatch => write!(f, "module specification digest mismatch"),
             Self::TypedIrDigestMismatch => write!(f, "module typed IR digest mismatch"),
+            Self::EffectIrDigestMismatch => write!(f, "module effect IR digest mismatch"),
             Self::OwnershipIrDigestMismatch => write!(f, "module ownership IR digest mismatch"),
             Self::CoverageDigestMismatch => write!(f, "module coverage digest mismatch"),
             Self::ComputationalDigestMismatch => write!(f, "module computational digest mismatch"),
@@ -81,6 +85,7 @@ impl std::error::Error for ModuleCertificateError {}
 pub struct ModuleCertificateReport {
     pub specification_digest: Digest,
     pub typed_ir_digest: Digest,
+    pub effect_ir_digest: Digest,
     pub ownership_ir_digest: Digest,
     pub coverage_digest: Digest,
     pub computational_digest: Digest,
@@ -95,6 +100,7 @@ pub struct ModuleCorrect {
     pub report: ModuleCertificateReport,
     pub specification_digest: Digest,
     pub typed: TypedModule,
+    pub effect_ir: EffectIr,
     pub ownership_ir: OwnedProgram,
     pub outcome: EvalOutcome,
     pub validated_trace: ValidatedTrace,
@@ -104,6 +110,7 @@ pub struct ModuleCorrect {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErasedModule {
     pub typed_ir_digest: Digest,
+    pub effect_ir_digest: Digest,
     pub ownership_ir_digest: Digest,
     pub specification_digest: Digest,
     pub coverage_digest: Digest,
@@ -182,6 +189,8 @@ fn rebuild_module_evidence(
 
     let specification_digest = module_specification_digest(contract);
     let typed_ir_digest = digest_named_typed_module(module, &typed);
+    let effect_ir = EffectIr::infer_module(&typed);
+    let effect_ir_digest = digest_effect_ir(&effect_ir);
     let ownership_ir_digest = digest_ownership_module(&ownership_ir);
     let coverage_digest = digest_coverage(&coverage);
     let outcome = contract_report.body.outcome.clone();
@@ -191,6 +200,7 @@ fn rebuild_module_evidence(
         specification_name: contract.name.clone(),
         specification_digest,
         typed_ir_digest,
+        effect_ir_digest,
         ownership_ir_digest,
         coverage_digest,
         computational_digest,
@@ -201,6 +211,7 @@ fn rebuild_module_evidence(
     let report = ModuleCertificateReport {
         specification_digest,
         typed_ir_digest,
+        effect_ir_digest,
         ownership_ir_digest,
         coverage_digest,
         computational_digest,
@@ -214,6 +225,7 @@ fn rebuild_module_evidence(
         report,
         specification_digest,
         typed,
+        effect_ir,
         ownership_ir,
         outcome,
         validated_trace: contract_report.body.validated_trace.clone(),
@@ -252,6 +264,9 @@ pub fn check_module_certificate(
     if certificate.typed_ir_digest != expected.typed_ir_digest {
         return Err(ModuleCertificateError::TypedIrDigestMismatch);
     }
+    if certificate.effect_ir_digest != expected.effect_ir_digest {
+        return Err(ModuleCertificateError::EffectIrDigestMismatch);
+    }
     if certificate.ownership_ir_digest != expected.ownership_ir_digest {
         return Err(ModuleCertificateError::OwnershipIrDigestMismatch);
     }
@@ -273,6 +288,7 @@ pub fn check_module_certificate(
 pub fn erase_module_correct(correct: &ModuleCorrect) -> ErasedModule {
     ErasedModule {
         typed_ir_digest: correct.report.typed_ir_digest,
+        effect_ir_digest: correct.report.effect_ir_digest,
         ownership_ir_digest: correct.report.ownership_ir_digest,
         specification_digest: correct.specification_digest,
         coverage_digest: correct.report.coverage_digest,
@@ -298,6 +314,7 @@ pub fn derive_module_semantic_safety(correct: &ModuleCorrect) -> SemanticSafety 
             .map(|value| terminal_resources_match(&correct.outcome.terminal_state, value))
             .unwrap_or(false),
         specification_satisfied: correct.contract_report.specification_satisfied(),
+        effect_safe: correct.effect_ir.is_safe(&correct.outcome.trace),
     }
 }
 

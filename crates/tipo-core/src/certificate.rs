@@ -19,6 +19,7 @@ use crate::correspondence::{
     emit_correspondence_proof, encode_correspondence, CorrespondenceError, CORRESPONDENCE_THEOREM,
 };
 use crate::coverage::{check_coverage_expr, CoverageError, CoverageReport};
+use crate::effect_ir::{digest_effect_ir, EffectIr};
 use crate::eval::{eval_typed, validate_execution, EvalOutcome};
 use crate::lower::lower_typed;
 use crate::ownership::{OwnedExpr, OwnedExprKind, OwnedStmt};
@@ -27,8 +28,8 @@ use crate::typecheck::TypedExpr;
 
 pub type Digest = [u8; 32];
 
-pub const CERTIFICATE_VERSION: u32 = 1;
-pub const CERTIFICATE_THEOREM: &str = "DerivationCorrect/1";
+pub const CERTIFICATE_VERSION: u32 = 2;
+pub const CERTIFICATE_THEOREM: &str = "DerivationCorrect/2";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Env {
     pub dependency_digest: Digest,
@@ -41,7 +42,7 @@ impl Default for Env {
     fn default() -> Self {
         Self {
             dependency_digest: digest_bytes(b"tipo-dependencies-m2.2-v1"),
-            semantics_version: digest_bytes(b"tipo-semantics-m2.2-v1"),
+            semantics_version: digest_bytes(b"tipo-semantics-m2.23-v2"),
             axiom_set: digest_bytes(b"antt-no-extra-axioms"),
             kernel_configuration: digest_bytes(b"antt-3237c1496bb7566637d2bacf51c67d8c984d4e56"),
         }
@@ -72,6 +73,7 @@ pub fn required_obligations() -> Vec<ProofObligation> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnttBinding {
     pub typed_ir_digest: Digest,
+    pub effect_ir_digest: Digest,
     pub ownership_ir_digest: Digest,
     pub specification_digest: Digest,
     pub coverage_digest: Digest,
@@ -86,6 +88,7 @@ pub struct Certificate {
     pub specification_name: String,
     pub specification_digest: Digest,
     pub typed_ir_digest: Digest,
+    pub effect_ir_digest: Digest,
     pub ownership_ir_digest: Digest,
     pub coverage_digest: Digest,
     pub env: Env,
@@ -100,6 +103,7 @@ pub enum Forgery {
     OmitDrop,
     TamperLowering,
     ForgedCoverageDigest,
+    TamperEffectDigest,
     WrongEnv,
     MissingObligation,
 }
@@ -111,7 +115,9 @@ pub enum CertificateError {
     SpecificationMismatch,
     SpecificationNameMismatch,
     ObligationsMismatch,
+    TheoremMismatch,
     TypedIrDigestMismatch,
+    EffectIrDigestMismatch,
     OwnershipIrDigestMismatch,
     CoverageDigestMismatch,
     Coverage(CoverageError),
@@ -134,7 +140,9 @@ impl fmt::Display for CertificateError {
             CertificateError::SpecificationMismatch => write!(f, "specification digest mismatch"),
             CertificateError::SpecificationNameMismatch => write!(f, "specification name mismatch"),
             CertificateError::ObligationsMismatch => write!(f, "proof obligation set mismatch"),
+            CertificateError::TheoremMismatch => write!(f, "certificate theorem mismatch"),
             CertificateError::TypedIrDigestMismatch => write!(f, "typed IR digest mismatch"),
+            CertificateError::EffectIrDigestMismatch => write!(f, "effect IR digest mismatch"),
             CertificateError::OwnershipIrDigestMismatch => {
                 write!(f, "ownership IR digest mismatch")
             }
@@ -168,6 +176,7 @@ impl std::error::Error for CertificateError {}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CertificateReport {
     pub typed_ir_digest: Digest,
+    pub effect_ir_digest: Digest,
     pub ownership_ir_digest: Digest,
     pub coverage_digest: Digest,
     pub cleanup_count: usize,
@@ -181,6 +190,7 @@ pub struct ProgramCorrect {
     pub report: CertificateReport,
     pub specification_digest: Digest,
     pub typed: TypedExpr,
+    pub effect_ir: EffectIr,
     pub ownership_ir: OwnedExpr,
     pub outcome: EvalOutcome,
     pub validated_trace: ValidatedTrace,
@@ -382,12 +392,14 @@ fn tamper_first_new_handle(expr: &mut OwnedExpr) -> bool {
 pub fn generate_certificate(typed: &TypedExpr, env: &Env, contract: &Contract) -> Certificate {
     let ir = lower_typed(typed);
     let coverage = check_coverage_expr(typed, &ir).expect("canonical lowering must cover cleanup");
+    let effect_ir = EffectIr::infer_expr(typed);
     Certificate {
         version: CERTIFICATE_VERSION,
         declaration_id: 0,
         specification_name: contract.name.clone(),
         specification_digest: specification_digest(contract),
         typed_ir_digest: digest_typed(typed),
+        effect_ir_digest: digest_effect_ir(&effect_ir),
         ownership_ir_digest: digest_ownership(&ir),
         coverage_digest: digest_coverage(&coverage),
         env: env.clone(),
@@ -417,6 +429,7 @@ pub fn generate_certificate_with_antt(
     }
     certificate.antt_binding = Some(AnttBinding {
         typed_ir_digest: certificate.typed_ir_digest,
+        effect_ir_digest: certificate.effect_ir_digest,
         ownership_ir_digest: certificate.ownership_ir_digest,
         specification_digest: certificate.specification_digest,
         coverage_digest: certificate.coverage_digest,
@@ -446,6 +459,7 @@ pub fn forge_certificate(
             certificate.ownership_ir_digest = digest_ownership(&ir);
         }
         Forgery::ForgedCoverageDigest => certificate.coverage_digest[0] ^= 0xff,
+        Forgery::TamperEffectDigest => certificate.effect_ir_digest[0] ^= 0xff,
         Forgery::WrongEnv => certificate.env.semantics_version[0] ^= 0xff,
         Forgery::MissingObligation => {
             certificate
@@ -479,9 +493,17 @@ pub fn check_program_correct(
     if obligations != required_obligations() {
         return Err(CertificateError::ObligationsMismatch);
     }
+    if certificate.theorem != CERTIFICATE_THEOREM {
+        return Err(CertificateError::TheoremMismatch);
+    }
     let typed_ir_digest = digest_typed(typed);
     if certificate.typed_ir_digest != typed_ir_digest {
         return Err(CertificateError::TypedIrDigestMismatch);
+    }
+    let effect_ir = EffectIr::infer_expr(typed);
+    let effect_ir_digest = digest_effect_ir(&effect_ir);
+    if certificate.effect_ir_digest != effect_ir_digest {
+        return Err(CertificateError::EffectIrDigestMismatch);
     }
     let ir = lower_typed(typed);
     let coverage = check_coverage_expr(typed, &ir).map_err(CertificateError::Coverage)?;
@@ -499,6 +521,7 @@ pub fn check_program_correct(
     let contract_report = check_contract(typed, contract).map_err(CertificateError::Contract)?;
     let report = CertificateReport {
         typed_ir_digest,
+        effect_ir_digest,
         ownership_ir_digest,
         coverage_digest,
         cleanup_count: coverage.cleanups,
@@ -512,6 +535,7 @@ pub fn check_program_correct(
         report,
         specification_digest: certificate.specification_digest,
         typed: typed.clone(),
+        effect_ir,
         ownership_ir: ir,
         outcome,
         validated_trace,
@@ -547,6 +571,7 @@ pub fn check_program_correct_with_antt(
         .as_ref()
         .ok_or(CertificateError::AnttBindingMissing)?;
     if binding.typed_ir_digest != correct.report.typed_ir_digest
+        || binding.effect_ir_digest != correct.report.effect_ir_digest
         || binding.ownership_ir_digest != correct.report.ownership_ir_digest
         || binding.specification_digest != correct.specification_digest
         || binding.coverage_digest != correct.report.coverage_digest

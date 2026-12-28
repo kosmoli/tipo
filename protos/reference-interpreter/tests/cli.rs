@@ -896,7 +896,7 @@ fn cli_module_certificate_certify_verify_and_erase() {
 
     let mut tampered: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&certificate).unwrap()).unwrap();
-    tampered["version"] = serde_json::json!(2);
+    tampered["version"] = serde_json::json!(3);
     std::fs::write(&certificate, serde_json::to_vec(&tampered).unwrap()).unwrap();
     let rejected = run(
         &[

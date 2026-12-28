@@ -5,6 +5,7 @@ mod certificate;
 mod contract;
 mod correspondence;
 mod coverage;
+mod effect_ir;
 mod eval;
 mod eval_ownership;
 mod full_correspondence;
@@ -54,6 +55,7 @@ pub use correspondence::{
 pub use coverage::{
     check_coverage_expr, check_coverage_module, CleanupKey, CoverageError, CoverageReport,
 };
+pub use effect_ir::{digest_effect_ir, EffectIr, EffectSummary, EFFECT_IR_VERSION};
 pub use eval::{
     apply_value, apply_value_with_globals, eval, eval_module, eval_owned, eval_owned_program,
     eval_typed, eval_typed_module, live_resources, reachable_resources, runtime_value_matches_type,

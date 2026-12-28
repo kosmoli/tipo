@@ -140,7 +140,7 @@ fn semantic_safety_projection_rejects_corrupted_evidence() {
     assert!(!derive_semantic_safety(&correct).all());
 
     let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
-    correct.effect_ir = tipo_core::EffectIr::infer_expr(&typed("(unit)"));
+    correct.effect_ir = tipo_core::EffectIr::default();
     assert!(!derive_semantic_safety(&correct).effect_safe);
     assert!(!derive_semantic_safety(&correct).all());
 }
