@@ -4444,3 +4444,315 @@ falsePostNoSatisfies satisfies =
   satisfies (tv-bool b-true) finite-bool-true-of eq-refl
     bInitial nil bInitial (cons (ts-bool b-true) nil) (tv-bool b-true)
     boolIdentityRunTrue
+
+-- M2.17 module certificate artifacts.
+record ModuleDeclaration : Type 0 where
+  declarationId : Nat
+  argumentType : TType
+  resultType : TType
+  body : TExpr
+  parameterBinding : TBinding
+
+data ModuleContracts : Type 1 where
+  module-contracts-nil : ModuleContracts
+  module-contracts-cons :
+    FunctionContract TValue TValue → ModuleContracts → ModuleContracts
+
+data ModuleCommitment : Type 1 where
+  mk-module-commitment :
+    List ModuleDeclaration → ModuleContracts →
+    ProofCoreCommitment → ModuleCommitment
+
+abbrev FiniteDomainEvidence : TType → Type 1
+FiniteDomainEvidence ty = AllFinite ty (λ value. FiniteValueOf ty value)
+
+data DeclarationEvidence :
+  ModuleDeclaration → FunctionContract TValue TValue → Type 1 where
+  declaration-evidence :
+    {d : ModuleDeclaration} {contract : FunctionContract TValue TValue} →
+    FiniteDomainEvidence d.argumentType →
+    FunctionSatisfies d.body d.argumentType d.resultType d.parameterBinding contract →
+    DeclarationEvidence d contract
+
+data ModuleEvidence :
+  List ModuleDeclaration → ModuleContracts → Type 1 where
+  module-evidence-nil : ModuleEvidence nil module-contracts-nil
+  module-evidence-cons :
+    {d : ModuleDeclaration} {ds : List ModuleDeclaration}
+    {contract : FunctionContract TValue TValue}
+    {contracts : ModuleContracts} →
+    DeclarationEvidence d contract → ModuleEvidence ds contracts →
+    ModuleEvidence (cons d ds) (module-contracts-cons contract contracts)
+
+declIds : List ModuleDeclaration → List Nat
+declIds nil = nil
+declIds (cons declaration rest) =
+  cons declaration.declarationId (declIds rest)
+
+data NoDuplicateDeclIds : List ModuleDeclaration → Type 0 where
+  no-duplicate-decl-nil : NoDuplicateDeclIds nil
+  no-duplicate-decl-cons :
+    {d : ModuleDeclaration} {ds : List ModuleDeclaration} →
+    NotMem d.declarationId (declIds ds) → NoDuplicateDeclIds ds →
+    NoDuplicateDeclIds (cons d ds)
+
+data ClosedContract : Type 1 where
+  mk-closed-contract : Type 0 → (TValue → Type 0) → ClosedContract
+
+closedPre : ClosedContract → Type 0
+closedPre (mk-closed-contract pre post) = pre
+
+closedPost : ClosedContract → TValue → Type 0
+closedPost (mk-closed-contract pre post) = post
+
+data AllDeclarationsSatisfied :
+  List ModuleDeclaration → ModuleContracts → Type 1 where
+  all-declarations-satisfied-nil :
+    AllDeclarationsSatisfied nil module-contracts-nil
+  all-declarations-satisfied-cons :
+    {d : ModuleDeclaration} {ds : List ModuleDeclaration}
+    {contract : FunctionContract TValue TValue}
+    {contracts : ModuleContracts} →
+    FunctionSatisfies d.body d.argumentType d.resultType d.parameterBinding contract →
+    AllDeclarationsSatisfied ds contracts →
+    AllDeclarationsSatisfied (cons d ds) (module-contracts-cons contract contracts)
+
+data ModuleBodySafety :
+  TExpr → TType → List BEvent → TValue → BState → Type 1 where
+  module-body-safe :
+    {body : TExpr} {result : TType} {events : List BEvent}
+    {value : TValue} {final : BState} →
+    TValueHasType value result →
+    TValueLive value final →
+    TStateWellFormed final →
+    BorrowTraceSafeFrom bInitial events final →
+    BRawRuns events bInitial (b-raw-ok final) →
+    NoActiveLoans final.active →
+    ModuleBodySafety body result events value final
+
+data CommittedModuleSafety :
+  ModuleCommitment → List ModuleDeclaration → ModuleContracts → ClosedContract →
+  TExpr → TType → List BEvent → TValue → BState → Type 1 where
+  committed-module-safe :
+    {commitment : ModuleCommitment} {declarations : List ModuleDeclaration}
+    {contracts : ModuleContracts} {bodyContract : ClosedContract}
+    {body : TExpr} {result : TType} {events : List BEvent}
+    {value : TValue} {final : BState} →
+    Id ModuleCommitment commitment
+      (mk-module-commitment declarations contracts
+        (mk-proof-core-commitment body result events value final)) →
+    NoDuplicateDeclIds declarations →
+    ModuleEvidence declarations contracts →
+    CommittedProofCoreSafety
+      (mk-proof-core-commitment body result events value final)
+      body result events value final →
+    closedPre bodyContract →
+    closedPost bodyContract value →
+    CommittedModuleSafety commitment declarations contracts bodyContract
+      body result events value final
+
+data ModuleArtifactSafety :
+  List ModuleDeclaration → ModuleContracts →
+  ClosedContract → TExpr → TType → List BEvent → TValue → BState → Type 1 where
+  module-artifact-safe :
+    {declarations : List ModuleDeclaration}
+    {contracts : ModuleContracts} {bodyContract : ClosedContract}
+    {body : TExpr} {result : TType} {events : List BEvent}
+    {value : TValue} {final : BState} →
+    NoDuplicateDeclIds declarations →
+    AllDeclarationsSatisfied declarations contracts →
+    ModuleBodySafety body result events value final →
+    closedPre bodyContract →
+    closedPost bodyContract value →
+    ModuleArtifactSafety declarations contracts bodyContract
+      body result events value final
+
+finiteWitnessComplete :
+  {ty : TType} {value : TValue} →
+  FiniteDomainEvidence ty → TValueHasType value ty → FiniteValueOf ty value
+finiteWitnessComplete {ty = tt-bool} {value = tv-bool b-false}
+    (all-finite-bool _ _) _ = finite-bool-false-of
+finiteWitnessComplete {ty = tt-bool} {value = tv-bool b-true}
+    (all-finite-bool _ _) _ = finite-bool-true-of
+finiteWitnessComplete {ty = tt-unit} {value = tv-unit}
+    (all-finite-unit _) _ = finite-unit-of
+finiteWitnessComplete {ty = tt-unit} {value = tv-bool _} _ typed = elim typed [ ]
+finiteWitnessComplete {ty = tt-unit} {value = tv-int _} _ typed = elim typed [ ]
+finiteWitnessComplete {ty = tt-unit} {value = tv-handle _} _ typed = elim typed [ ]
+finiteWitnessComplete {ty = tt-bool} {value = tv-unit} _ typed = elim typed [ ]
+finiteWitnessComplete {ty = tt-bool} {value = tv-int _} _ typed = elim typed [ ]
+finiteWitnessComplete {ty = tt-bool} {value = tv-handle _} _ typed = elim typed [ ]
+finiteWitnessComplete {ty = tt-int} evidence _ = elim evidence [ ]
+finiteWitnessComplete {ty = tt-handle} evidence _ = elim evidence [ ]
+finiteWitnessComplete {ty = tt-ref} evidence _ = elim evidence [ ]
+
+moduleEvidenceSound :
+  {declarations : List ModuleDeclaration} {contracts : ModuleContracts} →
+  ModuleEvidence declarations contracts →
+  AllDeclarationsSatisfied declarations contracts
+moduleEvidenceSound module-evidence-nil = all-declarations-satisfied-nil
+moduleEvidenceSound (module-evidence-cons (declaration-evidence finite satisfies) rest) =
+  all-declarations-satisfied-cons satisfies (moduleEvidenceSound rest)
+
+moduleDeclarationContractSafety :
+  {d : ModuleDeclaration} {contract : FunctionContract TValue TValue} →
+  DeclarationEvidence d contract →
+  (argument : TValue) → TValueHasType argument d.argumentType →
+  contractPre contract argument →
+  (s sf : BState) → (events : List BEvent) → (ctx : List TSlot) → (value : TValue) →
+  FunctionRun d.body d.argumentType d.resultType d.parameterBinding
+    argument s events value sf ctx →
+  TStateWellFormed s → NoActiveLoans s.active →
+  ContractSemanticSafety d.body d.argumentType d.resultType d.parameterBinding
+    contract argument s events value sf
+moduleDeclarationContractSafety (declaration-evidence finite satisfies)
+    argument typed pre s sf events ctx value run wellFormed noActive =
+  functionContractSemanticSafety satisfies
+    (finiteWitnessComplete finite typed) pre run wellFormed noActive
+
+moduleBodyRunSafeHelper :
+  {body : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} →
+  CommittedProofCoreSafety
+    (mk-proof-core-commitment body result events value final)
+    body result events value final →
+  ModuleBodySafety body result events value final
+moduleBodyRunSafeHelper (committed-proof-core-safe _ typed steps closedSafe) =
+  let finalSafe = tStepsPreserveSafe (tsafe-eval tInitialWellFormed) steps in
+  module-body-safe
+    (tClosedRunValueHasType typed steps)
+    (tSafeDoneValueLive finalSafe)
+    (tSafeDoneWellFormed finalSafe)
+    closedSafe.0
+    (bSafeTraceExecutes closedSafe.0)
+    closedSafe.1
+
+moduleBodyRunSafe :
+  {commitment : ModuleCommitment} {declarations : List ModuleDeclaration}
+  {contracts : ModuleContracts} {bodyContract : ClosedContract}
+  {body : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} →
+  CommittedModuleSafety commitment declarations contracts bodyContract
+    body result events value final →
+  ModuleBodySafety body result events value final
+moduleBodyRunSafe (committed-module-safe _ unique evidence bodySafe pre post) =
+  moduleBodyRunSafeHelper bodySafe
+
+committedModuleArtifactSound :
+  {commitment : ModuleCommitment} {declarations : List ModuleDeclaration}
+  {contracts : ModuleContracts} {bodyContract : ClosedContract}
+  {body : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} →
+  CommittedModuleSafety commitment declarations contracts bodyContract
+    body result events value final →
+  ModuleArtifactSafety declarations contracts bodyContract
+    body result events value final
+committedModuleArtifactSound
+    (committed-module-safe _ unique evidence bodySafe pre post) =
+  module-artifact-safe unique (moduleEvidenceSound evidence)
+    (moduleBodyRunSafeHelper bodySafe) pre post
+
+moduleCommitmentBound :
+  {commitment : ModuleCommitment} {declarations : List ModuleDeclaration}
+  {contracts : ModuleContracts} {bodyContract : ClosedContract}
+  {body : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} →
+  CommittedModuleSafety commitment declarations contracts bodyContract
+    body result events value final →
+  Id ModuleCommitment commitment
+    (mk-module-commitment declarations contracts
+      (mk-proof-core-commitment body result events value final))
+moduleCommitmentBound (committed-module-safe bound _ _ _ _ _) = bound
+
+abbrev boolModuleDeclaration : ModuleDeclaration
+boolModuleDeclaration = record {
+  declarationId = zero;
+  argumentType = tt-bool;
+  resultType = tt-bool;
+  body = boolIdentityBody;
+  parameterBinding = tb-bool
+}
+
+abbrev unitModuleDeclaration : ModuleDeclaration
+unitModuleDeclaration = record {
+  declarationId = suc zero;
+  argumentType = tt-unit;
+  resultType = tt-int;
+  body = t-int zero;
+  parameterBinding = tb-unit
+}
+
+boolFiniteDomainEvidence : FiniteDomainEvidence tt-bool
+boolFiniteDomainEvidence =
+  all-finite-bool finite-bool-false-of finite-bool-true-of
+
+unitFiniteDomainEvidence : FiniteDomainEvidence tt-unit
+unitFiniteDomainEvidence = all-finite-unit finite-unit-of
+
+boolDeclarationEvidence :
+  DeclarationEvidence boolModuleDeclaration boolIdentityContract
+boolDeclarationEvidence =
+  declaration-evidence boolFiniteDomainEvidence boolIdentitySatisfies
+
+unitDeclarationEvidence :
+  DeclarationEvidence unitModuleDeclaration unitConstantContract
+unitDeclarationEvidence =
+  declaration-evidence unitFiniteDomainEvidence unitConstantSatisfies
+
+abbrev boolUnitModuleContracts : ModuleContracts
+boolUnitModuleContracts =
+  module-contracts-cons boolIdentityContract
+    (module-contracts-cons unitConstantContract module-contracts-nil)
+
+boolUnitModuleEvidence :
+  ModuleEvidence (cons boolModuleDeclaration (cons unitModuleDeclaration nil))
+    boolUnitModuleContracts
+boolUnitModuleEvidence =
+  module-evidence-cons boolDeclarationEvidence
+    (module-evidence-cons unitDeclarationEvidence module-evidence-nil)
+
+boolUnitNoDuplicateDeclIds :
+  NoDuplicateDeclIds (cons boolModuleDeclaration (cons unitModuleDeclaration nil))
+unfolding declIds
+boolUnitNoDuplicateDeclIds =
+  no-duplicate-decl-cons
+    (notMemConsNe (λ h. elim h [ ]) (λ mem. elim mem [ ]))
+    (no-duplicate-decl-cons (λ mem. elim mem [ ]) no-duplicate-decl-nil)
+
+abbrev moduleBodyContract : ClosedContract
+moduleBodyContract =
+  mk-closed-contract (NatEq zero zero) (λ value. NatEq zero zero)
+
+abbrev boolUnitModuleCommitment : ModuleCommitment
+boolUnitModuleCommitment =
+  mk-module-commitment
+    (cons boolModuleDeclaration (cons unitModuleDeclaration nil))
+    boolUnitModuleContracts tipoDeleteProofCoreCommitment
+
+boolUnitModuleSafe :
+  CommittedModuleSafety boolUnitModuleCommitment
+    (cons boolModuleDeclaration (cons unitModuleDeclaration nil))
+    boolUnitModuleContracts moduleBodyContract tDeleteExpr tt-unit
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-delete zero)) nil))
+    tv-unit btState2
+unfolding closedPre closedPost
+boolUnitModuleSafe =
+  committed-module-safe Prim.refl boolUnitNoDuplicateDeclIds boolUnitModuleEvidence
+    tipoDeleteProofCoreSafety eq-refl eq-refl
+
+boolUnitModuleArtifactSafe :
+  ModuleArtifactSafety
+    (cons boolModuleDeclaration (cons unitModuleDeclaration nil))
+    boolUnitModuleContracts moduleBodyContract tDeleteExpr tt-unit
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-delete zero)) nil))
+    tv-unit btState2
+boolUnitModuleArtifactSafe = committedModuleArtifactSound boolUnitModuleSafe
+
+duplicateDeclIdsNotUnique :
+  NoDuplicateDeclIds
+    (cons boolModuleDeclaration (cons boolModuleDeclaration nil)) → ⊥
+unfolding declIds
+duplicateDeclIdsNotUnique (no-duplicate-decl-cons notMem rest) =
+  notMem mem-head
