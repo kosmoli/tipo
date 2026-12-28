@@ -6395,6 +6395,426 @@ tContReturnFSound {cont = k-if outer thenExpr elseExpr} h = tReturnIfFSound h
 tContReturnFSound {cont = k-borrow outer innerOuter resource loan} h =
   tBorrowReturnCtxFSound h
 
+tSlotAtComplete :
+  {index : Nat} {ctx : List TSlot} {slot : TSlot} →
+  TAt TSlot index ctx slot →
+  Id (TOption TSlot) (tSlotAt index ctx) (to-some slot)
+unfolding tSlotAt
+tSlotAtComplete {index = zero} {ctx = cons slot rest} t-at-zero = Prim.refl
+tSlotAtComplete {index = suc index} {ctx = cons slot rest} (t-at-suc at) =
+  tSlotAtComplete at
+tSlotAtComplete {ctx = nil} at = elim at [ ]
+
+tAndBRespect :
+  {first second first' second' : BBool} →
+  Id BBool first first' → Id BBool second second' →
+  Id BBool (tAndB first second) (tAndB first' second')
+tAndBRespect Prim.refl Prim.refl = Prim.refl
+
+tOrBRespect :
+  {first second first' second' : BBool} →
+  Id BBool first first' → Id BBool second second' →
+  Id BBool (tOrB first second) (tOrB first' second')
+tOrBRespect Prim.refl Prim.refl = Prim.refl
+
+tStepBoolCaseRespect :
+  {condition condition' : BBool} {onTrue onTrue' onFalse onFalse' : TStepResult} →
+  Id BBool condition condition' →
+  Id TStepResult onTrue onTrue' → Id TStepResult onFalse onFalse' →
+  Id TStepResult (tStepBoolCase condition onTrue onFalse)
+    (tStepBoolCase condition' onTrue' onFalse')
+tStepBoolCaseRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+tNotBTrueEq :
+  {value : BBool} → Id BBool value b-false → Id BBool (tNotB value) b-true
+unfolding tNotB
+tNotBTrueEq {value = b-true} h = elim h [ ]
+tNotBTrueEq {value = b-false} h = Prim.refl
+
+tLiveBTrue :
+  {id : Nat} {state : BState} →
+  BLive id state → Id BBool (tLiveB id state) b-true
+unfolding tLiveB tAndB
+tLiveBTrue live =
+  tAndBRespect (memBTrue live.0) (tNotBTrueEq (memBFalse live.1))
+
+tNatEqBRefl :
+  {value : Nat} → Id BBool (tNatEqB value value) b-true
+unfolding tNatEqB
+tNatEqBRefl {value = zero} = Prim.refl
+tNatEqBRefl {value = suc value} = tNatEqBRefl {value = value}
+
+tNatEqBFalseOfNe :
+  {first second : Nat} → (NatEq first second → ⊥) →
+  Id BBool (tNatEqB first second) b-false
+unfolding tNatEqB
+tNatEqBFalseOfNe {first = zero} {second = zero} neq = elim (neq eq-refl) [ ]
+tNatEqBFalseOfNe {first = zero} {second = suc second} neq = Prim.refl
+tNatEqBFalseOfNe {first = suc first} {second = zero} neq = Prim.refl
+tNatEqBFalseOfNe {first = suc first} {second = suc second} neq =
+  tNatEqBFalseOfNe (λ eq. neq (natEqSuc eq))
+
+tNoActiveLoanBTrue :
+  {id : Nat} {loans : List Loan} →
+  NoActiveLoan id loans → Id BBool (tNoActiveLoanB id loans) b-true
+unfolding tNoActiveLoanB tAndB
+tNoActiveLoanBTrue {id = id} {loans = nil} no-active-loan-nil = Prim.refl
+tNoActiveLoanBTrue {id = id} {loans = cons (mk-loan resource loan) rest}
+  (no-active-loan-cons neq noActive) =
+  tAndBRespect (tNotBTrueEq (tNatEqBFalseOfNe neq)) (tNoActiveLoanBTrue noActive)
+
+tNatEqBTrueOfEq :
+  {first second : Nat} → NatEq first second →
+  Id BBool (tNatEqB first second) b-true
+unfolding tNatEqB
+tNatEqBTrueOfEq {first = first} eq-refl = tNatEqBRefl {value = first}
+
+tLoanActiveBConsEq :
+  {id other : Nat} {rest : List Loan} →
+  (dec : EqDec id other) →
+  Id BBool (tLoanActiveB id rest) (loanMemB id rest) →
+  Id BBool (tOrB (tNatEqB id other) (tLoanActiveB id rest))
+    (loanMemBCons dec (loanMemB id rest))
+unfolding tOrB loanMemBCons
+tLoanActiveBConsEq eq-yes ih = tOrBRespect (tNatEqBTrueOfEq eq-refl) Prim.refl
+tLoanActiveBConsEq (eq-no neq) ih = tOrBRespect (tNatEqBFalseOfNe neq) ih
+
+tLoanActiveBEq :
+  {id : Nat} {loans : List Loan} →
+  Id BBool (tLoanActiveB id loans) (loanMemB id loans)
+unfolding tLoanActiveB loanMemB loanMemBCons
+tLoanActiveBEq {id = id} {loans = nil} = Prim.refl
+tLoanActiveBEq {id = id} {loans = cons (mk-loan resource other) rest} =
+  tLoanActiveBConsEq (eqDec id other) tLoanActiveBEq
+
+tLoanActiveBTrue :
+  {id : Nat} {loans : List Loan} →
+  MemLoanId id loans → Id BBool (tLoanActiveB id loans) b-true
+tLoanActiveBTrue mem = idTrans tLoanActiveBEq (loanMemBTrue mem)
+
+tLoanActiveBFalse :
+  {id : Nat} {loans : List Loan} →
+  NotMemLoanId id loans → Id BBool (tLoanActiveB id loans) b-false
+tLoanActiveBFalse notMem = idTrans tLoanActiveBEq (loanMemBFalse notMem)
+
+tDuplicateAllocBFalseOfNotMem :
+  {id : Nat} {state : BState} →
+  NotMem id state.allocated → NotMem id state.deleted →
+  Id BBool (tDuplicateAllocB id state) b-false
+unfolding tDuplicateAllocB tOrB
+tDuplicateAllocBFalseOfNotMem notAllocated notDeleted =
+  tOrBRespect (memBFalse notAllocated) (memBFalse notDeleted)
+
+tValueSlotFComplete :
+  {value : TValue} {binding : TBinding} {slot : TSlot} →
+  TValueSlot value binding slot →
+  Id (TOption TSlot) (tValueSlotF value binding) (to-some slot)
+unfolding tValueSlotF
+tValueSlotFComplete t-value-slot-unit = Prim.refl
+tValueSlotFComplete t-value-slot-bool = Prim.refl
+tValueSlotFComplete t-value-slot-int = Prim.refl
+tValueSlotFComplete t-value-slot-handle = Prim.refl
+
+tLetBindingFComplete :
+  {ty : TType} {binding : TBinding} →
+  TLetBinding ty binding →
+  Id (TOption TBinding) (tLetBindingF ty) (to-some binding)
+unfolding tLetBindingF
+tLetBindingFComplete t-let-binding-unit = Prim.refl
+tLetBindingFComplete t-let-binding-bool = Prim.refl
+tLetBindingFComplete t-let-binding-int = Prim.refl
+tLetBindingFComplete t-let-binding-handle = Prim.refl
+
+tDropResourceFComplete :
+  {id : Nat} {state : BState} {next : List BEvent → BState → TStepResult} →
+  BLive id state → NoActiveLoan id state.active →
+  Id TStepResult
+    (tDropResourceF id state next)
+    (next (cons (resource-event (ev-drop id)) nil)
+      (record state { deleted = cons id state.deleted }))
+unfolding tDropResourceF tStepBoolCase
+tDropResourceFComplete live noActive =
+  tStepBoolCaseRespect (tLiveBTrue live)
+    (tStepBoolCaseRespect (tNoActiveLoanBTrue noActive) Prim.refl Prim.refl)
+    Prim.refl
+
+tDiscardValueFComplete :
+  {value : TValue} {state : BState} {next : List BEvent → BState → TStepResult}
+  {events : List BEvent} {mid : BState} →
+  TDiscardValue value state events mid →
+  Id TStepResult (tDiscardValueF value state next) (next events mid)
+unfolding tDiscardValueF
+tDiscardValueFComplete t-discard-unit = Prim.refl
+tDiscardValueFComplete t-discard-bool = Prim.refl
+tDiscardValueFComplete t-discard-int = Prim.refl
+tDiscardValueFComplete (t-discard-handle live noActive) =
+  tDropResourceFComplete live noActive
+
+tSameHandleBRefl :
+  {id : Nat} → Id BBool (tSameHandleB id (tv-handle id)) b-true
+unfolding tSameHandleB
+tSameHandleBRefl = tNatEqBRefl
+
+tSameHandleBFalseOfDifferent :
+  {id : Nat} {value : TValue} →
+  TDifferent id value → Id BBool (tSameHandleB id value) b-false
+unfolding tSameHandleB
+tSameHandleBFalseOfDifferent t-different-unit = Prim.refl
+tSameHandleBFalseOfDifferent t-different-bool = Prim.refl
+tSameHandleBFalseOfDifferent t-different-int = Prim.refl
+tSameHandleBFalseOfDifferent (t-different-handle neq) = tNatEqBFalseOfNe neq
+
+tLetCleanSlotFComplete :
+  {slot : TSlot} {value : TValue} {state : BState}
+  {next : List BEvent → BState → TStepResult} {events : List BEvent} {mid : BState} →
+  TLetClean slot value state events mid →
+  Id TStepResult (tLetCleanSlotF slot value state next) (next events mid)
+unfolding tLetCleanSlotF tStepBoolCase
+tLetCleanSlotFComplete t-let-clean-unit = Prim.refl
+tLetCleanSlotFComplete t-let-clean-bool = Prim.refl
+tLetCleanSlotFComplete t-let-clean-int = Prim.refl
+tLetCleanSlotFComplete t-let-clean-moved = Prim.refl
+tLetCleanSlotFComplete t-let-clean-deleted = Prim.refl
+tLetCleanSlotFComplete t-let-clean-keep =
+  tStepBoolCaseRespect tSameHandleBRefl Prim.refl Prim.refl
+tLetCleanSlotFComplete (t-let-clean-drop different live noActive) =
+  tStepBoolCaseRespect (tSameHandleBFalseOfDifferent different) Prim.refl
+    (tDropResourceFComplete live noActive)
+
+tStateWellFormedNotMemLoanId :
+  {state : BState} →
+  TStateWellFormed state → NotMemLoanId state.nextLoan state.seen
+tStateWellFormedNotMemLoanId
+  (t-state-well-formed uniqueAllocated uniqueDeleted subset allBelow loanBelow activeBelow) =
+  allBelowNotMemLoanId loanBelow
+
+tStepResultRespect :
+  (f : TStepResult → TStepResult) {first second : TStepResult} →
+  Id TStepResult first second → Id TStepResult (f first) (f second)
+tStepResultRespect f Prim.refl = Prim.refl
+
+tNextRespect :
+  {A : Type 0} (next : A → TStepResult) {first second : A} →
+  Id A first second → Id TStepResult (next first) (next second)
+tNextRespect next Prim.refl = Prim.refl
+
+tStepOptionBindSomeRespect :
+  {A : Type 0} {error : TStepError} {option : TOption A}
+  {next : A → TStepResult} {value : A} {result : TStepResult} →
+  Id (TOption A) option (to-some value) →
+  Id TStepResult (next value) result →
+  Id TStepResult (tStepOptionBindErr error option next) result
+unfolding tStepOptionBindErr
+tStepOptionBindSomeRespect {option = to-none} h resultEq = elim h [ ]
+tStepOptionBindSomeRespect {option = to-some item} {next = next} {value = value} {result = result} h resultEq =
+  idTrans (tNextRespect next (toSomeInj h)) resultEq
+
+tVarSlotFComplete :
+  {slot : TSlot} {value : TValue} {ctx : List TSlot} {state : BState}
+  {kont : List TCont} →
+  TSlotValue slot value →
+  Id TStepResult (tVarSlotF slot ctx state kont)
+    (ts-step nil (tc-done ctx value state kont))
+unfolding tVarSlotF
+tVarSlotFComplete t-slot-value-unit = Prim.refl
+tVarSlotFComplete t-slot-value-bool = Prim.refl
+tVarSlotFComplete t-slot-value-int = Prim.refl
+
+tVarFComplete :
+  {ctx : List TSlot} {index : Nat} {slot : TSlot} {value : TValue}
+  {state : BState} {kont : List TCont} →
+  TAt TSlot index ctx slot → TSlotValue slot value →
+  Id TStepResult (tVarF ctx index state kont)
+    (ts-step nil (tc-done ctx value state kont))
+unfolding tVarF
+tVarFComplete at value =
+  tStepOptionBindSomeRespect (tSlotAtComplete at) (tVarSlotFComplete value)
+
+tMoveFComplete :
+  {ctx : List TSlot} {index id : Nat} {state : BState} {kont : List TCont} →
+  TAt TSlot index ctx (ts-owned id) → BLive id state →
+  Id TStepResult (tMoveF ctx index state kont)
+    (ts-step nil
+      (tc-done (tSetAt TSlot index (ts-moved id) ctx) (tv-handle id) state kont))
+unfolding tMoveF tMoveSlotF tStepBoolCase
+tMoveFComplete at live =
+  tStepOptionBindSomeRespect (tSlotAtComplete at)
+    (tStepBoolCaseRespect (tLiveBTrue live) Prim.refl Prim.refl)
+
+tDeleteFComplete :
+  {ctx : List TSlot} {index id : Nat} {state : BState} {kont : List TCont} →
+  TAt TSlot index ctx (ts-owned id) → BLive id state → NoActiveLoan id state.active →
+  Id TStepResult (tDeleteF ctx index state kont)
+    (ts-step (cons (resource-event (ev-delete id)) nil)
+      (tc-done (tSetAt TSlot index (ts-deleted id) ctx) tv-unit
+        (record state { deleted = cons id state.deleted }) kont))
+unfolding tDeleteF tDeleteSlotF tStepBoolCase
+tDeleteFComplete at live noActive =
+  tStepOptionBindSomeRespect (tSlotAtComplete at)
+    (tStepBoolCaseRespect (tLiveBTrue live)
+      (tStepBoolCaseRespect (tNoActiveLoanBTrue noActive) Prim.refl Prim.refl)
+      Prim.refl)
+
+tReadFComplete :
+  {ctx : List TSlot} {index resource loan : Nat} {state : BState} {kont : List TCont} →
+  TAt TSlot index ctx (ts-borrowed resource loan) →
+  BLive resource state → MemLoanId loan state.active →
+  Id TStepResult (tReadF ctx index state kont)
+    (ts-step (cons (borrow-read resource loan) nil)
+      (tc-done ctx tv-unit state kont))
+unfolding tReadF tReadSlotF tStepBoolCase
+tReadFComplete at live active =
+  tStepOptionBindSomeRespect (tSlotAtComplete at)
+    (tStepBoolCaseRespect (tLiveBTrue live)
+      (tStepBoolCaseRespect (tLoanActiveBTrue active) Prim.refl Prim.refl)
+      Prim.refl)
+
+tBorrowStartFComplete :
+  {owner resource : Nat} {slot : TSlot} {ctx : List TSlot} {body : TExpr}
+  {state : BState} {kont : List TCont} →
+  TOwnableSlotResource slot resource → BLive resource state →
+  TStateWellFormed state →
+  Id TStepResult (tBorrowStartF owner resource ctx body state kont)
+    (ts-step (cons (borrow-start resource state.nextLoan) nil)
+      (tc-eval
+        (cons (ts-borrowed resource state.nextLoan)
+          (tSetAt TSlot owner (ts-borrowed-owner resource) ctx))
+        body
+        (record state {
+          nextLoan = suc state.nextLoan;
+          active = cons (mk-loan resource state.nextLoan) state.active;
+          seen = cons (mk-loan resource state.nextLoan) state.seen;
+        })
+        (cons (k-borrow ctx (tSetAt TSlot owner (ts-borrowed-owner resource) ctx)
+          resource state.nextLoan) kont)))
+unfolding tBorrowStartF tDuplicateLoanB tStepBoolCase
+tBorrowStartFComplete ownable live wellFormed =
+  tStepBoolCaseRespect (tLiveBTrue live)
+    (tStepBoolCaseRespect
+      (tLoanActiveBFalse (tStateWellFormedNotMemLoanId wellFormed))
+      Prim.refl Prim.refl)
+    Prim.refl
+
+tBorrowSlotFComplete :
+  {owner : Nat} {slot : TSlot} {resource : Nat} {ctx : List TSlot}
+  {body : TExpr} {state : BState} {kont : List TCont} →
+  TAt TSlot owner ctx slot → TOwnableSlotResource slot resource →
+  BLive resource state → TStateWellFormed state →
+  Id TStepResult (tBorrowSlotF owner slot ctx body state kont)
+    (ts-step (cons (borrow-start resource state.nextLoan) nil)
+      (tc-eval
+        (cons (ts-borrowed resource state.nextLoan)
+          (tSetAt TSlot owner (ts-borrowed-owner resource) ctx))
+        body
+        (record state {
+          nextLoan = suc state.nextLoan;
+          active = cons (mk-loan resource state.nextLoan) state.active;
+          seen = cons (mk-loan resource state.nextLoan) state.seen;
+        })
+        (cons (k-borrow ctx (tSetAt TSlot owner (ts-borrowed-owner resource) ctx)
+          resource state.nextLoan) kont)))
+unfolding tBorrowSlotF
+tBorrowSlotFComplete at t-ownable-slot-owned live wellFormed =
+  tBorrowStartFComplete t-ownable-slot-owned live wellFormed
+tBorrowSlotFComplete at t-ownable-slot-borrowed-owner live wellFormed =
+  tBorrowStartFComplete t-ownable-slot-borrowed-owner live wellFormed
+
+tWithBorrowFComplete :
+  {ctx : List TSlot} {owner resource : Nat} {slot : TSlot} {body : TExpr}
+  {state : BState} {kont : List TCont} →
+  TAt TSlot owner ctx slot → TOwnableSlotResource slot resource →
+  BLive resource state → TStateWellFormed state →
+  Id TStepResult (tWithBorrowF ctx owner body state kont)
+    (ts-step (cons (borrow-start resource state.nextLoan) nil)
+      (tc-eval
+        (cons (ts-borrowed resource state.nextLoan)
+          (tSetAt TSlot owner (ts-borrowed-owner resource) ctx))
+        body
+        (record state {
+          nextLoan = suc state.nextLoan;
+          active = cons (mk-loan resource state.nextLoan) state.active;
+          seen = cons (mk-loan resource state.nextLoan) state.seen;
+        })
+        (cons (k-borrow ctx (tSetAt TSlot owner (ts-borrowed-owner resource) ctx)
+          resource state.nextLoan) kont)))
+unfolding tWithBorrowF
+tWithBorrowFComplete at ownable live wellFormed =
+  tStepOptionBindSomeRespect (tSlotAtComplete at)
+    (tBorrowSlotFComplete at ownable live wellFormed)
+
+tLetReturnFComplete :
+  {outer : List TSlot} {value : TValue} {state : BState} {ty : TType}
+  {body : TExpr} {rest : List TCont} {binding : TBinding} {slot : TSlot} →
+  TValueHasType value ty → TLetBinding ty binding → TValueSlot value binding slot →
+  Id TStepResult (tLetReturnF outer value state ty body rest)
+    (ts-step nil
+      (tc-eval (cons slot outer) body state (cons (k-let-body outer ty body) rest)))
+unfolding tLetReturnF
+tLetReturnFComplete valueTy letBinding valueSlot =
+  tStepOptionBindSomeRespect (tLetBindingFComplete letBinding)
+    (tStepOptionBindSomeRespect (tValueSlotFComplete valueSlot) Prim.refl)
+
+tLetBodyCtxFComplete :
+  {slot : TSlot} {actualOuter : List TSlot} {value : TValue} {state : BState}
+  {outer : List TSlot} {ty : TType} {body : TExpr} {rest : List TCont}
+  {events : List BEvent} {mid : BState} →
+  TLetClean slot value state events mid →
+  Id TStepResult (tLetBodyCtxF (cons slot actualOuter) value state outer ty body rest)
+    (ts-step events (tc-done actualOuter value mid rest))
+unfolding tLetBodyCtxF
+tLetBodyCtxFComplete clean = tLetCleanSlotFComplete clean
+
+tReturnBeginFComplete :
+  {outer : List TSlot} {value : TValue} {state : BState} {body : TExpr}
+  {rest : List TCont} {events : List BEvent} {mid : BState} →
+  TDiscardValue value state events mid →
+  Id TStepResult (tReturnBeginF outer value state body rest)
+    (ts-step events (tc-eval outer body mid rest))
+unfolding tReturnBeginF
+tReturnBeginFComplete discard = tDiscardValueFComplete discard
+
+tBoolEqBRefl :
+  {value : BBool} → Id BBool (tBoolEqB value value) b-true
+unfolding tBoolEqB
+tBoolEqBRefl {value = b-true} = Prim.refl
+tBoolEqBRefl {value = b-false} = Prim.refl
+
+tSlotEqBRefl :
+  {slot : TSlot} → Id BBool (tSlotEqB slot slot) b-true
+unfolding tSlotEqB tAndB
+tSlotEqBRefl {slot = ts-unit} = Prim.refl
+tSlotEqBRefl {slot = ts-bool value} = tBoolEqBRefl {value = value}
+tSlotEqBRefl {slot = ts-int value} = tNatEqBRefl
+tSlotEqBRefl {slot = ts-owned value} = tNatEqBRefl
+tSlotEqBRefl {slot = ts-borrowed-owner value} = tNatEqBRefl
+tSlotEqBRefl {slot = ts-moved value} = tNatEqBRefl
+tSlotEqBRefl {slot = ts-deleted value} = tNatEqBRefl
+tSlotEqBRefl {slot = ts-borrowed resource loan} =
+  tAndBRespect tNatEqBRefl tNatEqBRefl
+
+tSlotsEqBRefl :
+  {slots : List TSlot} → Id BBool (tSlotsEqB slots slots) b-true
+unfolding tSlotsEqB tAndB
+tSlotsEqBRefl {slots = nil} = Prim.refl
+tSlotsEqBRefl {slots = cons slot rest} =
+  tAndBRespect (tSlotEqBRefl {slot = slot}) tSlotsEqBRefl
+
+tBorrowReturnSameComplete :
+  {outer innerOuter : List TSlot} {resource loan : Nat} {value : TValue}
+  {state : BState} {rest : List TCont} →
+  MemLoanId loan state.active →
+  Id TStepResult
+    (tBorrowReturnCtxF (cons (ts-borrowed resource loan) innerOuter) value state
+      outer innerOuter resource loan rest)
+    (ts-step (cons (borrow-end resource loan) nil)
+      (tc-done outer value (record state { active = removeLoanId loan state.active }) rest))
+unfolding tBorrowReturnCtxF tBorrowReturnSlotF tStepBoolCase tAndB
+tBorrowReturnSameComplete active =
+  tStepBoolCaseRespect
+    (tAndBRespect (tAndBRespect tNatEqBRefl tNatEqBRefl) tSlotsEqBRefl)
+    (tStepBoolCaseRespect (tLoanActiveBTrue active) Prim.refl Prim.refl)
+    Prim.refl
+
 tStepFSound :
   {config : TConfig} {events : List BEvent} {next : TConfig} →
   Id TStepResult (tStepF config) (ts-step events next) →
@@ -6434,6 +6854,42 @@ tStepFSound {config = tc-eval ctx (t-with-borrow owner body) state kont} h =
 tStepFSound {config = tc-done ctx value state nil} h = elim h [ ]
 tStepFSound {config = tc-done ctx value state (cons cont rest)} h =
   tContReturnFSound h
+
+tStepFComplete :
+  {config : TConfig} {events : List BEvent} {next : TConfig} →
+  TStep config events next →
+  TStateWellFormed (tConfigState config) →
+  Id TStepResult (tStepF config) (ts-step events next)
+unfolding tStepF tStepBoolCase tWithBorrowF tConfigState tContReturnF tLetReturnF tReturnIfF
+tStepFComplete t-step-unit wellFormed = Prim.refl
+tStepFComplete t-step-bool wellFormed = Prim.refl
+tStepFComplete t-step-int wellFormed = Prim.refl
+tStepFComplete (t-step-new notAllocated notDeleted) wellFormed =
+  tStepBoolCaseRespect
+    (tDuplicateAllocBFalseOfNotMem notAllocated notDeleted) Prim.refl Prim.refl
+tStepFComplete (t-step-var atSlot value) wellFormed =
+  tVarFComplete atSlot value
+tStepFComplete t-step-let wellFormed = Prim.refl
+tStepFComplete t-step-begin wellFormed = Prim.refl
+tStepFComplete t-step-if wellFormed = Prim.refl
+tStepFComplete (t-step-move atSlot live) wellFormed =
+  tMoveFComplete atSlot live
+tStepFComplete (t-step-delete atSlot live noActive) wellFormed =
+  tDeleteFComplete atSlot live noActive
+tStepFComplete (t-step-with-borrow atSlot ownable live) wellFormed =
+  tWithBorrowFComplete atSlot ownable live wellFormed
+tStepFComplete (t-step-read atSlot live active) wellFormed =
+  tReadFComplete atSlot live active
+tStepFComplete (t-step-let-value valueTy letBinding valueSlot) wellFormed =
+  tLetReturnFComplete valueTy letBinding valueSlot
+tStepFComplete (t-step-let-body clean) wellFormed =
+  tLetBodyCtxFComplete clean
+tStepFComplete (t-step-return-begin discard) wellFormed =
+  tReturnBeginFComplete discard
+tStepFComplete t-step-return-if-true wellFormed = Prim.refl
+tStepFComplete t-step-return-if-false wellFormed = Prim.refl
+tStepFComplete (t-step-return-borrow active) wellFormed =
+  tBorrowReturnSameComplete active
 
 abbrev m219LiveState : BState
 m219LiveState = record {
