@@ -544,6 +544,59 @@ fn oracle_run_pins_the_1024_step_boundary() {
 }
 
 #[test]
+fn oracle_run_pins_terminal_and_stuck_precedence() {
+    let last_success = eval(
+        vec![],
+        ProofExpr::Unit,
+        ProofState::initial(),
+        (0..511)
+            .map(|_| ProofCont::Begin {
+                ctx: vec![],
+                body: ProofExpr::Unit,
+            })
+            .collect(),
+    );
+    let expected = oracle_run(last_success.clone()).unwrap();
+    assert_eq!(expected.steps.len(), 1024);
+    assert_eq!(expected.step_events.len(), 1023);
+    assert!(expected.events.is_empty());
+    assert_eq!(run(last_success), Ok(expected));
+
+    let initial = done(vec![], ProofValue::Unit, ProofState::initial(), vec![]);
+    let initial_run = oracle_run(initial.clone()).unwrap();
+    assert_eq!(initial_run.steps, vec![initial.clone()]);
+    assert!(initial_run.events.is_empty());
+    assert!(initial_run.step_events.is_empty());
+    assert_eq!(initial_run.config, initial);
+    assert_eq!(run(initial), Ok(initial_run));
+
+    let immediate = eval(vec![], ProofExpr::Delete(0), ProofState::initial(), vec![]);
+    assert_eq!(
+        oracle_run(immediate.clone()),
+        Err(tipo_core::proof_core::ProofStepError::UnboundVariable(0))
+    );
+    assert_eq!(
+        run(immediate),
+        Err(tipo_core::proof_core::ProofStepError::UnboundVariable(0))
+    );
+
+    let last_stuck = eval(
+        vec![],
+        nest_begin(341, ProofExpr::Delete(0)),
+        ProofState::initial(),
+        vec![],
+    );
+    assert_eq!(
+        oracle_run(last_stuck.clone()),
+        Err(tipo_core::proof_core::ProofStepError::UnboundVariable(0))
+    );
+    assert_eq!(
+        run(last_stuck),
+        Err(tipo_core::proof_core::ProofStepError::UnboundVariable(0))
+    );
+}
+
+#[test]
 fn continuation_returns_preserve_rust_context_semantics() {
     let invalid = tipo_core::proof_core::ProofStepError::InvalidContext;
     let successful = vec![
