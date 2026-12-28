@@ -1,13 +1,20 @@
 use tipo_core::{
-    check_certificate, check_resolved, digest_to_hex, forge_certificate, generate_certificate,
-    parse_contract, parse_program, resolve, specification_digest, CertificateError, Contract, Env,
-    Forgery, ProofObligation,
+    check_certificate, check_module, check_resolved, digest_to_hex, forge_certificate,
+    generate_certificate, parse_contract, parse_module, parse_program, resolve,
+    specification_digest, verify_erasure, CertificateError, Contract, Env, Forgery,
+    ProofObligation,
 };
 
 fn typed(source: &str) -> tipo_core::TypedExpr {
     let program = parse_program(source).unwrap();
     let resolved = resolve(&program).unwrap();
     check_resolved(&resolved).unwrap()
+}
+
+fn typed_function(source: &str) -> tipo_core::TypedExpr {
+    let module = parse_module(source).unwrap();
+    let typed = check_module(&module).unwrap();
+    typed.declarations[0].value.clone()
 }
 
 fn contract() -> Contract {
@@ -202,4 +209,23 @@ fn certificate_json_round_trip_preserves_verification() {
         digest_to_hex(decoded.specification_digest),
         digest_to_hex(specification_digest(&contract))
     );
+}
+
+#[test]
+fn quantified_contract_certificate_and_erasure_round_trip() {
+    let function = typed_function("(declare id (-> Bool Bool)) (define id (lambda (x) x)) (unit)");
+    let contract = parse_contract(
+        "(contract id-bool (forall (x Bool) (require #t) (ensure (result) (= result x))))",
+    )
+    .unwrap();
+    let env = Env::default();
+    let certificate = generate_certificate(&function, &env, &contract);
+    let report = check_certificate(&function, &env, &contract, &certificate).unwrap();
+    assert!(report.specification_bound);
+    assert!(report.specification_satisfied);
+    let erasure = verify_erasure(&function, &contract, &certificate).unwrap();
+    assert!(erasure.trace_equal);
+    assert!(erasure.result_equal);
+    assert!(erasure.terminal_state_equal);
+    assert!(erasure.semantic_safety.all());
 }

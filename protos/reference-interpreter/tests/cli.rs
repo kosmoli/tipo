@@ -780,3 +780,58 @@ exit 1
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("canonical regeneration"));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn cli_quantified_function_contract_certify_verify_and_erase() {
+    let dir = std::env::temp_dir().join(format!("tipo-cli-quantified-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let module = dir.join("function.scm");
+    let contract = dir.join("contract.scm");
+    let certificate = dir.join("certificate.json");
+    std::fs::write(
+        &module,
+        "(declare id (-> Bool Bool)) (define id (lambda (x) x)) (unit)",
+    )
+    .unwrap();
+    std::fs::write(
+        &contract,
+        "(contract id-bool (forall (x Bool) (require #t) (ensure (result) (= result x))))",
+    )
+    .unwrap();
+
+    let certified = run(
+        &[
+            "certify-function",
+            module.to_str().unwrap(),
+            contract.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(certified.status.success(), "{:?}", certified.stderr);
+    std::fs::write(&certificate, certified.stdout).unwrap();
+
+    let verified = run(
+        &[
+            "verify-function",
+            module.to_str().unwrap(),
+            certificate.to_str().unwrap(),
+            contract.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(verified.status.success(), "{:?}", verified.stderr);
+    assert!(String::from_utf8_lossy(&verified.stdout).contains("specification_satisfied"));
+
+    let erased = run(
+        &[
+            "verify-function-erasure",
+            module.to_str().unwrap(),
+            certificate.to_str().unwrap(),
+            contract.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(erased.status.success(), "{:?}", erased.stderr);
+    assert!(String::from_utf8_lossy(&erased.stdout).contains("trace_equal"));
+    std::fs::remove_dir_all(dir).unwrap();
+}

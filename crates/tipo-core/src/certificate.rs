@@ -22,7 +22,7 @@ use crate::coverage::{check_coverage_expr, CoverageError, CoverageReport};
 use crate::eval::{eval_typed, validate_execution, EvalOutcome};
 use crate::lower::lower_typed;
 use crate::ownership::{OwnedExpr, OwnedExprKind, OwnedStmt};
-use crate::trace::ValidatedTrace;
+use crate::trace::{replay_trace, ValidatedTrace};
 use crate::typecheck::TypedExpr;
 
 pub type Digest = [u8; 32];
@@ -207,6 +207,18 @@ pub fn digest_ownership(ir: &OwnedExpr) -> Digest {
 
 pub fn digest_coverage(report: &CoverageReport) -> Digest {
     digest_json(&(report.obligations, report.cleanups))
+}
+
+pub(crate) fn validate_contract_outcome(
+    outcome: &EvalOutcome,
+    typed: &TypedExpr,
+    contract: &Contract,
+) -> Result<ValidatedTrace, String> {
+    if contract.parameter.is_some() {
+        replay_trace(&outcome.trace).map_err(|error| error.to_string())
+    } else {
+        validate_execution(outcome, &typed.ty)
+    }
 }
 
 pub fn digest_to_hex(digest: Digest) -> String {
@@ -482,8 +494,8 @@ pub fn check_program_correct(
         return Err(CertificateError::CoverageDigestMismatch);
     }
     let outcome = eval_typed(typed);
-    let validated_trace =
-        validate_execution(&outcome, &typed.ty).map_err(CertificateError::Execution)?;
+    let validated_trace = validate_contract_outcome(&outcome, typed, contract)
+        .map_err(CertificateError::Execution)?;
     let contract_report = check_contract(typed, contract).map_err(CertificateError::Contract)?;
     let report = CertificateReport {
         typed_ir_digest,

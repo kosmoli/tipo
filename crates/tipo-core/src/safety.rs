@@ -4,18 +4,18 @@ use sha2::{Digest as Sha2Digest, Sha256};
 use crate::antt::AnttConfig;
 use crate::certificate::{
     check_program_correct, check_program_correct_with_antt,
-    check_program_correct_with_correspondence, digest_ownership, digest_typed, Certificate,
-    CertificateError, Digest, Env, ProgramCorrect,
+    check_program_correct_with_correspondence, digest_ownership, digest_typed,
+    validate_contract_outcome, Certificate, CertificateError, Digest, Env, ProgramCorrect,
 };
 use crate::contract::{check_contract, specification_digest, Contract};
 use crate::eval::{
-    eval_typed, runtime_value_matches_type, terminal_resources_match, validate_execution,
-    EvalError, EvalOutcome, ResourceState, State, Value,
+    eval_typed, runtime_value_matches_type, terminal_resources_match, EvalError, EvalOutcome,
+    ResourceState, State, Value,
 };
 use crate::lower::lower_typed;
 use crate::resolve::BindingId;
 use crate::trace::{validate_trace, LoanId, ResourceId, Trace};
-use crate::typecheck::TypedExpr;
+use crate::typecheck::{Type, TypedExpr};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SemanticSafety {
@@ -142,12 +142,13 @@ pub fn derive_semantic_safety(correct: &ProgramCorrect) -> SemanticSafety {
     SemanticSafety {
         trace_safe: validate_trace(&correct.outcome.trace).is_ok(),
         runtime_type_safe: result
-            .map(|value| {
-                runtime_value_matches_type(
+            .map(|value| match value {
+                Value::Function { .. } => matches!(correct.typed.ty, Type::Arrow { .. }),
+                _ => runtime_value_matches_type(
                     value,
                     &correct.typed.ty,
                     &correct.outcome.terminal_state,
-                )
+                ),
             })
             .unwrap_or(false),
         terminal_resources_match: result
@@ -226,7 +227,7 @@ fn verify_erasure_from_correct(
 ) -> Result<ErasureReport, CertificateError> {
     let erased = erase_program_correct(&correct);
     let outcome = eval_typed(typed);
-    validate_execution(&outcome, &typed.ty).map_err(CertificateError::Execution)?;
+    validate_contract_outcome(&outcome, typed, contract).map_err(CertificateError::Execution)?;
     check_contract(typed, contract).map_err(CertificateError::Contract)?;
     let ir = lower_typed(typed);
     let recomputed = ErasedProgram {

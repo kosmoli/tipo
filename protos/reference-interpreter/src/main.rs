@@ -18,7 +18,7 @@ use tipo_core::{
     generate_certificate_with_antt, generate_certificate_with_correspondence, no_double_delete,
     parse_contract, parse_module, parse_program, resolve, resource_safe, validate_execution,
     verify_erasure, verify_erasure_with_antt, verify_erasure_with_correspondence, AnttConfig,
-    Certificate, Env, EvalOutcome, Forgery, Type, ANTT_EXPECTED_COMMIT,
+    Certificate, Env, EvalOutcome, Forgery, Type, TypedExpr, ANTT_EXPECTED_COMMIT,
     BORROW_CORRESPONDENCE_THEOREM, BORROW_LOWERING_THEOREM, CORRESPONDENCE_THEOREM,
 };
 
@@ -112,6 +112,16 @@ fn execute_proof_core_request(
     Ok((initial, executed))
 }
 
+fn typed_function_from_module(path: &str) -> Result<TypedExpr, String> {
+    let input = read_input(Some(path))?;
+    let module = parse_module(&input)?;
+    let typed = check_module(&module).map_err(|error| error.to_string())?;
+    if typed.declarations.len() != 1 {
+        return Err("quantified function contracts require exactly one module declaration".into());
+    }
+    Ok(typed.declarations[0].value.clone())
+}
+
 fn antt_binding_from_args(args: &[String]) -> Result<Option<(AnttConfig, String, String)>, String> {
     let proof = args
         .iter()
@@ -165,7 +175,7 @@ fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         return Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
         );
     }
     let mode = args[0].as_str();
@@ -307,6 +317,64 @@ fn run() -> Result<(), String> {
         let manifest =
             encode_borrow_lowering(&typed, &contract).map_err(|error| error.to_string())?;
         print!("{}", emit_borrow_lowering_proof(&base_proof, &manifest));
+        return Ok(());
+    }
+
+    if mode == "certify-function" {
+        let module_path = args
+            .get(1)
+            .ok_or_else(|| "missing module file".to_string())?;
+        let contract_path = args
+            .get(2)
+            .ok_or_else(|| "missing contract file".to_string())?;
+        let typed = typed_function_from_module(module_path)?;
+        let contract_input = read_input(Some(contract_path))?;
+        let contract = parse_contract(&contract_input).map_err(|error| error.to_string())?;
+        if contract.parameter.is_none() {
+            return Err("certify-function requires a quantified contract".into());
+        }
+        let certificate = generate_certificate(&typed, &Env::default(), &contract);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&certificate).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+
+    if matches!(mode, "verify-function" | "verify-function-erasure") {
+        let module_path = args
+            .get(1)
+            .ok_or_else(|| "missing module file".to_string())?;
+        let certificate_path = args
+            .get(2)
+            .ok_or_else(|| "missing certificate file".to_string())?;
+        let contract_path = args
+            .get(3)
+            .ok_or_else(|| "missing contract file".to_string())?;
+        let typed = typed_function_from_module(module_path)?;
+        let contract_input = read_input(Some(contract_path))?;
+        let contract = parse_contract(&contract_input).map_err(|error| error.to_string())?;
+        if contract.parameter.is_none() {
+            return Err("function verification requires a quantified contract".into());
+        }
+        let certificate: Certificate = serde_json::from_str(
+            &fs::read_to_string(certificate_path)
+                .map_err(|error| format!("{certificate_path}: {error}"))?,
+        )
+        .map_err(|error| format!("invalid certificate JSON: {error}"))?;
+        let value = if mode == "verify-function" {
+            let report = check_certificate(&typed, &Env::default(), &contract, &certificate)
+                .map_err(|error| error.to_string())?;
+            serde_json::to_value(report).map_err(|error| error.to_string())?
+        } else {
+            let report = verify_erasure(&typed, &contract, &certificate)
+                .map_err(|error| error.to_string())?;
+            serde_json::to_value(report).map_err(|error| error.to_string())?
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).map_err(|error| error.to_string())?
+        );
         return Ok(());
     }
 
@@ -479,7 +547,7 @@ fn run() -> Result<(), String> {
         }
         "run-raw-module" => raw_execute(eval_module(&parse_module(&input)?)),
         _ => Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
         ),
     }
 }
