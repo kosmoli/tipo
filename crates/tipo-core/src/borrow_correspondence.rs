@@ -579,7 +579,7 @@ fn encode_expr(
                 render_bexpr_child(&body.expression)
             );
             let lowering = format!(
-                "bl-let ({}) ({}) (b-let-clean ({clean}))",
+                "bl-let ({}) b-let-handle ({}) (b-let-clean ({clean}))",
                 value.lowering, body.lowering
             );
             Ok(Encoded {
@@ -1038,11 +1038,17 @@ tipoBorrowResultLive : BLiveRVal tipoBorrowResult tipoBorrowFinal
 tipoBorrowResultLive =
   borrowLowerResultLive tipoBorrowLower
 
-tipoBorrowAccounted :
+tipoBorrowAccountedEvidence :
   BAccounted (escapeB tipoBorrowResult) tipoBorrowFinal.allocated tipoBorrowFinal.deleted
 unfolding escapeB
-tipoBorrowAccounted =
+tipoBorrowAccountedEvidence =
   {accounting}
+
+tipoBorrowAccounted :
+  BAccounted (escapeB tipoBorrowResult) tipoBorrowFinal.allocated tipoBorrowFinal.deleted
+unfolding ownedIdsB escapeB append
+tipoBorrowAccounted =
+  borrowLowerAccounted b-accounted-nil tipoBorrowLower
 
 tipoBorrowLowerSemanticSafety :
   CommittedBorrowLowerSemanticSafety

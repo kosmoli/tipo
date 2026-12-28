@@ -1296,6 +1296,290 @@ data BAccounted : List Nat → List Nat → List Nat → Type 0 where
     BAccounted allowed rest deleted →
     BAccounted allowed (cons id rest) deleted
 
+data BEither (A B : Type 0) : Type 0 where
+  b-left : A → BEither A B
+  b-right : B → BEither A B
+
+mapBLeft : {A B C : Type 0} → (A → C) → BEither A B → BEither C B
+mapBLeft f (b-left a) = b-left (f a)
+mapBLeft f (b-right b) = b-right b
+
+mapBRight : {A B C : Type 0} → (B → C) → BEither A B → BEither A C
+mapBRight f (b-left a) = b-left a
+mapBRight f (b-right b) = b-right (f b)
+
+data BAccountedComplete : List Nat → List Nat → List Nat → Type 0 where
+  b-accounted-complete :
+    {allowed allocated deleted : List Nat} →
+    ((id : Nat) → Mem id allocated → BEither (Mem id allowed) (Mem id deleted)) →
+    BAccountedComplete allowed allocated deleted
+
+bAccountedCompleteFn :
+  {allowed allocated deleted : List Nat} →
+  BAccountedComplete allowed allocated deleted →
+  ((id : Nat) → Mem id allocated → BEither (Mem id allowed) (Mem id deleted))
+bAccountedCompleteFn (b-accounted-complete complete) = complete
+
+ownedIdsB : List BSlot → List Nat
+ownedIdsB nil = nil
+ownedIdsB (cons (b-slot-owned id) rest) = cons id (ownedIdsB rest)
+ownedIdsB (cons (b-slot-moved id) rest) = ownedIdsB rest
+ownedIdsB (cons (b-slot-deleted id) rest) = ownedIdsB rest
+ownedIdsB (cons (b-slot-borrowed resource loan) rest) = ownedIdsB rest
+
+memAppendLeft : {id : Nat} {xs ys : List Nat} →
+  Mem id xs → Mem id (append Nat xs ys)
+unfolding append
+memAppendLeft {xs = nil} mem = elim mem [ ]
+memAppendLeft {xs = cons x xs} mem-head = mem-head
+memAppendLeft {xs = cons x xs} (mem-tail mem) = mem-tail (memAppendLeft mem)
+
+memAppendRight : {id : Nat} {xs ys : List Nat} →
+  Mem id ys → Mem id (append Nat xs ys)
+unfolding append
+memAppendRight {xs = nil} mem = mem
+memAppendRight {xs = cons x xs} mem = mem-tail (memAppendRight mem)
+
+bCompleteConsAllocatedMem :
+  {id x : Nat} {allowed rest deleted : List Nat} →
+  Mem id allowed →
+  Mem x (cons id rest) →
+  BAccountedComplete allowed rest deleted →
+  BEither (Mem x allowed) (Mem x deleted)
+bCompleteConsAllocatedMem memAllowed mem-head complete = b-left memAllowed
+bCompleteConsAllocatedMem {x = x} memAllowed (mem-tail tail) complete =
+  bAccountedCompleteFn complete x tail
+
+bCompleteConsDeletedMem :
+  {id x : Nat} {allowed rest deleted : List Nat} →
+  Mem id deleted →
+  Mem x (cons id rest) →
+  BAccountedComplete allowed rest deleted →
+  BEither (Mem x allowed) (Mem x deleted)
+bCompleteConsDeletedMem memDeleted mem-head complete = b-right memDeleted
+bCompleteConsDeletedMem {x = x} memDeleted (mem-tail tail) complete =
+  bAccountedCompleteFn complete x tail
+
+bCompleteConsAllocated :
+  {id : Nat} {allowed rest deleted : List Nat} →
+  Mem id allowed →
+  BAccountedComplete allowed rest deleted →
+  BAccountedComplete allowed (cons id rest) deleted
+bCompleteConsAllocated mem complete = b-accounted-complete (λ x memAlloc.
+  bCompleteConsAllocatedMem mem memAlloc complete)
+
+bCompleteConsDeleted :
+  {id : Nat} {allowed rest deleted : List Nat} →
+  Mem id deleted →
+  BAccountedComplete allowed rest deleted →
+  BAccountedComplete allowed (cons id rest) deleted
+bCompleteConsDeleted mem complete = b-accounted-complete (λ x memAlloc.
+  bCompleteConsDeletedMem mem memAlloc complete)
+
+bAccountedStepsComplete :
+  {allowed allocated deleted : List Nat} →
+  BAccounted allowed allocated deleted →
+  BAccountedComplete allowed allocated deleted
+bAccountedStepsComplete b-accounted-nil = b-accounted-complete (λ id mem. elim mem [ ])
+bAccountedStepsComplete (b-accounted-allowed mem rest) =
+  bCompleteConsAllocated mem (bAccountedStepsComplete rest)
+bAccountedStepsComplete (b-accounted-deleted mem rest) =
+  bCompleteConsDeleted mem (bAccountedStepsComplete rest)
+
+bCompleteTail :
+  {id : Nat} {allowed rest deleted : List Nat} →
+  BAccountedComplete allowed (cons id rest) deleted →
+  BAccountedComplete allowed rest deleted
+bCompleteTail complete = b-accounted-complete (λ x mem.
+  bAccountedCompleteFn complete x (mem-tail mem))
+
+bAccountedCompleteConsSteps :
+  {id : Nat} {allowed rest deleted : List Nat} →
+  BEither (Mem id allowed) (Mem id deleted) →
+  BAccounted allowed rest deleted →
+  BAccounted allowed (cons id rest) deleted
+bAccountedCompleteConsSteps (b-left mem) rest = b-accounted-allowed mem rest
+bAccountedCompleteConsSteps (b-right mem) rest = b-accounted-deleted mem rest
+
+bAccountedCompleteStepsAux :
+  {allowed deleted : List Nat} → (allocated : List Nat) →
+  BAccountedComplete allowed allocated deleted →
+  BAccounted allowed allocated deleted
+bAccountedCompleteStepsAux nil complete = b-accounted-nil
+bAccountedCompleteStepsAux (cons id rest) complete =
+  bAccountedCompleteConsSteps
+    (bAccountedCompleteFn complete id mem-head)
+    (bAccountedCompleteStepsAux rest (bCompleteTail complete))
+
+bAccountedCompleteSteps :
+  {allowed allocated deleted : List Nat} →
+  BAccountedComplete allowed allocated deleted →
+  BAccounted allowed allocated deleted
+bAccountedCompleteSteps {allocated = allocated} complete =
+  bAccountedCompleteStepsAux allocated complete
+
+bCompleteWeaken :
+  {allowed allowed' allocated deleted : List Nat} →
+  ((id : Nat) → Mem id allowed → Mem id allowed') →
+  BAccountedComplete allowed allocated deleted →
+  BAccountedComplete allowed' allocated deleted
+bCompleteWeaken subset (b-accounted-complete complete) =
+  b-accounted-complete (λ id mem. mapBLeft (subset id) (complete id mem))
+
+bCompleteDelete :
+  {id : Nat} {allowed allocated deleted : List Nat} →
+  BAccountedComplete allowed allocated deleted →
+  BAccountedComplete allowed allocated (cons id deleted)
+bCompleteDelete (b-accounted-complete complete) =
+  b-accounted-complete (λ x mem. mapBRight (λ m. mem-tail m) (complete x mem))
+
+bCompleteAfterEnd :
+  {allowed : List Nat} {s : BState} {active : List Loan} →
+  BAccountedComplete allowed s.allocated s.deleted →
+  BAccountedComplete allowed (record s { active = active }).allocated
+    (record s { active = active }).deleted
+bCompleteAfterEnd (b-accounted-complete complete) = b-accounted-complete complete
+
+bCompleteConsTailEither :
+  {id x : Nat} {allowed deleted : List Nat} →
+  BEither (Mem x (cons id allowed)) (Mem x (cons id deleted)) →
+  BEither (Mem x allowed) (Mem x (cons id deleted))
+bCompleteConsTailEither (b-right mem) = b-right mem
+bCompleteConsTailEither (b-left mem-head) = b-right mem-head
+bCompleteConsTailEither (b-left (mem-tail tail)) = b-left tail
+
+bCompleteWeakenConsTailDeleted :
+  {id : Nat} {allowed allocated deleted : List Nat} →
+  BAccountedComplete (cons id allowed) allocated (cons id deleted) →
+  BAccountedComplete allowed allocated (cons id deleted)
+bCompleteWeakenConsTailDeleted (b-accounted-complete complete) =
+  b-accounted-complete (λ x mem.
+    bCompleteConsTailEither (complete x mem))
+
+memSingleton : {x id : Nat} → NatEq x id → Mem x (cons id nil)
+memSingleton eq-refl = mem-head
+
+memConsHeadOfEq : {x id : Nat} {rest : List Nat} →
+  NatEq x id → Mem x (cons id rest)
+memConsHeadOfEq eq-refl = mem-head
+
+bMemAppendSingletonTail :
+  {id x y : Nat} {ys : List Nat} →
+  BEither (Mem x ys) (NatEq x id) →
+  BEither (Mem x (cons y ys)) (NatEq x id)
+bMemAppendSingletonTail (b-left mem) = b-left (mem-tail mem)
+bMemAppendSingletonTail (b-right eq) = b-right eq
+
+bMemAppendSingletonCaseAux :
+  {id x : Nat} → (xs : List Nat) →
+  Mem x (append Nat xs (cons id nil)) →
+  BEither (Mem x xs) (NatEq x id)
+unfolding append
+bMemAppendSingletonCaseAux nil mem-head = b-right eq-refl
+bMemAppendSingletonCaseAux nil (mem-tail mem) = elim mem [ ]
+bMemAppendSingletonCaseAux (cons y ys) mem-head = b-left mem-head
+bMemAppendSingletonCaseAux (cons y ys) (mem-tail mem) =
+  bMemAppendSingletonTail {ys = ys} (bMemAppendSingletonCaseAux ys mem)
+
+bMemAppendSingletonCase :
+  {id x : Nat} {xs : List Nat} →
+  Mem x (append Nat xs (cons id nil)) →
+  BEither (Mem x xs) (NatEq x id)
+bMemAppendSingletonCase {xs = xs} mem = bMemAppendSingletonCaseAux xs mem
+
+bCompleteAppendLeftCase :
+  {id x : Nat} {allowed deleted : List Nat} →
+  BEither (Mem x allowed) (NatEq x id) →
+  BEither (Mem x allowed) (Mem x (cons id deleted))
+bCompleteAppendLeftCase (b-left mem) = b-left mem
+bCompleteAppendLeftCase (b-right eq) =
+  b-right (memConsHeadOfEq eq)
+
+bCompleteAppendRightCase :
+  {id x : Nat} {allowed deleted : List Nat} →
+  BEither (Mem x (append Nat allowed (cons id nil))) (Mem x (cons id deleted)) →
+  BEither (Mem x allowed) (Mem x (cons id deleted))
+bCompleteAppendRightCase (b-right mem) = b-right mem
+bCompleteAppendRightCase (b-left mem) =
+  bCompleteAppendLeftCase (bMemAppendSingletonCase mem)
+
+bCompleteWeakenAppendRightDeleted :
+  {id : Nat} {allowed allocated deleted : List Nat} →
+  BAccountedComplete (append Nat allowed (cons id nil)) allocated (cons id deleted) →
+  BAccountedComplete allowed allocated (cons id deleted)
+bCompleteWeakenAppendRightDeleted (b-accounted-complete complete) =
+  b-accounted-complete (λ x mem.
+    bCompleteAppendRightCase (complete x mem))
+
+bMemAppendSingletonConsCase :
+  {id x : Nat} {allowed : List Nat} →
+  BEither (Mem x allowed) (NatEq x id) →
+  Mem x (cons id allowed)
+bMemAppendSingletonConsCase (b-left mem) = mem-tail mem
+bMemAppendSingletonConsCase (b-right eq) = memConsHeadOfEq eq
+
+bCompleteWeakenAppendToCons :
+  {id : Nat} {allowed allocated deleted : List Nat} →
+  BAccountedComplete (append Nat allowed (cons id nil)) allocated deleted →
+  BAccountedComplete (cons id allowed) allocated deleted
+bCompleteWeakenAppendToCons (b-accounted-complete complete) =
+  b-accounted-complete (λ x mem.
+    mapBLeft (λ m. bMemAppendSingletonConsCase (bMemAppendSingletonCase m))
+      (complete x mem))
+
+bMemOwnedIdsMove :
+  {ctx : List BSlot} {index id x : Nat} →
+  BAt index ctx (b-slot-owned id) →
+  Mem x (ownedIdsB ctx) →
+  Mem x (append Nat (ownedIdsB (setAtB index (b-slot-moved id) ctx)) (cons id nil))
+unfolding ownedIdsB setAtB append
+bMemOwnedIdsMove b-at-zero mem-head = memAppendRight mem-head
+bMemOwnedIdsMove b-at-zero (mem-tail mem) = memAppendLeft mem
+bMemOwnedIdsMove (b-at-suc {slot = b-slot-owned y} at) mem-head = mem-head
+bMemOwnedIdsMove (b-at-suc {slot = b-slot-owned y} at) (mem-tail mem) =
+  mem-tail (bMemOwnedIdsMove at mem)
+bMemOwnedIdsMove (b-at-suc {slot = b-slot-moved y} at) mem =
+  bMemOwnedIdsMove at mem
+bMemOwnedIdsMove (b-at-suc {slot = b-slot-deleted y} at) mem =
+  bMemOwnedIdsMove at mem
+bMemOwnedIdsMove (b-at-suc {slot = b-slot-borrowed resource loan} at) mem =
+  bMemOwnedIdsMove at mem
+
+bMemOwnedIdsDeleteSubset :
+  {ctx : List BSlot} {index id x : Nat} →
+  BAt index ctx (b-slot-owned id) →
+  Mem x (ownedIdsB (setAtB index (b-slot-deleted id) ctx)) →
+  Mem x (ownedIdsB ctx)
+unfolding ownedIdsB setAtB
+bMemOwnedIdsDeleteSubset b-at-zero mem = mem-tail mem
+bMemOwnedIdsDeleteSubset (b-at-suc {slot = b-slot-owned y} at) mem-head = mem-head
+bMemOwnedIdsDeleteSubset (b-at-suc {slot = b-slot-owned y} at) (mem-tail mem) =
+  mem-tail (bMemOwnedIdsDeleteSubset at mem)
+bMemOwnedIdsDeleteSubset (b-at-suc {slot = b-slot-moved y} at) mem =
+  bMemOwnedIdsDeleteSubset at mem
+bMemOwnedIdsDeleteSubset (b-at-suc {slot = b-slot-deleted y} at) mem =
+  bMemOwnedIdsDeleteSubset at mem
+bMemOwnedIdsDeleteSubset (b-at-suc {slot = b-slot-borrowed resource loan} at) mem =
+  bMemOwnedIdsDeleteSubset at mem
+
+bMemOwnedIdsDelete :
+  {ctx : List BSlot} {index id x : Nat} →
+  BAt index ctx (b-slot-owned id) →
+  Mem x (ownedIdsB ctx) →
+  BEither (Mem x (ownedIdsB (setAtB index (b-slot-deleted id) ctx))) (NatEq x id)
+unfolding ownedIdsB setAtB
+bMemOwnedIdsDelete b-at-zero mem-head = b-right eq-refl
+bMemOwnedIdsDelete b-at-zero (mem-tail mem) = b-left mem
+bMemOwnedIdsDelete (b-at-suc {slot = b-slot-owned y} at) mem-head = b-left mem-head
+bMemOwnedIdsDelete (b-at-suc {slot = b-slot-owned y} at) (mem-tail mem) =
+  mapBLeft (λ m. mem-tail m) (bMemOwnedIdsDelete at mem)
+bMemOwnedIdsDelete (b-at-suc {slot = b-slot-moved y} at) mem =
+  bMemOwnedIdsDelete at mem
+bMemOwnedIdsDelete (b-at-suc {slot = b-slot-deleted y} at) mem =
+  bMemOwnedIdsDelete at mem
+bMemOwnedIdsDelete (b-at-suc {slot = b-slot-borrowed resource loan} at) mem =
+  bMemOwnedIdsDelete at mem
+
 data BClean : BSlot → BSlot → BVal → BState → List BEvent → BState → Type 0 where
   b-clean-moved : {id : Nat} {v : BVal} {s : BState} →
     BClean (b-slot-owned id) (b-slot-moved id) v s nil s
@@ -1316,6 +1600,9 @@ data BLetClean : BSlot → List BSlot → BVal → BState → List BEvent → BS
     {v : BVal} {s sf : BState} {trace : List BEvent} →
     BClean original body v s trace sf →
     BLetClean original (cons body outer) v s trace sf outer
+
+data BLetValue : BVal → Nat → Type 0 where
+  b-let-handle : {id : Nat} → BLetValue (b-r-handle id) id
 
 data BDiscard : BVal → BState → List BEvent → BState → Type 0 where
   b-discard-unit : {s : BState} → BDiscard b-r-unit s nil s
@@ -1345,6 +1632,7 @@ data BorrowLower :
     {e1 e2 : BExpr} {id : Nat} {v1 v : BVal}
     {t1 t2 t3 : List BEvent} {ctx1 ctx2 : List BSlot} →
     BorrowLower ctx e1 s1 t1 v1 s2 ctx1 →
+    BLetValue v1 id →
     BorrowLower (cons (b-slot-owned id) ctx1) e2 s2 t2 v s3 ctx2 →
     BLetClean (b-slot-owned id) ctx2 v s3 t3 sf ctx1 →
     BorrowLower ctx (b-let e1 e2) s1
@@ -1448,7 +1736,7 @@ borrowLowerTraceSafe :
 borrowLowerTraceSafe bl-unit = bts-nil
 borrowLowerTraceSafe (bl-new notAllocated notDeleted) =
   bts-allocate bts-nil
-borrowLowerTraceSafe (bl-let first second (b-let-clean clean)) =
+borrowLowerTraceSafe (bl-let first b-let-handle second (b-let-clean clean)) =
   borrowTraceSafeAppend
     (borrowLowerTraceSafe first)
     (borrowTraceSafeAppend (borrowLowerTraceSafe second) (bCleanSafe clean))
@@ -1477,13 +1765,13 @@ borrowLowerResultLive :
 borrowLowerResultLive bl-unit = b-live-unit
 borrowLowerResultLive (bl-new notAllocated notDeleted) =
   b-live-handle (mem-head, notDeleted)
-borrowLowerResultLive (bl-let first second (b-let-clean b-clean-moved)) =
+borrowLowerResultLive (bl-let first b-let-handle second (b-let-clean b-clean-moved)) =
   borrowLowerResultLive second
-borrowLowerResultLive (bl-let first second (b-let-clean b-clean-deleted)) =
+borrowLowerResultLive (bl-let first b-let-handle second (b-let-clean b-clean-deleted)) =
   borrowLowerResultLive second
-borrowLowerResultLive (bl-let first second (b-let-clean b-clean-keep)) =
+borrowLowerResultLive (bl-let first b-let-handle second (b-let-clean b-clean-keep)) =
   borrowLowerResultLive second
-borrowLowerResultLive (bl-let first second (b-let-clean (b-clean-drop different live noActive))) =
+borrowLowerResultLive (bl-let first b-let-handle second (b-let-clean (b-clean-drop different live noActive))) =
   bLiveAfterDrop different (borrowLowerResultLive second)
 borrowLowerResultLive (bl-begin first discard second) =
   borrowLowerResultLive second
@@ -1492,6 +1780,142 @@ borrowLowerResultLive (bl-delete at live noActive) = b-live-unit
 borrowLowerResultLive (bl-with-borrow at live fresh notSeen noBorrow body ended) =
   bLiveAfterEnd (borrowLowerResultLive body)
 borrowLowerResultLive (bl-read at active) = b-live-unit
+
+bMemAppendNilCaseAux :
+  {x : Nat} → (xs : List Nat) →
+  Mem x (append Nat xs nil) → Mem x xs
+unfolding append
+bMemAppendNilCaseAux nil mem = elim mem [ ]
+bMemAppendNilCaseAux (cons y ys) mem-head = mem-head
+bMemAppendNilCaseAux (cons y ys) (mem-tail mem) =
+  mem-tail (bMemAppendNilCaseAux ys mem)
+
+bMemAppendNilCase :
+  {x : Nat} {xs : List Nat} →
+  Mem x (append Nat xs nil) → Mem x xs
+bMemAppendNilCase {xs = xs} mem = bMemAppendNilCaseAux xs mem
+
+bCompleteWeakenAppendNil :
+  {allowed allocated deleted : List Nat} →
+  BAccountedComplete (append Nat allowed nil) allocated deleted →
+  BAccountedComplete allowed allocated deleted
+bCompleteWeakenAppendNil (b-accounted-complete complete) =
+  b-accounted-complete (λ x mem.
+    mapBLeft bMemAppendNilCase (complete x mem))
+
+bMemConsAppendTailCase :
+  {id x : Nat} {outer : List Nat} →
+  Mem x (cons id (append Nat outer (cons id nil))) →
+  Mem x (append Nat outer (cons id nil))
+bMemConsAppendTailCase mem-head = memAppendRight mem-head
+bMemConsAppendTailCase (mem-tail tail) = tail
+
+bCompleteLetClean :
+  {original body : BSlot} {outer : List BSlot} {v : BVal}
+  {s sf : BState} {trace : List BEvent} →
+  BClean original body v s trace sf →
+  BAccountedComplete
+    (append Nat (ownedIdsB (cons body outer)) (escapeB v))
+    s.allocated s.deleted →
+  BAccountedComplete
+    (append Nat (ownedIdsB outer) (escapeB v))
+    sf.allocated sf.deleted
+unfolding ownedIdsB escapeB append
+bCompleteLetClean b-clean-moved input = input
+bCompleteLetClean b-clean-deleted input = input
+bCompleteLetClean b-clean-keep input =
+  bCompleteWeaken (λ x mem. bMemConsAppendTailCase mem) input
+bCompleteLetClean (b-clean-drop different live noActive) input =
+  bCompleteWeakenConsTailDeleted (bCompleteDelete input)
+
+bCompleteBeginDiscard :
+  {ctx : List BSlot} {v : BVal} {s1 s2 : BState} {trace : List BEvent} →
+  BDiscard v s1 trace s2 →
+  BAccountedComplete (append Nat (ownedIdsB ctx) (escapeB v))
+    s1.allocated s1.deleted →
+  BAccountedComplete (ownedIdsB ctx) s2.allocated s2.deleted
+unfolding escapeB append
+bCompleteBeginDiscard b-discard-unit input = bCompleteWeakenAppendNil input
+bCompleteBeginDiscard (b-discard-handle live noActive) input =
+  bCompleteWeakenAppendRightDeleted (bCompleteDelete input)
+
+bCompleteOwnedIdsDeleteCaseLeft :
+  {ctx : List BSlot} {index id x : Nat} {deleted : List Nat} →
+  BEither
+    (Mem x (ownedIdsB (setAtB index (b-slot-deleted id) ctx)))
+    (NatEq x id) →
+  BEither
+    (Mem x (ownedIdsB (setAtB index (b-slot-deleted id) ctx)))
+    (Mem x (cons id deleted))
+bCompleteOwnedIdsDeleteCaseLeft (b-left mem) = b-left mem
+bCompleteOwnedIdsDeleteCaseLeft (b-right eq) = b-right (memConsHeadOfEq eq)
+
+bCompleteOwnedIdsDeleteCase :
+  {ctx : List BSlot} {index id x : Nat} {deleted : List Nat} →
+  BAt index ctx (b-slot-owned id) →
+  BEither
+    (Mem x (ownedIdsB ctx))
+    (Mem x (cons id deleted)) →
+  BEither
+    (Mem x (ownedIdsB (setAtB index (b-slot-deleted id) ctx)))
+    (Mem x (cons id deleted))
+bCompleteOwnedIdsDeleteCase at (b-right mem) = b-right mem
+bCompleteOwnedIdsDeleteCase at (b-left mem) =
+  bCompleteOwnedIdsDeleteCaseLeft (bMemOwnedIdsDelete at mem)
+
+bCompleteWeakenOwnedIdsDelete :
+  {ctx : List BSlot} {index id : Nat} {allocated deleted : List Nat} →
+  BAt index ctx (b-slot-owned id) →
+  BAccountedComplete (ownedIdsB ctx) allocated (cons id deleted) →
+  BAccountedComplete (ownedIdsB (setAtB index (b-slot-deleted id) ctx))
+    allocated (cons id deleted)
+bCompleteWeakenOwnedIdsDelete at (b-accounted-complete complete) =
+  b-accounted-complete (λ x mem.
+    bCompleteOwnedIdsDeleteCase at (complete x mem))
+
+borrowLowerAccountedComplete :
+  {ctx sfCtx : List BSlot} {e : BExpr} {s sf : BState}
+  {trace : List BEvent} {v : BVal} →
+  BAccountedComplete (ownedIdsB ctx) s.allocated s.deleted →
+  BorrowLower ctx e s trace v sf sfCtx →
+  BAccountedComplete (append Nat (ownedIdsB sfCtx) (escapeB v))
+    sf.allocated sf.deleted
+unfolding ownedIdsB escapeB append
+borrowLowerAccountedComplete input bl-unit =
+  bCompleteWeaken (λ x mem. memAppendLeft mem) input
+borrowLowerAccountedComplete input (bl-new notAllocated notDeleted) =
+  bCompleteConsAllocated (memAppendRight mem-head)
+    (bCompleteWeaken (λ x mem. memAppendLeft mem) input)
+borrowLowerAccountedComplete input (bl-let first b-let-handle second (b-let-clean clean)) =
+  bCompleteLetClean clean
+    (borrowLowerAccountedComplete
+      (bCompleteWeakenAppendToCons (borrowLowerAccountedComplete input first))
+      second)
+borrowLowerAccountedComplete {ctx = ctx} input (bl-begin first discard second) =
+  borrowLowerAccountedComplete
+    (bCompleteBeginDiscard {ctx = ctx} discard (borrowLowerAccountedComplete input first))
+    second
+borrowLowerAccountedComplete input (bl-move at live) =
+  bCompleteWeaken (λ x mem. bMemOwnedIdsMove at mem) input
+borrowLowerAccountedComplete {ctx = ctx} input (bl-delete {s = s} {index = index} {id = id} at live noActive) =
+  bCompleteWeaken (λ x mem. memAppendLeft mem)
+    (bCompleteWeakenOwnedIdsDelete at (bCompleteDelete {id = id} input))
+borrowLowerAccountedComplete input (bl-with-borrow {s = s} {mid = mid} {active = active} at live fresh notSeen noBorrow body ended) =
+  bCompleteAfterEnd {s = mid} {active = active}
+    (borrowLowerAccountedComplete input body)
+borrowLowerAccountedComplete input (bl-read at active) =
+  bCompleteWeaken (λ x mem. memAppendLeft mem) input
+
+borrowLowerAccounted :
+  {ctx sfCtx : List BSlot} {e : BExpr} {s sf : BState}
+  {trace : List BEvent} {v : BVal} →
+  BAccounted (ownedIdsB ctx) s.allocated s.deleted →
+  BorrowLower ctx e s trace v sf sfCtx →
+  BAccounted (append Nat (ownedIdsB sfCtx) (escapeB v))
+    sf.allocated sf.deleted
+borrowLowerAccounted input lowering =
+  bAccountedCompleteSteps
+    (borrowLowerAccountedComplete (bAccountedStepsComplete input) lowering)
 
 data CommittedBorrowLowerSemanticSafety :
   ProgramCommitment → BExpr → List BEvent → BVal → BState → Type 0 where

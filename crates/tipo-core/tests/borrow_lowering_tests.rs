@@ -144,7 +144,9 @@ fn emits_and_rechecks_borrow_lowering_proof() {
     assert!(proof.contains("BLiveRVal"));
     assert!(proof.contains("BAccounted"));
     assert!(proof.contains("borrowLowerResultLive"));
-    assert!(proof.contains("tipoBorrowAccounted =\n  b-accounted-deleted"));
+    assert!(proof.contains("tipoBorrowAccountedEvidence =\n  b-accounted-deleted"));
+    assert!(proof
+        .contains("tipoBorrowAccounted =\n  borrowLowerAccounted b-accounted-nil tipoBorrowLower"));
     assert!(proof.contains("tipoBorrowResultLive =\n  borrowLowerResultLive"));
     assert_eq!(
         check_borrow_lowering_source(&typed, &contract, &base, THEOREM, &proof).unwrap(),
