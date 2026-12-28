@@ -4051,3 +4051,110 @@ tIllTypedDelete (th-delete at) = elim at [ ]
 tBadReadNotSafe : {final : BState} →
   BorrowTraceSafeFrom bInitial (cons (borrow-read zero zero) nil) final → ⊥
 tBadReadNotSafe (bts-read notDeleted active rest) = elim active [ ]
+
+-- M2.15 proof-core run certificates.
+data ProofCoreCommitment : Type 0 where
+  mk-proof-core-commitment :
+    TExpr → TType → List BEvent → TValue → BState → ProofCoreCommitment
+
+data CommittedProofCoreSafety :
+  ProofCoreCommitment → TExpr → TType → List BEvent → TValue → BState → Type 0 where
+  committed-proof-core-safe :
+    {commitment : ProofCoreCommitment} {expr : TExpr} {result : TType}
+    {events : List BEvent} {value : TValue} {final : BState} →
+    Id ProofCoreCommitment commitment
+      (mk-proof-core-commitment expr result events value final) →
+    TConfigHasType (tc-eval nil expr bInitial nil) result →
+    TSteps (tc-eval nil expr bInitial nil) events (tc-done nil value final nil) →
+    BorrowTraceSafeFrom bInitial events final × NoActiveLoans final.active →
+    CommittedProofCoreSafety commitment expr result events value final
+
+proofCoreRunSafe :
+  {expr : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} →
+  CommittedProofCoreSafety
+    (mk-proof-core-commitment expr result events value final)
+    expr result events value final →
+  BorrowTraceSafeFrom bInitial events final × NoActiveLoans final.active
+proofCoreRunSafe (committed-proof-core-safe _ _ _ evidence) = evidence
+
+committedProofCoreSafetyEvidence :
+  {commitment : ProofCoreCommitment} {expr : TExpr} {result : TType}
+  {events : List BEvent} {value : TValue} {final : BState} →
+  CommittedProofCoreSafety commitment expr result events value final →
+  BorrowTraceSafeFrom bInitial events final × NoActiveLoans final.active
+committedProofCoreSafetyEvidence (committed-proof-core-safe _ _ _ evidence) =
+  evidence
+
+tClosedRunValueHasTypeHelper :
+  {ctx : List TSlot} {value : TValue} {final : BState} {result : TType} →
+  TConfigHasType (tc-done ctx value final nil) result → TValueHasType value result
+tClosedRunValueHasTypeHelper (tc-has-done valueTy kst-nil) = valueTy
+
+tClosedRunValueHasType :
+  {expr : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} →
+  TConfigHasType (tc-eval nil expr bInitial nil) result →
+  TSteps (tc-eval nil expr bInitial nil) events (tc-done nil value final nil) →
+  TValueHasType value result
+tClosedRunValueHasType typed steps =
+  tClosedRunValueHasTypeHelper (tStepsPreserveType typed steps)
+
+abbrev tipoDeleteProofCoreCommitment : ProofCoreCommitment
+tipoDeleteProofCoreCommitment =
+  mk-proof-core-commitment tDeleteExpr tt-unit
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-delete zero)) nil))
+    tv-unit btState2
+
+tipoDeleteProofCoreSafety :
+  CommittedProofCoreSafety tipoDeleteProofCoreCommitment tDeleteExpr tt-unit
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-delete zero)) nil))
+    tv-unit btState2
+tipoDeleteProofCoreSafety =
+  committed-proof-core-safe Prim.refl tDeleteConfigTyping tDeleteSteps
+    (tClosedRunSafe tDeleteConfigTyping tDeleteSteps)
+
+abbrev tipoBorrowProofCoreCommitment : ProofCoreCommitment
+tipoBorrowProofCoreCommitment =
+  mk-proof-core-commitment tBorrowExpr tt-unit
+    (cons (resource-event (ev-allocate zero))
+      (cons (borrow-start zero zero)
+        (cons (borrow-read zero zero)
+          (cons (borrow-end zero zero)
+            (cons (resource-event (ev-drop zero)) nil)))))
+    tv-unit btBorrowState3
+
+tipoBorrowProofCoreSafety :
+  CommittedProofCoreSafety tipoBorrowProofCoreCommitment tBorrowExpr tt-unit
+    (cons (resource-event (ev-allocate zero))
+      (cons (borrow-start zero zero)
+        (cons (borrow-read zero zero)
+          (cons (borrow-end zero zero)
+            (cons (resource-event (ev-drop zero)) nil)))))
+    tv-unit btBorrowState3
+tipoBorrowProofCoreSafety =
+  committed-proof-core-safe Prim.refl tBorrowConfigTyping tBorrowSteps
+    (tClosedRunSafe tBorrowConfigTyping tBorrowSteps)
+
+tipoIllTypedDeleteNoProofCoreSafety :
+  {events : List BEvent} {value : TValue} {final : BState} →
+  CommittedProofCoreSafety
+    (mk-proof-core-commitment (t-delete zero) tt-unit events value final)
+    (t-delete zero) tt-unit events value final →
+  ⊥
+unfolding tBindings
+tipoIllTypedDeleteNoProofCoreSafety
+  (committed-proof-core-safe _ (tc-has-eval typed kst-nil) _ _) =
+  tIllTypedDelete typed
+
+tipoBadReadNoProofCoreSafety :
+  {expr : TExpr} {result : TType} {value : TValue} {final : BState} →
+  CommittedProofCoreSafety
+    (mk-proof-core-commitment expr result
+      (cons (borrow-read zero zero) nil) value final)
+    expr result (cons (borrow-read zero zero) nil) value final →
+  ⊥
+tipoBadReadNoProofCoreSafety cert =
+  tBadReadNotSafe (proofCoreRunSafe cert).0

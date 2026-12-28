@@ -35,6 +35,12 @@ Out of scope:
   correspondence;
 - open runs, non-initial states, and negative integers.
 
+Rust history vectors use `insert(0, ...)` so their order matches AnTT `cons` for
+allocated, deleted, active, and seen entries. The M2.14 `begin` and `if`
+continuations restore their saved context; M2.15 emits certificates only for
+runs that actually complete under those rules and does not claim that every
+typed expression terminates.
+
 ## AnTT certificate schema
 
 ```text
@@ -42,22 +48,35 @@ data ProofCoreCommitment : Type 0 where
   mk-proof-core-commitment :
     TExpr -> TType -> List BEvent -> TValue -> BState -> ProofCoreCommitment
 
-data CommittedProofCoreSafety : ProofCoreCommitment -> Type 0 where
+data CommittedProofCoreSafety :
+  ProofCoreCommitment -> TExpr -> TType -> List BEvent -> TValue -> BState -> Type 0 where
   committed-proof-core-safe :
+    Id ProofCoreCommitment commitment
+      (mk-proof-core-commitment expr result events value final) ->
     TConfigHasType (tc-eval nil expr bInitial nil) result ->
     TSteps (tc-eval nil expr bInitial nil) events (tc-done nil value final nil) ->
-    CommittedProofCoreSafety
-      (mk-proof-core-commitment expr result events value final)
+    BorrowTraceSafeFrom bInitial events final × NoActiveLoans final.active ->
+    CommittedProofCoreSafety commitment expr result events value final
 
 proofCoreRunSafe :
   CommittedProofCoreSafety
-    (mk-proof-core-commitment expr result events value final) ->
+    (mk-proof-core-commitment expr result events value final)
+    expr result events value final ->
   BorrowTraceSafeFrom bInitial events final × NoActiveLoans final.active
 ```
 
-`proofCoreRunSafe` is a thin wrapper over `tClosedRunSafe`; the substantive
+`proofCoreRunSafe` is a projection over `tClosedRunSafe`; the substantive
 M2.15 work is the canonical certificate boundary and its checked concrete
-instances.
+instances. Generated proofs also carry initial and final typing:
+
+```text
+tipoProofRunCorrect :
+  TConfigHasType tipoInitial tipoResult ×
+  TConfigHasType tipoFinal tipoResult ×
+  TSteps tipoInitial tipoEvents tipoFinal ×
+  BorrowTraceSafeFrom bInitial tipoEvents tipoFinalState ×
+  NoActiveLoans tipoFinalState.active
+```
 
 ## Rust manifest and generator
 
