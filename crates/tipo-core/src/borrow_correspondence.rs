@@ -975,6 +975,7 @@ abbrev tipoBorrowFinal : BState
 tipoBorrowFinal = {final_state}
 
 tipoBorrowTraceSafe : BorrowTraceSafeFrom bInitial tipoBorrowTrace tipoBorrowFinal
+unfolding removeLoanId removeLoanIdCons eqDec eqDecSuc
 tipoBorrowTraceSafe =
   {proof}
 
@@ -1038,7 +1039,7 @@ tipoBorrowFinal = {final_state}
 
 tipoBorrowLower :
   BorrowLower nil tipoBorrowExpr bInitial tipoBorrowTrace tipoBorrowResult tipoBorrowFinal nil
-unfolding append setAtB removeLoanId removeLoanIdCons eqDec
+unfolding append setAtB removeLoanId removeLoanIdCons eqDec eqDecSuc
 tipoBorrowLower =
   {lowering}
 
