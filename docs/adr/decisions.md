@@ -81,4 +81,7 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-075 | Borrow-aware lowering uses a separate BExpr/BorrowLower relation and does not modify the resource State/Lower proof. |
 | ADR-076 | M2.10 proved BorrowLower trace safety and closed loans; result liveness/accounting were deferred then and are superseded by ADR-077 and ADR-078. |
 | ADR-077 | borrowLowerResultLive proves result liveness for every structural borrow lowering. |
-| ADR-078 | Canonical borrow lowering carries concrete BAccounted evidence; general accounting preservation is not claimed. |
+| ADR-078 | M2.11 supplied concrete BAccounted evidence only; superseded by the general preservation theorem in ADR-080. |
+| ADR-079 | BAccountedComplete is equivalent to BAccounted and simplifies preservation proofs. |
+| ADR-080 | borrowLowerAccounted proves general accounting preservation for all structural borrow lowerings. |
+| ADR-081 | BLetValue ties bl-let bindings to owned handle results, eliminating impossible accounting cases. |

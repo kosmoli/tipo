@@ -1,4 +1,4 @@
-# M2.11 formalization matrix
+# M2.12 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -32,7 +32,7 @@
 | Borrow certificate and erasure | Tested | `tipoBorrowSemanticSafety` receipt binding and computational re-execution |
 | Borrow-aware expression lowering | Proved + tested | Structural `BorrowLower` and `borrowLowerTraceSafe`; canonical lowering proofs checked by AnTT |
 | Borrow lowering result liveness | Proved + tested | `borrowLowerResultLive` for all structural lowerings |
-| Borrow lowering terminal accounting | Tested evidence | Concrete `BAccounted` proofs generated and checked by AnTT |
+| Borrow lowering terminal accounting | Proved + tested | `borrowLowerAccounted` for all structural lowerings; concrete evidence retained as cross-check |
 | Canonical proof-source tampering rejection | Tested | Byte-identical regeneration required before facade verification |
 | Terminal reachability | Tested | 4,000 expressions, 904 modules, and 128 handle-return modules |
 | Trace/terminal consistency | Tested | `replay_trace` and `validate_execution` compare replayed and runtime liveness |
@@ -53,10 +53,10 @@
 
 The AnTT development proves an abstract operation machine, a minimal
 expression-lowering contract, and the abstract
-`ProgramCorrect -> SemanticSafety` connection. M2.11 adds canonical nested
-resource correspondence, borrow-trace safety, structural borrow lowering, and
-borrow result liveness, but does not prove the Rust resolver, checker, Ownership
-IR lowering, coverage checker, derivation checker, contract checker, erasure
-checker, external facade, raw borrow executability, general borrow-lowering
-accounting preservation, full-language correspondence, quantified function
-contracts, or backend.
+`ProgramCorrect -> SemanticSafety` connection. M2.12 adds canonical nested
+resource correspondence, borrow-trace safety, structural borrow lowering,
+borrow result liveness, and general accounting preservation, but does not prove
+the Rust resolver, checker, Ownership IR lowering, coverage checker, derivation
+checker, contract checker, erasure checker, external facade, raw borrow
+executability, full-language correspondence, quantified function contracts, or
+backend.

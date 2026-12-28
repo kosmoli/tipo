@@ -77,6 +77,7 @@ fn encodes_structural_borrow_lowering() {
         "b-let b-new (b-with-borrow zero zero (b-read zero))"
     );
     assert!(manifest.lowering.contains("bl-with-borrow"));
+    assert!(manifest.lowering.contains("b-let-handle"));
     assert!(manifest.lowering.contains("bl-read"));
     assert!(manifest.lowering.contains("b-clean-drop"));
     assert!(manifest.lowering.contains("b-no-borrow-unit"));

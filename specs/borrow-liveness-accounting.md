@@ -1,4 +1,4 @@
-# M2.11 borrow result liveness and accounting
+# M2.12 borrow result liveness and accounting
 
 ## Purpose
 
@@ -30,11 +30,12 @@ state. `CommittedBorrowLowerSemanticSafety` now requires:
 - result liveness;
 - terminal accounting.
 
-## Proof boundary
+M2.12 proves general accounting preservation with `BAccountedComplete` and
+`borrowLowerAccounted`; see `specs/borrow-accounting-preservation.md`.
+Canonical certificates now use the general theorem and retain concrete
+accounting evidence as a cross-check.
 
-Result liveness is proved for all structural borrow lowerings. Terminal
-accounting is concrete checked evidence for canonical generated programs; a
-general accounting-preservation theorem is not claimed. The Rust encoder,
-byte-equality check, and certificate wiring are tested, not proved. Raw borrow
-executability, quantified function contracts, module certificates, and backend
-verification remain deferred.
+Result liveness and general accounting preservation are proved for structural
+borrow lowerings. The Rust encoder, byte-equality check, and certificate wiring
+are tested, not proved. Raw borrow executability, quantified function
+contracts, module certificates, and backend verification remain deferred.

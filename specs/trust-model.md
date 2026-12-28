@@ -1,6 +1,6 @@
-# M2.11 trust model
+# M2.12 trust model
 
-Trusted in M2.11:
+Trusted in M2.12:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -26,7 +26,8 @@ Implemented but not formally trusted:
 - canonical correspondence generation for the nested resource fragment;
 - borrow-trace safety predicates and canonical trace generation;
 - structural borrow-aware lowering to safe traces;
-- borrow result liveness and concrete terminal accounting evidence.
+- borrow result liveness and concrete terminal accounting evidence;
+- general borrow-lowering accounting preservation.
 
 Not yet trusted or implemented:
 
@@ -46,9 +47,9 @@ Not yet trusted or implemented:
 
 The AnTT development proves the abstract allocation/free machine, total raw
 execution, state invariants, the minimal expression-lowering contract, and
-`CoveredLower + RawRuns -> SemanticSafety`. The M2.11 derivation, contract,
+`CoveredLower + RawRuns -> SemanticSafety`. The M2.12 derivation, contract,
 erasure, AnTT facade, receipt-binding, nested-correspondence, borrow-trace,
-borrow-lowering, and borrow-liveness checks are executable and tested, but not
-proved. They do not cover general borrow-lowering accounting preservation,
-raw borrow executability, full-language correspondence, quantified function
-contracts, module certificates, C backend artifacts, or generated executables.
+borrow-lowering, borrow-liveness, and accounting-preservation checks are
+executable and tested, but not proved. They do not cover raw borrow
+executability, full-language correspondence, quantified function contracts,
+module certificates, C backend artifacts, or generated executables.

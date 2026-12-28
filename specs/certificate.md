@@ -1,4 +1,4 @@
-# M2.11 certificate and derivation checker
+# M2.12 certificate and derivation checker
 
 ## Trust model
 
@@ -86,11 +86,11 @@ expressions; see `specs/contracts.md`.
 program, and requires identical computational commitments; see
 `specs/semantic-safety.md`.
 
-M2.11 extends `tipoBorrowLowerSemanticSafety` with result liveness and
-concrete terminal accounting evidence. The checker regenerates the structural
-lowering and accounting proof from authoritative Typed Core and contract, then
-verifies the receipt against that exact source. See
-`specs/borrow-liveness-accounting.md`.
+M2.12 replaces concrete-only accounting with the general
+`borrowLowerAccounted` theorem. The checker regenerates the structural lowering
+and verifies the receipt against the exact source. Concrete
+`tipoBorrowAccountedEvidence` remains as a cross-check. See
+`specs/borrow-accounting-preservation.md`.
 
 ## CLI
 
@@ -123,5 +123,4 @@ lowerings must satisfy, but M2.9 does not prove that the Rust checker implements
 that contract, that every source program has a certificate, that closed
 expression satisfaction generalizes to function contracts, that proof erasure
 verifies a C backend, that the canonical encoder covers the full language, or
-that borrow-aware lowering has raw executability or a general
-accounting-preservation theorem.
+that borrow-aware lowering has raw executability.
