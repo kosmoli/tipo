@@ -8190,6 +8190,1392 @@ tDuplicateResourceOfEither :
 tDuplicateResourceOfEither (b-left mem) = t-duplicate-resource-allocated mem
 tDuplicateResourceOfEither (b-right mem) = t-duplicate-resource-deleted mem
 
+-- M2.23 effect IR for the closed internal resource-event fragment.
+record EffectSummary : Type 0 where
+  allocate : BBool
+  moveOwned : BBool
+  delete : BBool
+  drop : BBool
+  borrowStart : BBool
+  borrowEnd : BBool
+  borrowRead : BBool
+
+abbrev effectSummaryEmpty : EffectSummary
+effectSummaryEmpty = record {
+  allocate = b-false;
+  moveOwned = b-false;
+  delete = b-false;
+  drop = b-false;
+  borrowStart = b-false;
+  borrowEnd = b-false;
+  borrowRead = b-false;
+}
+
+abbrev effectSummaryAllocate : EffectSummary
+effectSummaryAllocate = record {
+  allocate = b-true;
+  moveOwned = b-false;
+  delete = b-false;
+  drop = b-false;
+  borrowStart = b-false;
+  borrowEnd = b-false;
+  borrowRead = b-false;
+}
+
+abbrev effectSummaryDelete : EffectSummary
+effectSummaryDelete = record {
+  allocate = b-false;
+  moveOwned = b-false;
+  delete = b-true;
+  drop = b-false;
+  borrowStart = b-false;
+  borrowEnd = b-false;
+  borrowRead = b-false;
+}
+
+abbrev effectSummaryDrop : EffectSummary
+effectSummaryDrop = record {
+  allocate = b-false;
+  moveOwned = b-false;
+  delete = b-false;
+  drop = b-true;
+  borrowStart = b-false;
+  borrowEnd = b-false;
+  borrowRead = b-false;
+}
+
+abbrev effectSummaryBorrowStart : EffectSummary
+effectSummaryBorrowStart = record {
+  allocate = b-false;
+  moveOwned = b-false;
+  delete = b-false;
+  drop = b-false;
+  borrowStart = b-true;
+  borrowEnd = b-false;
+  borrowRead = b-false;
+}
+
+abbrev effectSummaryBorrowEnd : EffectSummary
+effectSummaryBorrowEnd = record {
+  allocate = b-false;
+  moveOwned = b-false;
+  delete = b-false;
+  drop = b-false;
+  borrowStart = b-false;
+  borrowEnd = b-true;
+  borrowRead = b-false;
+}
+
+abbrev effectSummaryBorrowRead : EffectSummary
+effectSummaryBorrowRead = record {
+  allocate = b-false;
+  moveOwned = b-false;
+  delete = b-false;
+  drop = b-false;
+  borrowStart = b-false;
+  borrowEnd = b-false;
+  borrowRead = b-true;
+}
+
+effectSummaryOr : EffectSummary → EffectSummary → EffectSummary
+effectSummaryOr first second = record {
+  allocate = tOrB first.allocate second.allocate;
+  moveOwned = tOrB first.moveOwned second.moveOwned;
+  delete = tOrB first.delete second.delete;
+  drop = tOrB first.drop second.drop;
+  borrowStart = tOrB first.borrowStart second.borrowStart;
+  borrowEnd = tOrB first.borrowEnd second.borrowEnd;
+  borrowRead = tOrB first.borrowRead second.borrowRead;
+}
+
+effectSummaryOfExpr : TExpr → EffectSummary
+effectSummaryOfExpr t-unit = effectSummaryEmpty
+effectSummaryOfExpr (t-bool _) = effectSummaryEmpty
+effectSummaryOfExpr (t-int _) = effectSummaryEmpty
+effectSummaryOfExpr t-new = effectSummaryAllocate
+effectSummaryOfExpr (t-var _) = effectSummaryEmpty
+effectSummaryOfExpr (t-let _ value body) =
+  effectSummaryOr
+    (effectSummaryOr (effectSummaryOfExpr value) (effectSummaryOfExpr body))
+    effectSummaryDrop
+effectSummaryOfExpr (t-begin first second) =
+  effectSummaryOr
+    (effectSummaryOr (effectSummaryOfExpr first) (effectSummaryOfExpr second))
+    effectSummaryDrop
+effectSummaryOfExpr (t-if cond thenExpr elseExpr) =
+  effectSummaryOr
+    (effectSummaryOr (effectSummaryOfExpr cond) (effectSummaryOfExpr thenExpr))
+    (effectSummaryOfExpr elseExpr)
+effectSummaryOfExpr (t-move _) = record {
+  allocate = b-false;
+  moveOwned = b-true;
+  delete = b-false;
+  drop = b-false;
+  borrowStart = b-false;
+  borrowEnd = b-false;
+  borrowRead = b-false;
+}
+effectSummaryOfExpr (t-delete _) = effectSummaryDelete
+effectSummaryOfExpr (t-with-borrow _ body) =
+  effectSummaryOr
+    (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd)
+    (effectSummaryOfExpr body)
+effectSummaryOfExpr (t-read _) = effectSummaryBorrowRead
+
+effectSummaryOfKont : List TCont → EffectSummary
+effectSummaryOfKont nil = effectSummaryEmpty
+effectSummaryOfKont (cons (k-let _ _ body) nil) =
+  effectSummaryOr (effectSummaryOfExpr body) effectSummaryDrop
+effectSummaryOfKont (cons (k-let _ _ body) (cons cont rest)) =
+  effectSummaryOr (effectSummaryOfExpr body)
+    (effectSummaryOr effectSummaryDrop (effectSummaryOfKont (cons cont rest)))
+effectSummaryOfKont (cons (k-let-body _ _ _) nil) = effectSummaryDrop
+effectSummaryOfKont (cons (k-let-body _ _ _) (cons cont rest)) =
+  effectSummaryOr effectSummaryDrop (effectSummaryOfKont (cons cont rest))
+effectSummaryOfKont (cons (k-begin _ body) nil) =
+  effectSummaryOr effectSummaryDrop (effectSummaryOfExpr body)
+effectSummaryOfKont (cons (k-begin _ body) (cons cont rest)) =
+  effectSummaryOr effectSummaryDrop
+    (effectSummaryOr (effectSummaryOfExpr body) (effectSummaryOfKont (cons cont rest)))
+effectSummaryOfKont (cons (k-if _ thenExpr elseExpr) nil) =
+  effectSummaryOr (effectSummaryOfExpr thenExpr) (effectSummaryOfExpr elseExpr)
+effectSummaryOfKont (cons (k-if _ thenExpr elseExpr) (cons cont rest)) =
+  effectSummaryOr
+    (effectSummaryOr (effectSummaryOfExpr thenExpr) (effectSummaryOfExpr elseExpr))
+    (effectSummaryOfKont (cons cont rest))
+effectSummaryOfKont (cons (k-borrow _ _ _ _) nil) = effectSummaryBorrowEnd
+effectSummaryOfKont (cons (k-borrow _ _ _ _) (cons cont rest)) =
+  effectSummaryOr effectSummaryBorrowEnd (effectSummaryOfKont (cons cont rest))
+
+effectSummaryOfConfig : TConfig → EffectSummary
+effectSummaryOfConfig (tc-eval _ expr _ nil) = effectSummaryOfExpr expr
+effectSummaryOfConfig (tc-eval _ expr _ (cons cont rest)) =
+  effectSummaryOr (effectSummaryOfExpr expr) (effectSummaryOfKont (cons cont rest))
+effectSummaryOfConfig (tc-done _ _ _ nil) = effectSummaryEmpty
+effectSummaryOfConfig (tc-done _ _ _ (cons cont rest)) =
+  effectSummaryOfKont (cons cont rest)
+
+data EffectEvent : Type 0 where
+  internal-event : BEvent → EffectEvent
+  external-event : EffectEvent
+
+effectSummaryAllowsB : EffectSummary → BEvent → BBool
+effectSummaryAllowsB summary (resource-event (ev-allocate _)) = summary.allocate
+effectSummaryAllowsB summary (resource-event (ev-delete _)) = summary.delete
+effectSummaryAllowsB summary (resource-event (ev-drop _)) = summary.drop
+effectSummaryAllowsB summary (resource-event (ev-double-delete _)) = b-false
+effectSummaryAllowsB summary (resource-event (ev-double-drop _)) = b-false
+effectSummaryAllowsB summary (resource-event (ev-invalid-delete _)) = b-false
+effectSummaryAllowsB summary (resource-event (ev-invalid-drop _)) = b-false
+effectSummaryAllowsB summary (borrow-start _ _) = summary.borrowStart
+effectSummaryAllowsB summary (borrow-end _ _) = summary.borrowEnd
+effectSummaryAllowsB summary (borrow-read _ _) = summary.borrowRead
+
+effectEventsSafeB : EffectSummary → List BEvent → BBool
+effectEventsSafeB summary nil = b-true
+effectEventsSafeB summary (cons event rest) =
+  tAndB (effectSummaryAllowsB summary event) (effectEventsSafeB summary rest)
+
+data EffectFlag : BBool → Type 0 where
+  effect-flag-true : EffectFlag b-true
+
+effectFlagOfEq : {value : BBool} → Id BBool value b-true → EffectFlag value
+effectFlagOfEq Prim.refl = effect-flag-true
+
+data EffectSummaryAllows : EffectSummary → BEvent → Type 0 where
+  esa-allocate : {summary : EffectSummary} {id : Nat} →
+    EffectFlag summary.allocate →
+    EffectSummaryAllows summary (resource-event (ev-allocate id))
+  esa-delete : {summary : EffectSummary} {id : Nat} →
+    EffectFlag summary.delete →
+    EffectSummaryAllows summary (resource-event (ev-delete id))
+  esa-drop : {summary : EffectSummary} {id : Nat} →
+    EffectFlag summary.drop →
+    EffectSummaryAllows summary (resource-event (ev-drop id))
+  esa-borrow-start : {summary : EffectSummary} {resource loan : Nat} →
+    EffectFlag summary.borrowStart →
+    EffectSummaryAllows summary (borrow-start resource loan)
+  esa-borrow-end : {summary : EffectSummary} {resource loan : Nat} →
+    EffectFlag summary.borrowEnd →
+    EffectSummaryAllows summary (borrow-end resource loan)
+  esa-borrow-read : {summary : EffectSummary} {resource loan : Nat} →
+    EffectFlag summary.borrowRead →
+    EffectSummaryAllows summary (borrow-read resource loan)
+
+effectAllocateFlag :
+  {summary : EffectSummary} {id : Nat} →
+  EffectSummaryAllows summary (resource-event (ev-allocate id)) → EffectFlag summary.allocate
+effectAllocateFlag (esa-allocate flag) = flag
+
+effectDeleteFlag :
+  {summary : EffectSummary} {id : Nat} →
+  EffectSummaryAllows summary (resource-event (ev-delete id)) → EffectFlag summary.delete
+effectDeleteFlag (esa-delete flag) = flag
+
+effectDropFlag :
+  {summary : EffectSummary} {id : Nat} →
+  EffectSummaryAllows summary (resource-event (ev-drop id)) → EffectFlag summary.drop
+effectDropFlag (esa-drop flag) = flag
+
+effectBorrowStartFlag :
+  {summary : EffectSummary} {resource loan : Nat} →
+  EffectSummaryAllows summary (borrow-start resource loan) → EffectFlag summary.borrowStart
+effectBorrowStartFlag (esa-borrow-start flag) = flag
+
+effectBorrowEndFlag :
+  {summary : EffectSummary} {resource loan : Nat} →
+  EffectSummaryAllows summary (borrow-end resource loan) → EffectFlag summary.borrowEnd
+effectBorrowEndFlag (esa-borrow-end flag) = flag
+
+effectBorrowReadFlag :
+  {summary : EffectSummary} {resource loan : Nat} →
+  EffectSummaryAllows summary (borrow-read resource loan) → EffectFlag summary.borrowRead
+effectBorrowReadFlag (esa-borrow-read flag) = flag
+
+data EffectSafe : EffectSummary → List EffectEvent → Type 0 where
+  effect-safe-nil : {summary : EffectSummary} → EffectSafe summary nil
+  effect-safe-cons : {summary : EffectSummary} {event : BEvent}
+    {rest : List EffectEvent} →
+    EffectSummaryAllows summary event → EffectSafe summary rest →
+    EffectSafe summary (cons (internal-event event) rest)
+
+effectSummaryAllowsBSound :
+  {summary : EffectSummary} {event : BEvent} →
+  Id BBool (effectSummaryAllowsB summary event) b-true →
+  EffectSummaryAllows summary event
+unfolding effectSummaryAllowsB
+effectSummaryAllowsBSound {summary = summary} {event = resource-event (ev-allocate id)} h =
+  esa-allocate {summary = summary} (effectFlagOfEq h)
+effectSummaryAllowsBSound {summary = summary} {event = resource-event (ev-delete id)} h =
+  esa-delete {summary = summary} (effectFlagOfEq h)
+effectSummaryAllowsBSound {summary = summary} {event = resource-event (ev-drop id)} h =
+  esa-drop {summary = summary} (effectFlagOfEq h)
+effectSummaryAllowsBSound {summary = summary} {event = resource-event (ev-double-delete id)} h = elim h [ ]
+effectSummaryAllowsBSound {summary = summary} {event = resource-event (ev-double-drop id)} h = elim h [ ]
+effectSummaryAllowsBSound {summary = summary} {event = resource-event (ev-invalid-delete id)} h = elim h [ ]
+effectSummaryAllowsBSound {summary = summary} {event = resource-event (ev-invalid-drop id)} h = elim h [ ]
+effectSummaryAllowsBSound {summary = summary} {event = borrow-start resource loan} h =
+  esa-borrow-start {summary = summary} (effectFlagOfEq h)
+effectSummaryAllowsBSound {summary = summary} {event = borrow-end resource loan} h =
+  esa-borrow-end {summary = summary} (effectFlagOfEq h)
+effectSummaryAllowsBSound {summary = summary} {event = borrow-read resource loan} h =
+  esa-borrow-read {summary = summary} (effectFlagOfEq h)
+
+effectFlagOrLeft :
+  {first second : BBool} → EffectFlag first → EffectFlag (tOrB first second)
+unfolding tOrB
+effectFlagOrLeft {first = b-true} flag = effect-flag-true
+effectFlagOrLeft {first = b-false} flag = elim flag [ ]
+
+effectFlagOrRight :
+  {first second : BBool} → EffectFlag second → EffectFlag (tOrB first second)
+unfolding tOrB
+effectFlagOrRight {first = b-true} flag = effect-flag-true
+effectFlagOrRight {first = b-false} {second = second} flag = flag
+
+effectFlagOrElim :
+  {C : Type 0} {first second : BBool} →
+  EffectFlag (tOrB first second) →
+  (EffectFlag first → C) → (EffectFlag second → C) → C
+unfolding tOrB
+effectFlagOrElim {first = b-true} flag onFirst onSecond =
+  onFirst effect-flag-true
+effectFlagOrElim {first = b-false} {second = b-true} flag onFirst onSecond =
+  onSecond effect-flag-true
+effectFlagOrElim {first = b-false} {second = b-false} flag onFirst onSecond =
+  elim flag [ ]
+
+effectSummaryAllowsOrElim :
+  {C : Type 0} {first second : EffectSummary} {event : BEvent} →
+  EffectSummaryAllows (effectSummaryOr first second) event →
+  (EffectSummaryAllows first event → C) →
+  (EffectSummaryAllows second event → C) → C
+unfolding effectSummaryOr
+effectSummaryAllowsOrElim {event = resource-event (ev-allocate id)}
+  (esa-allocate flag) onFirst onSecond =
+  effectFlagOrElim flag (λ head. onFirst (esa-allocate head))
+    (λ tail. onSecond (esa-allocate tail))
+effectSummaryAllowsOrElim {event = resource-event (ev-delete id)}
+  (esa-delete flag) onFirst onSecond =
+  effectFlagOrElim flag (λ head. onFirst (esa-delete head))
+    (λ tail. onSecond (esa-delete tail))
+effectSummaryAllowsOrElim {event = resource-event (ev-drop id)}
+  (esa-drop flag) onFirst onSecond =
+  effectFlagOrElim flag (λ head. onFirst (esa-drop head))
+    (λ tail. onSecond (esa-drop tail))
+effectSummaryAllowsOrElim {event = borrow-start resource loan}
+  (esa-borrow-start flag) onFirst onSecond =
+  effectFlagOrElim flag (λ head. onFirst (esa-borrow-start head))
+    (λ tail. onSecond (esa-borrow-start tail))
+effectSummaryAllowsOrElim {event = borrow-end resource loan}
+  (esa-borrow-end flag) onFirst onSecond =
+  effectFlagOrElim flag (λ head. onFirst (esa-borrow-end head))
+    (λ tail. onSecond (esa-borrow-end tail))
+effectSummaryAllowsOrElim {event = borrow-read resource loan}
+  (esa-borrow-read flag) onFirst onSecond =
+  effectFlagOrElim flag (λ head. onFirst (esa-borrow-read head))
+    (λ tail. onSecond (esa-borrow-read tail))
+effectSummaryAllowsOrElim {event = resource-event (ev-double-delete id)} allowed _ _ =
+  elim allowed [ ]
+effectSummaryAllowsOrElim {event = resource-event (ev-double-drop id)} allowed _ _ =
+  elim allowed [ ]
+effectSummaryAllowsOrElim {event = resource-event (ev-invalid-delete id)} allowed _ _ =
+  elim allowed [ ]
+effectSummaryAllowsOrElim {event = resource-event (ev-invalid-drop id)} allowed _ _ =
+  elim allowed [ ]
+
+abbrev EffectSummaryCovered : EffectSummary → EffectSummary → Type 0
+EffectSummaryCovered outer inner =
+  (event : BEvent) → EffectSummaryAllows inner event → EffectSummaryAllows outer event
+
+effectCoveredRefl :
+  {summary : EffectSummary} → EffectSummaryCovered summary summary
+effectCoveredRefl event allowed = allowed
+
+effectCoveredEmpty :
+  {outer : EffectSummary} → EffectSummaryCovered outer effectSummaryEmpty
+effectCoveredEmpty (resource-event (ev-allocate id)) (esa-allocate flag) =
+  elim flag [ ]
+effectCoveredEmpty (resource-event (ev-delete id)) (esa-delete flag) =
+  elim flag [ ]
+effectCoveredEmpty (resource-event (ev-drop id)) (esa-drop flag) =
+  elim flag [ ]
+effectCoveredEmpty (borrow-start resource loan) (esa-borrow-start flag) =
+  elim flag [ ]
+effectCoveredEmpty (borrow-end resource loan) (esa-borrow-end flag) =
+  elim flag [ ]
+effectCoveredEmpty (borrow-read resource loan) (esa-borrow-read flag) =
+  elim flag [ ]
+effectCoveredEmpty (resource-event (ev-double-delete id)) allowed = elim allowed [ ]
+effectCoveredEmpty (resource-event (ev-double-drop id)) allowed = elim allowed [ ]
+effectCoveredEmpty (resource-event (ev-invalid-delete id)) allowed = elim allowed [ ]
+effectCoveredEmpty (resource-event (ev-invalid-drop id)) allowed = elim allowed [ ]
+
+effectCoveredOrFirst :
+  {first second : EffectSummary} →
+  EffectSummaryCovered (effectSummaryOr first second) first
+unfolding effectSummaryOr
+effectCoveredOrFirst (resource-event (ev-allocate id)) (esa-allocate flag) =
+  esa-allocate (effectFlagOrLeft flag)
+effectCoveredOrFirst (resource-event (ev-delete id)) (esa-delete flag) =
+  esa-delete (effectFlagOrLeft flag)
+effectCoveredOrFirst (resource-event (ev-drop id)) (esa-drop flag) =
+  esa-drop (effectFlagOrLeft flag)
+effectCoveredOrFirst (borrow-start resource loan) (esa-borrow-start flag) =
+  esa-borrow-start (effectFlagOrLeft flag)
+effectCoveredOrFirst (borrow-end resource loan) (esa-borrow-end flag) =
+  esa-borrow-end (effectFlagOrLeft flag)
+effectCoveredOrFirst (borrow-read resource loan) (esa-borrow-read flag) =
+  esa-borrow-read (effectFlagOrLeft flag)
+effectCoveredOrFirst (resource-event (ev-double-delete id)) allowed =
+  elim allowed [ ]
+effectCoveredOrFirst (resource-event (ev-double-drop id)) allowed =
+  elim allowed [ ]
+effectCoveredOrFirst (resource-event (ev-invalid-delete id)) allowed =
+  elim allowed [ ]
+effectCoveredOrFirst (resource-event (ev-invalid-drop id)) allowed =
+  elim allowed [ ]
+
+effectCoveredOrSecond :
+  {first second : EffectSummary} →
+  EffectSummaryCovered (effectSummaryOr first second) second
+unfolding effectSummaryOr
+effectCoveredOrSecond (resource-event (ev-allocate id)) (esa-allocate flag) =
+  esa-allocate (effectFlagOrRight flag)
+effectCoveredOrSecond (resource-event (ev-delete id)) (esa-delete flag) =
+  esa-delete (effectFlagOrRight flag)
+effectCoveredOrSecond (resource-event (ev-drop id)) (esa-drop flag) =
+  esa-drop (effectFlagOrRight flag)
+effectCoveredOrSecond (borrow-start resource loan) (esa-borrow-start flag) =
+  esa-borrow-start (effectFlagOrRight flag)
+effectCoveredOrSecond (borrow-end resource loan) (esa-borrow-end flag) =
+  esa-borrow-end (effectFlagOrRight flag)
+effectCoveredOrSecond (borrow-read resource loan) (esa-borrow-read flag) =
+  esa-borrow-read (effectFlagOrRight flag)
+effectCoveredOrSecond (resource-event (ev-double-delete id)) allowed =
+  elim allowed [ ]
+effectCoveredOrSecond (resource-event (ev-double-drop id)) allowed =
+  elim allowed [ ]
+effectCoveredOrSecond (resource-event (ev-invalid-delete id)) allowed =
+  elim allowed [ ]
+effectCoveredOrSecond (resource-event (ev-invalid-drop id)) allowed =
+  elim allowed [ ]
+
+effectCoveredOrLeft :
+  {outer first second : EffectSummary} →
+  EffectSummaryCovered outer first → EffectSummaryCovered outer second →
+  EffectSummaryCovered outer (effectSummaryOr first second)
+effectCoveredOrLeft onFirst onSecond event allowed =
+  effectSummaryAllowsOrElim allowed (onFirst event) (onSecond event)
+
+effectCoveredOrRight :
+  {first second outer : EffectSummary} →
+  EffectSummaryCovered first outer → EffectSummaryCovered second outer →
+  EffectSummaryCovered (effectSummaryOr first second) outer
+unfolding effectSummaryOr
+effectCoveredOrRight onFirst onSecond (resource-event (ev-allocate id)) (esa-allocate flag) =
+  esa-allocate (effectFlagOrLeft
+    (effectAllocateFlag (onFirst (resource-event (ev-allocate id)) (esa-allocate flag))))
+effectCoveredOrRight onFirst onSecond (resource-event (ev-delete id)) (esa-delete flag) =
+  esa-delete (effectFlagOrLeft
+    (effectDeleteFlag (onFirst (resource-event (ev-delete id)) (esa-delete flag))))
+effectCoveredOrRight onFirst onSecond (resource-event (ev-drop id)) (esa-drop flag) =
+  esa-drop (effectFlagOrLeft
+    (effectDropFlag (onFirst (resource-event (ev-drop id)) (esa-drop flag))))
+effectCoveredOrRight onFirst onSecond (borrow-start resource loan) (esa-borrow-start flag) =
+  esa-borrow-start (effectFlagOrLeft
+    (effectBorrowStartFlag (onFirst (borrow-start resource loan) (esa-borrow-start flag))))
+effectCoveredOrRight onFirst onSecond (borrow-end resource loan) (esa-borrow-end flag) =
+  esa-borrow-end (effectFlagOrLeft
+    (effectBorrowEndFlag (onFirst (borrow-end resource loan) (esa-borrow-end flag))))
+effectCoveredOrRight onFirst onSecond (borrow-read resource loan) (esa-borrow-read flag) =
+  esa-borrow-read (effectFlagOrLeft
+    (effectBorrowReadFlag (onFirst (borrow-read resource loan) (esa-borrow-read flag))))
+effectCoveredOrRight onFirst onSecond (resource-event (ev-double-delete id)) allowed = elim allowed [ ]
+effectCoveredOrRight onFirst onSecond (resource-event (ev-double-drop id)) allowed = elim allowed [ ]
+effectCoveredOrRight onFirst onSecond (resource-event (ev-invalid-delete id)) allowed = elim allowed [ ]
+effectCoveredOrRight onFirst onSecond (resource-event (ev-invalid-drop id)) allowed = elim allowed [ ]
+
+effectCoveredTrans :
+  {outer middle inner : EffectSummary} →
+  EffectSummaryCovered outer middle → EffectSummaryCovered middle inner →
+  EffectSummaryCovered outer inner
+effectCoveredTrans onMiddle onInner event allowed =
+  onMiddle event (onInner event allowed)
+
+liftEvents : List BEvent → List EffectEvent
+liftEvents nil = nil
+liftEvents (cons event rest) = cons (internal-event event) (liftEvents rest)
+
+effectEventsSafeBSound :
+  {summary : EffectSummary} {events : List BEvent} →
+  Id BBool (effectEventsSafeB summary events) b-true →
+  EffectSafe summary (liftEvents events)
+unfolding effectEventsSafeB liftEvents
+effectEventsSafeBSound {events = nil} h = effect-safe-nil
+effectEventsSafeBSound {events = cons event rest} h =
+  let parts = tAndBTrue h in
+  effect-safe-cons (effectSummaryAllowsBSound parts.0)
+    (effectEventsSafeBSound parts.1)
+
+effectSafeCovered :
+  {outer inner : EffectSummary} {events : List EffectEvent} →
+  EffectSummaryCovered outer inner → EffectSafe inner events → EffectSafe outer events
+effectSafeCovered covered effect-safe-nil = effect-safe-nil
+effectSafeCovered covered (effect-safe-cons allowed rest) =
+  effect-safe-cons (covered _ allowed) (effectSafeCovered covered rest)
+
+effectSafeAppend :
+  {summary : EffectSummary} {first second : List EffectEvent} →
+  EffectSafe summary first → EffectSafe summary second →
+  EffectSafe summary (append EffectEvent first second)
+unfolding append
+effectSafeAppend effect-safe-nil second = second
+effectSafeAppend (effect-safe-cons allowed rest) second =
+  effect-safe-cons allowed (effectSafeAppend rest second)
+
+effectSafeRespect :
+  {summary : EffectSummary} {first second : List EffectEvent} →
+  Id (List EffectEvent) first second → EffectSafe summary first → EffectSafe summary second
+effectSafeRespect Prim.refl safe = safe
+
+liftEventsAppend :
+  {first second : List BEvent} →
+  Id (List EffectEvent) (liftEvents (append BEvent first second))
+    (append EffectEvent (liftEvents first) (liftEvents second))
+unfolding append liftEvents
+liftEventsAppend {first = nil} = Prim.refl
+liftEventsAppend {first = cons event rest} =
+  tConsRespect {x = internal-event event} liftEventsAppend
+
+effectSafeAppendLift :
+  {summary : EffectSummary} {first second : List BEvent} →
+  EffectSafe summary (liftEvents first) → EffectSafe summary (liftEvents second) →
+  EffectSafe summary (liftEvents (append BEvent first second))
+effectSafeAppendLift {first = first} {second = second} firstSafe secondSafe =
+  effectSafeRespect (idSym (liftEventsAppend {first = first} {second = second}))
+    (effectSafeAppend firstSafe secondSafe)
+
+effectSummaryAllowsBOrLeft :
+  {summary extra : EffectSummary} {event : BEvent} →
+  Id BBool (effectSummaryAllowsB summary event) b-true →
+  Id BBool (effectSummaryAllowsB (effectSummaryOr summary extra) event) b-true
+unfolding effectSummaryAllowsB effectSummaryOr
+effectSummaryAllowsBOrLeft {event = resource-event (ev-allocate id)} h =
+  tOrBTrueLeft h
+effectSummaryAllowsBOrLeft {event = resource-event (ev-delete id)} h =
+  tOrBTrueLeft h
+effectSummaryAllowsBOrLeft {event = resource-event (ev-drop id)} h =
+  tOrBTrueLeft h
+effectSummaryAllowsBOrLeft {event = resource-event (ev-double-delete id)} h = elim h [ ]
+effectSummaryAllowsBOrLeft {event = resource-event (ev-double-drop id)} h = elim h [ ]
+effectSummaryAllowsBOrLeft {event = resource-event (ev-invalid-delete id)} h = elim h [ ]
+effectSummaryAllowsBOrLeft {event = resource-event (ev-invalid-drop id)} h = elim h [ ]
+effectSummaryAllowsBOrLeft {event = borrow-start resource loan} h =
+  tOrBTrueLeft h
+effectSummaryAllowsBOrLeft {event = borrow-end resource loan} h =
+  tOrBTrueLeft h
+effectSummaryAllowsBOrLeft {event = borrow-read resource loan} h =
+  tOrBTrueLeft h
+
+effectEventsSafeBOrLeft :
+  {summary extra : EffectSummary} {events : List BEvent} →
+  Id BBool (effectEventsSafeB summary events) b-true →
+  Id BBool (effectEventsSafeB (effectSummaryOr summary extra) events) b-true
+unfolding effectEventsSafeB tAndB
+effectEventsSafeBOrLeft {events = nil} h = Prim.refl
+effectEventsSafeBOrLeft {events = cons event rest} h =
+  let parts = tAndBTrue h in
+  tAndBRespect (effectSummaryAllowsBOrLeft parts.0)
+    (effectEventsSafeBOrLeft parts.1)
+
+effectEventsSafeBAppend :
+  {summary : EffectSummary} {first second : List BEvent} →
+  Id BBool (effectEventsSafeB summary first) b-true →
+  Id BBool (effectEventsSafeB summary second) b-true →
+  Id BBool (effectEventsSafeB summary (append BEvent first second)) b-true
+unfolding effectEventsSafeB append tAndB
+effectEventsSafeBAppend {first = nil} firstSafe secondSafe = secondSafe
+effectEventsSafeBAppend {first = cons event rest} firstSafe secondSafe =
+  let parts = tAndBTrue firstSafe in
+  tAndBRespect parts.0 (effectEventsSafeBAppend {first = rest} parts.1 secondSafe)
+
+tLetCleanEffectSafeB :
+  {slot : TSlot} {value : TValue} {s mid : BState} {events : List BEvent} →
+  TLetClean slot value s events mid →
+  Id BBool (effectEventsSafeB effectSummaryDrop events) b-true
+unfolding effectEventsSafeB effectSummaryAllowsB effectSummaryDrop tAndB
+tLetCleanEffectSafeB t-let-clean-unit = Prim.refl
+tLetCleanEffectSafeB t-let-clean-bool = Prim.refl
+tLetCleanEffectSafeB t-let-clean-int = Prim.refl
+tLetCleanEffectSafeB t-let-clean-moved = Prim.refl
+tLetCleanEffectSafeB t-let-clean-deleted = Prim.refl
+tLetCleanEffectSafeB t-let-clean-keep = Prim.refl
+tLetCleanEffectSafeB (t-let-clean-drop _ _ _) = Prim.refl
+
+tDiscardValueEffectSafeB :
+  {value : TValue} {s mid : BState} {events : List BEvent} →
+  TDiscardValue value s events mid →
+  Id BBool (effectEventsSafeB effectSummaryDrop events) b-true
+unfolding effectEventsSafeB effectSummaryAllowsB effectSummaryDrop tAndB
+tDiscardValueEffectSafeB t-discard-unit = Prim.refl
+tDiscardValueEffectSafeB t-discard-bool = Prim.refl
+tDiscardValueEffectSafeB t-discard-int = Prim.refl
+tDiscardValueEffectSafeB (t-discard-handle _ _) = Prim.refl
+
+tStepEffectSafeB :
+  {config next : TConfig} {events : List BEvent} →
+  TStep config events next →
+  Id BBool (effectEventsSafeB (effectSummaryOfConfig config) events) b-true
+unfolding effectEventsSafeB effectSummaryOfConfig effectSummaryOfExpr
+  effectSummaryOfKont effectSummaryOr effectSummaryAllowsB effectSummaryAllocate
+  effectSummaryDelete effectSummaryDrop effectSummaryBorrowStart
+  effectSummaryBorrowEnd effectSummaryBorrowRead tAndB tOrB
+tStepEffectSafeB t-step-unit = Prim.refl
+tStepEffectSafeB t-step-bool = Prim.refl
+tStepEffectSafeB t-step-int = Prim.refl
+tStepEffectSafeB {config = tc-eval ctx t-new s nil} (t-step-new _ _) = Prim.refl
+tStepEffectSafeB {config = tc-eval ctx t-new s (cons cont rest)} (t-step-new _ _) =
+  effectEventsSafeBOrLeft {summary = effectSummaryAllocate}
+    {extra = effectSummaryOfKont (cons cont rest)}
+    {events = cons (resource-event (ev-allocate s.nextId)) nil} Prim.refl
+tStepEffectSafeB (t-step-var _ _) = Prim.refl
+tStepEffectSafeB t-step-let = Prim.refl
+tStepEffectSafeB t-step-begin = Prim.refl
+tStepEffectSafeB t-step-if = Prim.refl
+tStepEffectSafeB (t-step-move _ _) = Prim.refl
+tStepEffectSafeB {config = tc-eval ctx (t-delete index) s nil} (t-step-delete _ _ _) = Prim.refl
+tStepEffectSafeB {config = tc-eval ctx (t-delete index) s (cons cont rest)} (t-step-delete {id = id} _ _ _) =
+  effectEventsSafeBOrLeft {summary = effectSummaryDelete}
+    {extra = effectSummaryOfKont (cons cont rest)}
+    {events = cons (resource-event (ev-delete id)) nil} Prim.refl
+tStepEffectSafeB {config = tc-eval ctx (t-with-borrow owner body) s nil} (t-step-with-borrow _ _ _) = Prim.refl
+tStepEffectSafeB {config = tc-eval ctx (t-with-borrow owner body) s (cons cont rest)} (t-step-with-borrow {resource = resource} _ _ _) =
+  effectEventsSafeBOrLeft {summary = effectSummaryOfExpr (t-with-borrow owner body)}
+    {extra = effectSummaryOfKont (cons cont rest)}
+    {events = cons (borrow-start resource s.nextLoan) nil} Prim.refl
+tStepEffectSafeB {config = tc-eval ctx (t-read index) s nil} (t-step-read _ _ _) = Prim.refl
+tStepEffectSafeB {config = tc-eval ctx (t-read index) s (cons cont rest)} (t-step-read {resource = resource} {loan = loan} _ _ _) =
+  effectEventsSafeBOrLeft {summary = effectSummaryBorrowRead}
+    {extra = effectSummaryOfKont (cons cont rest)}
+    {events = cons (borrow-read resource loan) nil} Prim.refl
+tStepEffectSafeB (t-step-let-value _ _ _) = Prim.refl
+tStepEffectSafeB
+  {config = tc-done (cons slot ctx) value s (cons (k-let-body outer ty body) nil)}
+  {events = events} (t-step-let-body clean) =
+  tLetCleanEffectSafeB clean
+tStepEffectSafeB
+  {config = tc-done (cons slot ctx) value s
+    (cons (k-let-body outer ty body) (cons cont rest))}
+  {events = events} (t-step-let-body clean) =
+  effectEventsSafeBOrLeft {summary = effectSummaryDrop}
+    {extra = effectSummaryOfKont (cons cont rest)} {events = events}
+    (tLetCleanEffectSafeB clean)
+tStepEffectSafeB
+  {config = tc-done current value s (cons (k-begin outer body) nil)}
+  {events = events} (t-step-return-begin discard) =
+  effectEventsSafeBOrLeft {summary = effectSummaryDrop}
+    {extra = effectSummaryOfExpr body} {events = events}
+    (tDiscardValueEffectSafeB discard)
+tStepEffectSafeB
+  {config = tc-done current value s (cons (k-begin outer body) (cons cont rest))}
+  {events = events} (t-step-return-begin discard) =
+  effectEventsSafeBOrLeft {summary = effectSummaryDrop}
+    {extra = effectSummaryOr (effectSummaryOfExpr body) (effectSummaryOfKont (cons cont rest))}
+    {events = events}
+    (tDiscardValueEffectSafeB discard)
+tStepEffectSafeB t-step-return-if-true = Prim.refl
+tStepEffectSafeB t-step-return-if-false = Prim.refl
+tStepEffectSafeB
+  {config = tc-done (cons (ts-borrowed _ _) _) _ _
+    (cons (k-borrow _ _ _ _) nil)}
+  (t-step-return-borrow _) = Prim.refl
+tStepEffectSafeB
+  {config = tc-done (cons (ts-borrowed _ _) _) _ _
+    (cons (k-borrow _ _ _ _) (cons cont rest))}
+  (t-step-return-borrow {resource = resource} {loan = loan} _) =
+  effectEventsSafeBOrLeft {summary = effectSummaryBorrowEnd}
+    {extra = effectSummaryOfKont (cons cont rest)}
+    {events = cons (borrow-end resource loan) nil} Prim.refl
+
+effectCoveredLetEntry :
+  {valueSummary bodySummary kontSummary : EffectSummary} →
+  EffectSummaryCovered
+    (effectSummaryOr
+      (effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop)
+      kontSummary)
+    (effectSummaryOr valueSummary
+      (effectSummaryOr bodySummary (effectSummaryOr effectSummaryDrop kontSummary)))
+effectCoveredLetEntry {valueSummary = valueSummary} {bodySummary = bodySummary}
+  {kontSummary = kontSummary} =
+  let beforeDrop =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop)
+        kontSummary}
+      {middle = effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop}
+      {inner = effectSummaryDrop}
+      effectCoveredOrFirst effectCoveredOrSecond in
+  let beforeValue =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop)
+        kontSummary}
+      {middle = effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop}
+      {inner = valueSummary}
+      effectCoveredOrFirst
+      (effectCoveredTrans
+        {outer = effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop}
+        {middle = effectSummaryOr valueSummary bodySummary}
+        {inner = valueSummary}
+        effectCoveredOrFirst effectCoveredOrFirst) in
+  let beforeBody =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop)
+        kontSummary}
+      {middle = effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop}
+      {inner = bodySummary}
+      effectCoveredOrFirst
+      (effectCoveredTrans
+        {outer = effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop}
+        {middle = effectSummaryOr valueSummary bodySummary}
+        {inner = bodySummary}
+        effectCoveredOrFirst effectCoveredOrSecond) in
+  let beforeKont =
+    effectCoveredOrSecond
+      {first = effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop}
+      {second = kontSummary} in
+  effectCoveredOrLeft
+    {outer = effectSummaryOr
+      (effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop)
+      kontSummary}
+    {first = valueSummary}
+    {second = effectSummaryOr bodySummary (effectSummaryOr effectSummaryDrop kontSummary)}
+    beforeValue
+    (effectCoveredOrLeft
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop)
+        kontSummary}
+      {first = bodySummary}
+      {second = effectSummaryOr effectSummaryDrop kontSummary}
+      beforeBody
+      (effectCoveredOrLeft
+        {outer = effectSummaryOr
+          (effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop)
+          kontSummary}
+        {first = effectSummaryDrop} {second = kontSummary}
+        beforeDrop beforeKont))
+
+effectCoveredLetEntryNil :
+  {valueSummary bodySummary : EffectSummary} →
+  EffectSummaryCovered
+    (effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop)
+    (effectSummaryOr valueSummary
+      (effectSummaryOr bodySummary effectSummaryDrop))
+effectCoveredLetEntryNil {valueSummary = valueSummary} {bodySummary = bodySummary} =
+  let beforeDrop =
+    effectCoveredOrSecond
+      {first = effectSummaryOr valueSummary bodySummary}
+      {second = effectSummaryDrop} in
+  let beforeValue =
+    effectCoveredTrans
+      {outer = effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop}
+      {middle = effectSummaryOr valueSummary bodySummary}
+      {inner = valueSummary}
+      effectCoveredOrFirst effectCoveredOrFirst in
+  let beforeBody =
+    effectCoveredTrans
+      {outer = effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop}
+      {middle = effectSummaryOr valueSummary bodySummary}
+      {inner = bodySummary}
+      effectCoveredOrFirst effectCoveredOrSecond in
+  effectCoveredOrLeft
+    {outer = effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop}
+    {first = valueSummary}
+    {second = effectSummaryOr bodySummary effectSummaryDrop}
+    beforeValue
+    (effectCoveredOrLeft
+      {outer = effectSummaryOr (effectSummaryOr valueSummary bodySummary) effectSummaryDrop}
+      {first = bodySummary} {second = effectSummaryDrop}
+      beforeBody beforeDrop)
+
+effectCoveredBeginEntry :
+  {firstSummary secondSummary kontSummary : EffectSummary} →
+  EffectSummaryCovered
+    (effectSummaryOr
+      (effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop)
+      kontSummary)
+    (effectSummaryOr firstSummary
+      (effectSummaryOr effectSummaryDrop (effectSummaryOr secondSummary kontSummary)))
+effectCoveredBeginEntry {firstSummary = firstSummary} {secondSummary = secondSummary}
+  {kontSummary = kontSummary} =
+  let beforeDrop =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop)
+        kontSummary}
+      {middle = effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop}
+      {inner = effectSummaryDrop}
+      effectCoveredOrFirst effectCoveredOrSecond in
+  let beforeFirst =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop)
+        kontSummary}
+      {middle = effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop}
+      {inner = firstSummary}
+      effectCoveredOrFirst
+      (effectCoveredTrans
+        {outer = effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop}
+        {middle = effectSummaryOr firstSummary secondSummary}
+        {inner = firstSummary}
+        effectCoveredOrFirst effectCoveredOrFirst) in
+  let beforeSecond =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop)
+        kontSummary}
+      {middle = effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop}
+      {inner = secondSummary}
+      effectCoveredOrFirst
+      (effectCoveredTrans
+        {outer = effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop}
+        {middle = effectSummaryOr firstSummary secondSummary}
+        {inner = secondSummary}
+        effectCoveredOrFirst effectCoveredOrSecond) in
+  let beforeKont =
+    effectCoveredOrSecond
+      {first = effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop}
+      {second = kontSummary} in
+  effectCoveredOrLeft
+    {outer = effectSummaryOr
+      (effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop)
+      kontSummary}
+    {first = firstSummary}
+    {second = effectSummaryOr effectSummaryDrop (effectSummaryOr secondSummary kontSummary)}
+    beforeFirst
+    (effectCoveredOrLeft
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop)
+        kontSummary}
+      {first = effectSummaryDrop}
+      {second = effectSummaryOr secondSummary kontSummary}
+      beforeDrop
+      (effectCoveredOrLeft
+        {outer = effectSummaryOr
+          (effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop)
+          kontSummary}
+        {first = secondSummary} {second = kontSummary}
+        beforeSecond beforeKont))
+
+effectCoveredBeginEntryNil :
+  {firstSummary secondSummary : EffectSummary} →
+  EffectSummaryCovered
+    (effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop)
+    (effectSummaryOr firstSummary
+      (effectSummaryOr effectSummaryDrop secondSummary))
+effectCoveredBeginEntryNil {firstSummary = firstSummary} {secondSummary = secondSummary} =
+  let beforeDrop =
+    effectCoveredOrSecond
+      {first = effectSummaryOr firstSummary secondSummary}
+      {second = effectSummaryDrop} in
+  let beforeFirst =
+    effectCoveredTrans
+      {outer = effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop}
+      {middle = effectSummaryOr firstSummary secondSummary}
+      {inner = firstSummary}
+      effectCoveredOrFirst effectCoveredOrFirst in
+  let beforeSecond =
+    effectCoveredTrans
+      {outer = effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop}
+      {middle = effectSummaryOr firstSummary secondSummary}
+      {inner = secondSummary}
+      effectCoveredOrFirst effectCoveredOrSecond in
+  effectCoveredOrLeft
+    {outer = effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop}
+    {first = firstSummary}
+    {second = effectSummaryOr effectSummaryDrop secondSummary}
+    beforeFirst
+    (effectCoveredOrLeft
+      {outer = effectSummaryOr (effectSummaryOr firstSummary secondSummary) effectSummaryDrop}
+      {first = effectSummaryDrop} {second = secondSummary}
+      beforeDrop beforeSecond)
+
+effectCoveredIfEntry :
+  {condSummary thenSummary elseSummary kontSummary : EffectSummary} →
+  EffectSummaryCovered
+    (effectSummaryOr
+      (effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary)
+      kontSummary)
+    (effectSummaryOr condSummary
+      (effectSummaryOr (effectSummaryOr thenSummary elseSummary) kontSummary))
+effectCoveredIfEntry {condSummary = condSummary} {thenSummary = thenSummary}
+  {elseSummary = elseSummary} {kontSummary = kontSummary} =
+  let beforeCond =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary)
+        kontSummary}
+      {middle = effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary}
+      {inner = condSummary}
+      effectCoveredOrFirst
+      (effectCoveredTrans
+        {outer = effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary}
+        {middle = effectSummaryOr condSummary thenSummary}
+        {inner = condSummary}
+        effectCoveredOrFirst effectCoveredOrFirst) in
+  let beforeThen =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary)
+        kontSummary}
+      {middle = effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary}
+      {inner = thenSummary}
+      effectCoveredOrFirst
+      (effectCoveredTrans
+        {outer = effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary}
+        {middle = effectSummaryOr condSummary thenSummary}
+        {inner = thenSummary}
+        effectCoveredOrFirst effectCoveredOrSecond) in
+  let beforeElse =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary)
+        kontSummary}
+      {middle = effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary}
+      {inner = elseSummary}
+      effectCoveredOrFirst effectCoveredOrSecond in
+  let beforeKont =
+    effectCoveredOrSecond
+      {first = effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary}
+      {second = kontSummary} in
+  effectCoveredOrLeft
+    {outer = effectSummaryOr
+      (effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary)
+      kontSummary}
+    {first = condSummary}
+    {second = effectSummaryOr (effectSummaryOr thenSummary elseSummary) kontSummary}
+    beforeCond
+    (effectCoveredOrLeft
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary)
+        kontSummary}
+      {first = effectSummaryOr thenSummary elseSummary}
+      {second = kontSummary}
+      (effectCoveredOrLeft
+        {outer = effectSummaryOr
+          (effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary)
+          kontSummary}
+        {first = thenSummary} {second = elseSummary}
+        beforeThen beforeElse)
+      beforeKont)
+
+effectCoveredIfEntryNil :
+  {condSummary thenSummary elseSummary : EffectSummary} →
+  EffectSummaryCovered
+    (effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary)
+    (effectSummaryOr condSummary (effectSummaryOr thenSummary elseSummary))
+effectCoveredIfEntryNil {condSummary = condSummary} {thenSummary = thenSummary}
+  {elseSummary = elseSummary} =
+  let beforeCond =
+    effectCoveredTrans
+      {outer = effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary}
+      {middle = effectSummaryOr condSummary thenSummary}
+      {inner = condSummary}
+      effectCoveredOrFirst effectCoveredOrFirst in
+  let beforeThen =
+    effectCoveredTrans
+      {outer = effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary}
+      {middle = effectSummaryOr condSummary thenSummary}
+      {inner = thenSummary}
+      effectCoveredOrFirst effectCoveredOrSecond in
+  let beforeElse =
+    effectCoveredOrSecond
+      {first = effectSummaryOr condSummary thenSummary}
+      {second = elseSummary} in
+  effectCoveredOrLeft
+    {outer = effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary}
+    {first = condSummary}
+    {second = effectSummaryOr thenSummary elseSummary}
+    beforeCond
+    (effectCoveredOrLeft
+      {outer = effectSummaryOr (effectSummaryOr condSummary thenSummary) elseSummary}
+      {first = thenSummary} {second = elseSummary}
+      beforeThen beforeElse)
+
+effectCoveredBorrowEntry :
+  {bodySummary kontSummary : EffectSummary} →
+  EffectSummaryCovered
+    (effectSummaryOr
+      (effectSummaryOr (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd)
+        bodySummary)
+      kontSummary)
+    (effectSummaryOr bodySummary
+      (effectSummaryOr effectSummaryBorrowEnd kontSummary))
+effectCoveredBorrowEntry {bodySummary = bodySummary} {kontSummary = kontSummary} =
+  let beforeEnd =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd)
+          bodySummary)
+        kontSummary}
+      {middle = effectSummaryOr
+        (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd) bodySummary}
+      {inner = effectSummaryBorrowEnd}
+      effectCoveredOrFirst
+      (effectCoveredTrans
+        {outer = effectSummaryOr
+          (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd) bodySummary}
+        {middle = effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd}
+        {inner = effectSummaryBorrowEnd}
+        effectCoveredOrFirst
+        (effectCoveredOrSecond
+          {first = effectSummaryBorrowStart}
+          {second = effectSummaryBorrowEnd})) in
+  let beforeBody =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd)
+          bodySummary)
+        kontSummary}
+      {middle = effectSummaryOr
+        (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd) bodySummary}
+      {inner = bodySummary}
+      effectCoveredOrFirst effectCoveredOrSecond in
+  let beforeKont =
+    effectCoveredOrSecond
+      {first = effectSummaryOr
+        (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd) bodySummary}
+      {second = kontSummary} in
+  effectCoveredOrLeft
+    {outer = effectSummaryOr
+      (effectSummaryOr (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd)
+        bodySummary)
+      kontSummary}
+    {first = bodySummary}
+    {second = effectSummaryOr effectSummaryBorrowEnd kontSummary}
+    beforeBody
+    (effectCoveredOrLeft
+      {outer = effectSummaryOr
+        (effectSummaryOr (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd)
+          bodySummary)
+        kontSummary}
+      {first = effectSummaryBorrowEnd} {second = kontSummary}
+      beforeEnd beforeKont)
+
+effectCoveredBorrowEntryNil :
+  {bodySummary : EffectSummary} →
+  EffectSummaryCovered
+    (effectSummaryOr
+      (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd) bodySummary)
+    (effectSummaryOr bodySummary effectSummaryBorrowEnd)
+effectCoveredBorrowEntryNil {bodySummary = bodySummary} =
+  let beforeEnd =
+    effectCoveredTrans
+      {outer = effectSummaryOr
+        (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd) bodySummary}
+      {middle = effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd}
+      {inner = effectSummaryBorrowEnd}
+      effectCoveredOrFirst
+      (effectCoveredOrSecond
+        {first = effectSummaryBorrowStart}
+        {second = effectSummaryBorrowEnd}) in
+  let beforeBody =
+    effectCoveredOrSecond
+      {first = effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd}
+      {second = bodySummary} in
+  effectCoveredOrLeft
+    {outer = effectSummaryOr
+      (effectSummaryOr effectSummaryBorrowStart effectSummaryBorrowEnd) bodySummary}
+    {first = bodySummary} {second = effectSummaryBorrowEnd}
+    beforeBody beforeEnd
+
+effectCoveredLetValueNil :
+  {bodySummary : EffectSummary} →
+  EffectSummaryCovered
+    (effectSummaryOr bodySummary effectSummaryDrop) effectSummaryDrop
+effectCoveredLetValueNil =
+  effectCoveredOrSecond
+
+tStepEffectCovered :
+  {before after : TConfig} {events : List BEvent} →
+  TStep before events after →
+  EffectSummaryCovered (effectSummaryOfConfig before) (effectSummaryOfConfig after)
+unfolding effectSummaryOfConfig effectSummaryOfExpr effectSummaryOfKont effectSummaryOr
+tStepEffectCovered {before = tc-eval ctx t-unit s nil} t-step-unit =
+  effectCoveredRefl
+tStepEffectCovered {before = tc-eval ctx t-unit s (cons cont rest)} t-step-unit =
+  effectCoveredOrSecond
+tStepEffectCovered {before = tc-eval ctx (t-bool value) s nil} t-step-bool =
+  effectCoveredRefl
+tStepEffectCovered {before = tc-eval ctx (t-bool value) s (cons cont rest)} t-step-bool =
+  effectCoveredOrSecond
+tStepEffectCovered {before = tc-eval ctx (t-int value) s nil} t-step-int =
+  effectCoveredRefl
+tStepEffectCovered {before = tc-eval ctx (t-int value) s (cons cont rest)} t-step-int =
+  effectCoveredOrSecond
+tStepEffectCovered {before = tc-eval ctx t-new s nil} (t-step-new _ _) =
+  effectCoveredEmpty
+tStepEffectCovered {before = tc-eval ctx t-new s (cons cont rest)} (t-step-new _ _) =
+  effectCoveredOrSecond
+tStepEffectCovered {before = tc-eval ctx (t-var index) s nil} (t-step-var _ _) =
+  effectCoveredRefl
+tStepEffectCovered {before = tc-eval ctx (t-var index) s (cons cont rest)} (t-step-var _ _) =
+  effectCoveredOrSecond
+tStepEffectCovered {before = tc-eval ctx (t-let ty value body) s nil} t-step-let =
+  effectCoveredLetEntryNil
+    {valueSummary = effectSummaryOfExpr value}
+    {bodySummary = effectSummaryOfExpr body}
+tStepEffectCovered {before = tc-eval ctx (t-let ty value body) s (cons cont rest)}
+  t-step-let =
+  effectCoveredLetEntry
+    {valueSummary = effectSummaryOfExpr value}
+    {bodySummary = effectSummaryOfExpr body}
+    {kontSummary = effectSummaryOfKont (cons cont rest)}
+tStepEffectCovered {before = tc-eval ctx (t-begin first second) s nil} t-step-begin =
+  effectCoveredBeginEntryNil
+    {firstSummary = effectSummaryOfExpr first}
+    {secondSummary = effectSummaryOfExpr second}
+tStepEffectCovered {before = tc-eval ctx (t-begin first second) s (cons cont rest)}
+  t-step-begin =
+  effectCoveredBeginEntry
+    {firstSummary = effectSummaryOfExpr first}
+    {secondSummary = effectSummaryOfExpr second}
+    {kontSummary = effectSummaryOfKont (cons cont rest)}
+tStepEffectCovered {before = tc-eval ctx (t-if cond thenExpr elseExpr) s nil}
+  t-step-if =
+  effectCoveredIfEntryNil
+    {condSummary = effectSummaryOfExpr cond}
+    {thenSummary = effectSummaryOfExpr thenExpr}
+    {elseSummary = effectSummaryOfExpr elseExpr}
+tStepEffectCovered
+  {before = tc-eval ctx (t-if cond thenExpr elseExpr) s (cons cont rest)} t-step-if =
+  effectCoveredIfEntry
+    {condSummary = effectSummaryOfExpr cond}
+    {thenSummary = effectSummaryOfExpr thenExpr}
+    {elseSummary = effectSummaryOfExpr elseExpr}
+    {kontSummary = effectSummaryOfKont (cons cont rest)}
+tStepEffectCovered {before = tc-eval ctx (t-move index) s nil} (t-step-move _ _) =
+  effectCoveredEmpty
+tStepEffectCovered {before = tc-eval ctx (t-move index) s (cons cont rest)} (t-step-move _ _) =
+  effectCoveredOrSecond
+tStepEffectCovered {before = tc-eval ctx (t-delete index) s nil} (t-step-delete _ _ _) =
+  effectCoveredEmpty
+tStepEffectCovered {before = tc-eval ctx (t-delete index) s (cons cont rest)} (t-step-delete _ _ _) =
+  effectCoveredOrSecond
+tStepEffectCovered {before = tc-eval ctx (t-with-borrow owner body) s nil}
+  (t-step-with-borrow _ _ _) =
+  effectCoveredBorrowEntryNil {bodySummary = effectSummaryOfExpr body}
+tStepEffectCovered {before = tc-eval ctx (t-with-borrow owner body) s (cons cont rest)}
+  (t-step-with-borrow _ _ _) =
+  effectCoveredBorrowEntry
+    {bodySummary = effectSummaryOfExpr body}
+    {kontSummary = effectSummaryOfKont (cons cont rest)}
+tStepEffectCovered {before = tc-eval ctx (t-read index) s nil} (t-step-read _ _ _) =
+  effectCoveredEmpty
+tStepEffectCovered {before = tc-eval ctx (t-read index) s (cons cont rest)} (t-step-read _ _ _) =
+  effectCoveredOrSecond
+tStepEffectCovered
+  {before = tc-done current value s (cons (k-let ctx ty body) nil)}
+  (t-step-let-value _ _ _) =
+  effectCoveredRefl
+tStepEffectCovered
+  {before = tc-done current value s (cons (k-let ctx ty body) (cons cont rest))}
+  (t-step-let-value _ _ _) =
+  effectCoveredRefl
+tStepEffectCovered
+  {before = tc-done (cons slot ctx) value s (cons (k-let-body outer ty body) nil)}
+  (t-step-let-body _) =
+  effectCoveredEmpty
+tStepEffectCovered
+  {before = tc-done (cons slot ctx) value s
+    (cons (k-let-body outer ty body) (cons cont rest))}
+  (t-step-let-body _) =
+  effectCoveredOrSecond
+tStepEffectCovered
+  {before = tc-done current value s (cons (k-begin outer body) nil)}
+  (t-step-return-begin _) =
+  effectCoveredOrSecond
+tStepEffectCovered
+  {before = tc-done current value s (cons (k-begin outer body) (cons cont rest))}
+  (t-step-return-begin _) =
+  effectCoveredOrSecond
+tStepEffectCovered
+  {before = tc-done current (tv-bool b-true) s (cons (k-if outer thenExpr elseExpr) nil)}
+  t-step-return-if-true =
+  effectCoveredOrFirst
+tStepEffectCovered
+  {before = tc-done current (tv-bool b-true) s
+    (cons (k-if outer thenExpr elseExpr) (cons cont rest))}
+  t-step-return-if-true =
+  effectCoveredOrLeft
+    (effectCoveredTrans effectCoveredOrFirst effectCoveredOrFirst)
+    effectCoveredOrSecond
+tStepEffectCovered
+  {before = tc-done current (tv-bool b-false) s (cons (k-if outer thenExpr elseExpr) nil)}
+  t-step-return-if-false =
+  effectCoveredOrSecond
+tStepEffectCovered
+  {before = tc-done current (tv-bool b-false) s
+    (cons (k-if outer thenExpr elseExpr) (cons cont rest))}
+  t-step-return-if-false =
+  effectCoveredOrLeft
+    (effectCoveredTrans effectCoveredOrFirst effectCoveredOrSecond)
+    effectCoveredOrSecond
+tStepEffectCovered
+  {before = tc-done (cons (ts-borrowed _ _) _) _ _
+    (cons (k-borrow _ _ _ _) nil)}
+  (t-step-return-borrow _) =
+  effectCoveredEmpty
+tStepEffectCovered
+  {before = tc-done (cons (ts-borrowed _ _) _) _ _
+    (cons (k-borrow _ _ _ _) (cons cont rest))}
+  (t-step-return-borrow _) =
+  effectCoveredOrSecond
+tStepEffectCovered {before = tc-done current value s nil} step = elim step [ ]
+tStepEffectCovered
+  {before = tc-done nil value s (cons (k-let-body outer ty body) kont)} step =
+  elim step [ ]
+tStepEffectCovered
+  {before = tc-done current tv-unit s (cons (k-if outer thenExpr elseExpr) kont)} step =
+  elim step [ ]
+tStepEffectCovered
+  {before = tc-done current (tv-int literal) s (cons (k-if outer thenExpr elseExpr) kont)} step =
+  elim step [ ]
+tStepEffectCovered
+  {before = tc-done current (tv-handle id) s (cons (k-if outer thenExpr elseExpr) kont)} step =
+  elim step [ ]
+tStepEffectCovered
+  {before = tc-done nil value s (cons (k-borrow outer innerOuter resource loan) kont)} step =
+  elim step [ ]
+tStepEffectCovered
+  {before = tc-done (cons ts-unit ctx) value s
+    (cons (k-borrow outer innerOuter resource loan) kont)} step =
+  elim step [ ]
+tStepEffectCovered
+  {before = tc-done (cons (ts-bool literal) ctx) value s
+    (cons (k-borrow outer innerOuter resource loan) kont)} step =
+  elim step [ ]
+tStepEffectCovered
+  {before = tc-done (cons (ts-int number) ctx) value s
+    (cons (k-borrow outer innerOuter resource loan) kont)} step =
+  elim step [ ]
+tStepEffectCovered
+  {before = tc-done (cons (ts-owned id) ctx) value s
+    (cons (k-borrow outer innerOuter resource loan) kont)} step =
+  elim step [ ]
+tStepEffectCovered
+  {before = tc-done (cons (ts-borrowed-owner id) ctx) value s
+    (cons (k-borrow outer innerOuter resource loan) kont)} step =
+  elim step [ ]
+tStepEffectCovered
+  {before = tc-done (cons (ts-moved id) ctx) value s
+    (cons (k-borrow outer innerOuter resource loan) kont)} step =
+  elim step [ ]
+tStepEffectCovered
+  {before = tc-done (cons (ts-deleted id) ctx) value s
+    (cons (k-borrow outer innerOuter resource loan) kont)} step =
+  elim step [ ]
+
+tStepsEffectSafe :
+  {config final : TConfig} {events : List BEvent} →
+  TSteps config events final →
+  EffectSafe (effectSummaryOfConfig config) (liftEvents events)
+unfolding append liftEvents
+tStepsEffectSafe t-steps-nil = effect-safe-nil
+tStepsEffectSafe (t-steps-cons step rest) =
+  effectSafeAppendLift
+    (effectEventsSafeBSound (tStepEffectSafeB step))
+    (effectSafeCovered (tStepEffectCovered step) (tStepsEffectSafe rest))
+
+tClosedRunEffectSafe :
+  {expr : TExpr} {final : TConfig} {events : List BEvent} →
+  TSteps (tc-eval nil expr bInitial nil) events final →
+  EffectSafe (effectSummaryOfExpr expr) (liftEvents events)
+unfolding effectSummaryOfConfig
+tClosedRunEffectSafe steps = tStepsEffectSafe steps
+
+data EffectCommitment : Type 0 where
+  mk-effect-commitment :
+    TExpr → TType → EffectSummary → List EffectEvent → EffectCommitment
+
+data CommittedEffectSafety :
+  EffectCommitment → TExpr → TType → EffectSummary → List EffectEvent → Type 0 where
+  committed-effect-safe :
+    {commitment : EffectCommitment} {expr : TExpr} {result : TType}
+    {summary : EffectSummary} {effectEvents : List EffectEvent}
+    {events : List BEvent} {value : TValue} {final : BState} →
+    Id EffectCommitment commitment
+      (mk-effect-commitment expr result summary effectEvents) →
+    THasType nil expr result →
+    TSteps (tc-eval nil expr bInitial nil) events (tc-done nil value final nil) →
+    Id (List EffectEvent) (liftEvents events) effectEvents →
+    EffectSafe summary effectEvents →
+    CommittedEffectSafety commitment expr result summary effectEvents
+
+effectCommitmentSound :
+  {commitment : EffectCommitment} {expr : TExpr} {result : TType}
+  {summary : EffectSummary} {effectEvents : List EffectEvent} →
+  CommittedEffectSafety commitment expr result summary effectEvents →
+  EffectSafe summary effectEvents
+effectCommitmentSound (committed-effect-safe _ _ _ _ safe) = safe
+
+effectAllocateSafeB :
+  Id BBool
+    (effectEventsSafeB effectSummaryAllocate
+      (cons (resource-event (ev-allocate zero)) nil))
+    b-true
+unfolding effectEventsSafeB effectSummaryAllowsB effectSummaryAllocate tAndB
+effectAllocateSafeB = Prim.refl
+
+effectDeleteSafeB :
+  Id BBool
+    (effectEventsSafeB effectSummaryDelete
+      (cons (resource-event (ev-delete zero)) nil))
+    b-true
+unfolding effectEventsSafeB effectSummaryAllowsB effectSummaryDelete tAndB
+effectDeleteSafeB = Prim.refl
+
+effectDropSafeB :
+  Id BBool
+    (effectEventsSafeB effectSummaryDrop
+      (cons (resource-event (ev-drop zero)) nil))
+    b-true
+unfolding effectEventsSafeB effectSummaryAllowsB effectSummaryDrop tAndB
+effectDropSafeB = Prim.refl
+
+effectBorrowStartSafeB :
+  Id BBool
+    (effectEventsSafeB effectSummaryBorrowStart
+      (cons (borrow-start zero zero) nil))
+    b-true
+unfolding effectEventsSafeB effectSummaryAllowsB effectSummaryBorrowStart tAndB
+effectBorrowStartSafeB = Prim.refl
+
+effectBorrowEndSafeB :
+  Id BBool
+    (effectEventsSafeB effectSummaryBorrowEnd
+      (cons (borrow-end zero zero) nil))
+    b-true
+unfolding effectEventsSafeB effectSummaryAllowsB effectSummaryBorrowEnd tAndB
+effectBorrowEndSafeB = Prim.refl
+
+effectBorrowReadSafeB :
+  Id BBool
+    (effectEventsSafeB effectSummaryBorrowRead
+      (cons (borrow-read zero zero) nil))
+    b-true
+unfolding effectEventsSafeB effectSummaryAllowsB effectSummaryBorrowRead tAndB
+effectBorrowReadSafeB = Prim.refl
+
+effectAllocateSafe :
+  EffectSafe effectSummaryAllocate
+    (cons (internal-event (resource-event (ev-allocate zero))) nil)
+unfolding liftEvents
+effectAllocateSafe = effectEventsSafeBSound effectAllocateSafeB
+
+effectDeleteSafe :
+  EffectSafe effectSummaryDelete
+    (cons (internal-event (resource-event (ev-delete zero))) nil)
+unfolding liftEvents
+effectDeleteSafe = effectEventsSafeBSound effectDeleteSafeB
+
+effectDropSafe :
+  EffectSafe effectSummaryDrop
+    (cons (internal-event (resource-event (ev-drop zero))) nil)
+unfolding liftEvents
+effectDropSafe = effectEventsSafeBSound effectDropSafeB
+
+effectBorrowStartSafe :
+  EffectSafe effectSummaryBorrowStart
+    (cons (internal-event (borrow-start zero zero)) nil)
+unfolding liftEvents
+effectBorrowStartSafe = effectEventsSafeBSound effectBorrowStartSafeB
+
+effectBorrowEndSafe :
+  EffectSafe effectSummaryBorrowEnd
+    (cons (internal-event (borrow-end zero zero)) nil)
+unfolding liftEvents
+effectBorrowEndSafe = effectEventsSafeBSound effectBorrowEndSafeB
+
+effectBorrowReadSafe :
+  EffectSafe effectSummaryBorrowRead
+    (cons (internal-event (borrow-read zero zero)) nil)
+unfolding liftEvents
+effectBorrowReadSafe = effectEventsSafeBSound effectBorrowReadSafeB
+
+effectAllocateRejected :
+  EffectSafe effectSummaryEmpty
+    (cons (internal-event (resource-event (ev-allocate zero))) nil) → ⊥
+effectAllocateRejected (effect-safe-cons (esa-allocate flag) rest) = elim flag [ ]
+
+effectExternalRejected :
+  {summary : EffectSummary} {rest : List EffectEvent} →
+  EffectSafe summary (cons external-event rest) → ⊥
+effectExternalRejected safe = elim safe [ ]
+
+effectUnitCommitted :
+  CommittedEffectSafety
+    (mk-effect-commitment t-unit tt-unit effectSummaryEmpty nil)
+    t-unit tt-unit effectSummaryEmpty nil
+unfolding liftEvents append
+effectUnitCommitted =
+  committed-effect-safe {value = tv-unit} {final = bInitial}
+    Prim.refl th-unit (t-steps-cons t-step-unit t-steps-nil) Prim.refl effect-safe-nil
+
+effectDeleteIllTyped :
+  CommittedEffectSafety
+    (mk-effect-commitment (t-delete zero) tt-unit effectSummaryEmpty nil)
+    (t-delete zero) tt-unit effectSummaryEmpty nil → ⊥
+effectDeleteIllTyped (committed-effect-safe _ (th-delete at) _ _ _) = elim at [ ]
+
+effectTamperedCommitment :
+  CommittedEffectSafety
+    (mk-effect-commitment t-unit tt-unit effectSummaryAllocate nil)
+    t-unit tt-unit effectSummaryEmpty nil → ⊥
+effectTamperedCommitment (committed-effect-safe eq _ _ _ _) = elim eq [ ]
+
 tStepFSound :
   {config : TConfig} {events : List BEvent} {next : TConfig} →
   Id TStepResult (tStepF config) (ts-step events next) →
