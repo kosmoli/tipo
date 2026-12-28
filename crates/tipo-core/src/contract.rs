@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use serde::Serialize;
@@ -25,9 +25,24 @@ pub enum ContractExpr {
     Or(Vec<ContractExpr>),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum QuantifiedParameterType {
+    Bool,
+    Unit,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct QuantifiedParameter {
+    pub name: String,
+    pub ty: QuantifiedParameterType,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Contract {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameter: Option<QuantifiedParameter>,
     pub require: ContractExpr,
     pub ensure: ContractExpr,
 }
@@ -138,32 +153,52 @@ fn parse_contract_expr(datum: &Datum) -> Result<ContractExpr, ContractError> {
 fn validate_expr(
     expr: &ContractExpr,
     allow_result: bool,
-    variables: &mut Vec<String>,
+    bound_variables: &HashSet<String>,
 ) -> Result<(), ContractError> {
     match expr {
         ContractExpr::Int(_) | ContractExpr::Bool(_) | ContractExpr::Unit => Ok(()),
         ContractExpr::Result if allow_result => Ok(()),
         ContractExpr::Result => Err(ContractError::UnboundVariable("result".into())),
-        ContractExpr::Var(name) => {
-            variables.push(name.clone());
-            Err(ContractError::UnboundVariable(name.clone()))
-        }
+        ContractExpr::Var(name) if bound_variables.contains(name) => Ok(()),
+        ContractExpr::Var(name) => Err(ContractError::UnboundVariable(name.clone())),
         ContractExpr::Eq(left, right)
         | ContractExpr::Lt(left, right)
         | ContractExpr::Le(left, right)
         | ContractExpr::Gt(left, right)
         | ContractExpr::Ge(left, right) => {
-            validate_expr(left, allow_result, variables)?;
-            validate_expr(right, allow_result, variables)
+            validate_expr(left, allow_result, bound_variables)?;
+            validate_expr(right, allow_result, bound_variables)
         }
-        ContractExpr::Not(inner) => validate_expr(inner, allow_result, variables),
+        ContractExpr::Not(inner) => validate_expr(inner, allow_result, bound_variables),
         ContractExpr::And(exprs) | ContractExpr::Or(exprs) => {
             for expr in exprs {
-                validate_expr(expr, allow_result, variables)?;
+                validate_expr(expr, allow_result, bound_variables)?;
             }
             Ok(())
         }
     }
+}
+
+fn parse_require_clause(datum: &Datum) -> Result<ContractExpr, ContractError> {
+    let items = list(datum)?;
+    if items.len() != 2 || symbol(&items[0])? != "require" {
+        return Err(ContractError::Parse("expected require clause".into()));
+    }
+    parse_contract_expr(&items[1])
+}
+
+fn parse_ensure_clause(datum: &Datum) -> Result<ContractExpr, ContractError> {
+    let items = list(datum)?;
+    if items.len() != 3 || symbol(&items[0])? != "ensure" {
+        return Err(ContractError::Parse("expected ensure clause".into()));
+    }
+    let result_items = list(&items[1])?;
+    if result_items.len() != 1 || symbol(&result_items[0])? != "result" {
+        return Err(ContractError::Parse(
+            "ensure currently accepts only (result)".into(),
+        ));
+    }
+    parse_contract_expr(&items[2])
 }
 
 pub fn parse_contract(input: &str) -> Result<Contract, ContractError> {
@@ -175,35 +210,78 @@ pub fn parse_contract(input: &str) -> Result<Contract, ContractError> {
         )));
     }
     let items = list(&datums[0])?;
-    if items.len() != 4 || symbol(&items[0])? != "contract" {
-        return Err(ContractError::Parse(
+    if items.is_empty() || symbol(&items[0])? != "contract" {
+        return Err(ContractError::Parse("expected contract form".into()));
+    }
+    let name = symbol(
+        items
+            .get(1)
+            .ok_or_else(|| ContractError::Parse("expected contract name".into()))?,
+    )?
+    .to_string();
+
+    match items.len() {
+        4 => {
+            let require = parse_require_clause(&items[2])?;
+            let ensure = parse_ensure_clause(&items[3])?;
+            validate_expr(&require, false, &HashSet::new())?;
+            validate_expr(&ensure, true, &HashSet::new())?;
+            Ok(Contract {
+                name,
+                parameter: None,
+                require,
+                ensure,
+            })
+        }
+        3 => {
+            let forall_items = list(&items[2])?;
+            if forall_items.len() != 4 || symbol(&forall_items[0])? != "forall" {
+                return Err(ContractError::Parse(
+                    "expected (contract name (forall (x Bool|Unit) (require ...) (ensure (result) ...)))"
+                        .into(),
+                ));
+            }
+            let binder = list(&forall_items[1])?;
+            if binder.len() != 2 {
+                return Err(ContractError::Parse(
+                    "forall requires exactly one binder and one type".into(),
+                ));
+            }
+            let parameter_name = symbol(&binder[0])?.to_string();
+            if parameter_name == "result" {
+                return Err(ContractError::Parse(
+                    "forall binder must not be named result".into(),
+                ));
+            }
+            let parameter_type = match symbol(&binder[1])? {
+                "Bool" => QuantifiedParameterType::Bool,
+                "Unit" => QuantifiedParameterType::Unit,
+                other => {
+                    return Err(ContractError::Parse(format!(
+                        "quantified parameter type must be Bool or Unit, found {other}"
+                    )))
+                }
+            };
+            let require = parse_require_clause(&forall_items[2])?;
+            let ensure = parse_ensure_clause(&forall_items[3])?;
+            let mut bound = HashSet::new();
+            bound.insert(parameter_name.clone());
+            validate_expr(&require, false, &bound)?;
+            validate_expr(&ensure, true, &bound)?;
+            Ok(Contract {
+                name,
+                parameter: Some(QuantifiedParameter {
+                    name: parameter_name,
+                    ty: parameter_type,
+                }),
+                require,
+                ensure,
+            })
+        }
+        _ => Err(ContractError::Parse(
             "expected (contract name (require ...) (ensure (result) ...))".into(),
-        ));
+        )),
     }
-    let name = symbol(&items[1])?.to_string();
-    let require_items = list(&items[2])?;
-    if require_items.len() != 2 || symbol(&require_items[0])? != "require" {
-        return Err(ContractError::Parse("expected require clause".into()));
-    }
-    let ensure_items = list(&items[3])?;
-    if ensure_items.len() != 3 || symbol(&ensure_items[0])? != "ensure" {
-        return Err(ContractError::Parse("expected ensure clause".into()));
-    }
-    let result_items = list(&ensure_items[1])?;
-    if result_items.len() != 1 || symbol(&result_items[0])? != "result" {
-        return Err(ContractError::Parse(
-            "ensure currently accepts only (result)".into(),
-        ));
-    }
-    let require = parse_contract_expr(&require_items[1])?;
-    let ensure = parse_contract_expr(&ensure_items[2])?;
-    validate_expr(&require, false, &mut Vec::new())?;
-    validate_expr(&ensure, true, &mut Vec::new())?;
-    Ok(Contract {
-        name,
-        require,
-        ensure,
-    })
 }
 
 fn values_equal(left: &Value, right: &Value) -> bool {
@@ -316,8 +394,17 @@ pub fn check_contract(
     typed: &TypedExpr,
     contract: &Contract,
 ) -> Result<ContractReport, ContractError> {
-    validate_expr(&contract.require, false, &mut Vec::new())?;
-    validate_expr(&contract.ensure, true, &mut Vec::new())?;
+    let mut bound_variables = HashSet::new();
+    if let Some(parameter) = &contract.parameter {
+        bound_variables.insert(parameter.name.clone());
+    }
+    validate_expr(&contract.require, false, &bound_variables)?;
+    validate_expr(&contract.ensure, true, &bound_variables)?;
+    if contract.parameter.is_some() {
+        return Err(ContractError::Type(
+            "quantified contract evaluation is not implemented yet".into(),
+        ));
+    }
     match eval_contract_expr(&contract.require, &HashMap::new())? {
         Value::Bool(true) => {}
         Value::Bool(false) => return Err(ContractError::RequireFailed),

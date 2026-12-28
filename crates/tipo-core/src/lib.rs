@@ -40,7 +40,7 @@ pub use certificate::{
 };
 pub use contract::{
     check_contract, parse_contract, specification_digest, Contract, ContractError, ContractExpr,
-    ContractReport,
+    ContractReport, QuantifiedParameter, QuantifiedParameterType,
 };
 pub use correspondence::{
     check_correspondence_source, correspondence_source_digest, emit_correspondence_proof,
