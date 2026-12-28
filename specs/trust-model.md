@@ -1,6 +1,6 @@
-# M2.13 trust model
+# M2.14 trust model
 
-Trusted in M2.13:
+Trusted in M2.14:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -24,11 +24,14 @@ Implemented but not formally trusted:
 - the isolated AnTT facade, pinned checker identity, and receipt comparison;
 - structural AnTT receipt binding to program/spec/IR commitments;
 - canonical correspondence generation for the nested resource fragment;
+- the Rust `proof_core` mirror of the M2.14 typed expression machine;
 - borrow-trace safety predicates and canonical trace generation;
 - structural borrow-aware lowering to safe traces;
 - borrow result liveness and concrete terminal accounting evidence;
-- general borrow-lowering accounting preservation;
-- total raw borrow execution and lowering raw-run existence.
+
+The AnTT development also proves the M2.14 typed expression machine:
+type preservation, progress, general no-use-after-free and borrow safety, and
+closed-run loan balance for the pure resource fragment.
 
 Not yet trusted or implemented:
 
@@ -40,17 +43,16 @@ Not yet trusted or implemented:
 - a proof that the Rust derivation checker implements the AnTT contract;
 - macro expander;
 - C backend proof erasure or artifact verification;
-- raw borrow executability;
-- general borrow-lowering accounting preservation;
 - full-language canonical correspondence;
 - a proof that the Rust encoder or byte-equality checker is correct;
 - FFI.
 
 The AnTT development proves the abstract allocation/free machine, total raw
-execution, state invariants, the minimal expression-lowering contract, and
-`CoveredLower + RawRuns -> SemanticSafety`. The M2.13 derivation, contract,
-erasure, AnTT facade, receipt-binding, nested-correspondence, borrow-trace,
-borrow-lowering, borrow-liveness, accounting-preservation, and raw-execution
-checks are executable and tested, but not proved. They do not cover
-full-language correspondence, quantified function contracts, module
-certificates, C backend artifacts, or generated executables.
+execution, state invariants, the minimal expression-lowering contract,
+`CoveredLower + RawRuns -> SemanticSafety`, and the M2.14 typed expression
+machine. The M2.13 derivation, contract, erasure, AnTT facade, receipt-binding,
+nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,
+accounting-preservation, and raw-execution checks are executable and tested,
+but not proved. The Rust `proof_core` mirror is also tested, not proved. These
+checks do not cover full-language correspondence, quantified function
+contracts, module certificates, C backend artifacts, or generated executables.

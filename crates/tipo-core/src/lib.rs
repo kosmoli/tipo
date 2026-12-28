@@ -10,6 +10,7 @@ mod eval_ownership;
 mod lower;
 mod ownership;
 mod parser;
+pub mod proof_core;
 mod resolve;
 mod safety;
 mod trace;

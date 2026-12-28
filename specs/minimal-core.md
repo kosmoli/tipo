@@ -60,3 +60,17 @@ M1.3 implements independent `declare` signatures for top-level functions. The
 executable prototype supports one module and rejects duplicate declarations or
 declarations after the module body. Contracts and proof generation remain out
 of scope.
+
+## M2.14 typed expression semantics
+
+`specs/expression-semantics.md` defines a smaller typed expression machine for
+proof development. It covers literals, allocation, variables, `let`, `begin`,
+`if`, `move`, `delete`, lexical `with-borrow`, and `read`. Function values and
+application remain outside this milestone.
+
+The typing relation distinguishes `Owned` from `BorrowedOwner`; entering a
+borrow marks the owner as borrowed for the body, so `move` and `delete` are
+ill-typed until the borrow returns. The small-step machine carries explicit
+continuations and emits the existing resource/borrow events. AnTT proves type
+preservation, progress, trace safety, and closed-run loan balance. The Rust
+`proof_core` module is a tested mirror only.

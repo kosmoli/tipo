@@ -1,4 +1,4 @@
-# M2.13 proof interface
+# M2.14 proof interface
 
 ## Top-level checker interface
 
@@ -57,6 +57,32 @@ M2.13 defines total raw borrow execution. `bSafeTraceExecutes` proves every
 safe trace evaluates to `b-raw-ok`, and `borrowLowerExecutes` derives a raw run
 for every structural lowering. Canonical certificates now require that run.
 See `specs/borrow-raw-execution.md`.
+
+## M2.14 typed expression interface
+
+`specs/expression-semantics.md` defines `THasType`, `TConfigHasType`, `TStep`,
+and `TSteps` for the pure resource expression fragment. The following theorems
+are machine-checked:
+
+```text
+TConfigHasType before result ->
+TStep before events after ->
+TConfigHasType after result
+
+TConfigHasType config result ->
+TSafeConfig config ->
+TReadyConfig config ->
+TProgress config
+
+TConfigHasType config result ->
+TSafeConfig config ->
+TSteps config events next ->
+BorrowTraceSafeFrom config.state events next.state
+```
+
+`tClosedRunSafe` adds `NoActiveLoans final.active` for closed runs. The Rust
+`proof_core` module mirrors the definitions and is tested, but no Rust/AnTT
+correctness relation is claimed.
 
 ## M0.2 theorem
 
@@ -118,10 +144,11 @@ result liveness, and terminal accounting. See `specs/semantic-safety.md`.
 
 ## Scope boundary
 
-The AnTT development proves an abstract allocation/free machine and the minimal
-expression-lowering contract. M2.4 adds the abstract
-`ProgramCorrect -> SemanticSafety` connection and executable proof erasure, but
-does not prove the Rust derivation checker, quantified function contracts,
-module certificates, C backend erasure, the macro expander, code generation, the
-external AnTT facade, full-language canonical correspondence, quantified
-function contracts, or module certificates.
+The AnTT development proves an abstract allocation/free machine, the minimal
+expression-lowering contract, and the M2.14 typed expression machine. M2.4 adds
+the abstract `ProgramCorrect -> SemanticSafety` connection and executable proof
+erasure. M2.14 proves type preservation, progress, general trace safety, and
+closed-run loan balance for its pure resource fragment, but does not prove the
+Rust derivation checker, the Rust proof-core mirror, quantified function
+contracts, module certificates, C backend erasure, the macro expander, code
+generation, the external AnTT facade, or full-language canonical correspondence.

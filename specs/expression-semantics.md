@@ -16,20 +16,21 @@ the specification, not implicit approximations.
 ## Abstract syntax
 
 ```text
-TType ::= Unit | Bool | Int | Handle | Ref Loan
+TType ::= Unit | Bool | Int | Handle | Ref
 
 TValue ::= Unit
          | Bool BBool
          | Int Nat
          | Handle Nat
 
-TBinding ::= Unit | Bool | Int | Owned | Moved | Deleted
-           | Borrowed Resource Loan
+TBinding ::= Unit | Bool | Int | Owned | BorrowedOwner | Moved | Deleted
+           | Borrowed
 
 TSlot ::= Unit
         | Bool BBool
         | Int Nat
         | Owned Nat
+        | BorrowedOwner Nat
         | Moved Nat
         | Deleted Nat
         | Borrowed Resource Loan
@@ -44,19 +45,18 @@ TExpr ::= Unit
         | If TExpr TExpr TExpr
         | Move Nat
         | Delete Nat
-        | WithBorrow Owner Loan TExpr
+        | WithBorrow Owner TExpr
         | Read Nat
 ```
 
 `Let` carries the static type of its value expression. `WithBorrow` carries the
-owner index and the fresh loan identity. Variables are de Bruijn indices into a
-lexical context.
+owner index; the machine allocates the next loan identity on entry. Variables
+are de Bruijn indices into a lexical context.
 
 ## Typing relation
 
-`THasType seen bindings expr ty` judges an expression in a static binding
-context. `seen` is the list of loan identities already present in the abstract
-state. The relation has one constructor per expression form.
+`THasType bindings expr ty` judges an expression in a static binding
+context. The relation has one constructor per expression form.
 
 Key rules:
 
@@ -67,12 +67,15 @@ Key rules:
 - `begin` checks both expressions and has the type of the second;
 - `if` requires a Boolean condition and equal branch types;
 - `move` and `delete` require an `Owned` binding;
-- `with-borrow` requires an `Owned` owner, a fresh loan, a body checked with a
-  `Borrowed` binding, and a result that does not contain the introduced loan;
+- `with-borrow` requires an ownable owner (`Owned` or `BorrowedOwner`), marks
+  that owner as borrowed for the body, pushes a `Borrowed` binding, and requires
+  a result that is not `Ref`;
 - `read` requires a `Borrowed` binding and returns `Unit`.
 
 A `Ref` value cannot be bound by `let` in this milestone. Borrows are lexical and
-are accessed through `read`; they do not escape their `with-borrow` body.
+are accessed through `read`; they do not escape their `with-borrow` body. No
+expression form produces a `Ref` value in this fragment, and plain variable
+reads of borrowed slots are rejected.
 
 ## Runtime contexts and configurations
 
@@ -81,17 +84,21 @@ configuration is a small-step machine with an explicit continuation stack:
 
 ```text
 TCont ::= Let TContext TType TExpr
+        | LetBody TContext TType TExpr
         | Begin TContext TExpr
         | If TContext TExpr TExpr
-        | Borrow TContext Resource Loan
+        | Borrow TContext TContext Resource Loan
 
 TConfig ::= Eval TContext TExpr BState (List TCont)
           | Done TContext TValue BState (List TCont)
 ```
 
-`TConfigHasType config result` combines expression or value typing, continuation
-typing, and runtime-context consistency. `TCtxConsistent` relates owned, moved,
-deleted, and borrowed slots to the abstract `BState`.
+`TConfigHasType config result` combines expression or value typing with
+continuation typing. `TSafeConfig` carries abstract-state well-formedness and
+value liveness; `TReadyConfig` carries runtime-context consistency for progress.
+`TCtxConsistent` relates owned, borrowed-owner, moved, deleted, and borrowed
+slots to the abstract `BState`. An `Owned` slot additionally requires that no
+loan is active on its resource.
 
 ## Step relation and events
 
@@ -125,15 +132,19 @@ tStepsPreserveType:
 
 tProgress:
   TConfigHasType config result ->
+  TSafeConfig config ->
+  TReadyConfig config ->
   TProgress config
 
 tStepTraceSafe:
   TConfigHasType config result ->
+  TSafeConfig config ->
   TStep config events next ->
   BorrowTraceSafeFrom config.state events next.state
 
 tStepsTraceSafe:
   TConfigHasType config result ->
+  TSafeConfig config ->
   TSteps config events next ->
   BorrowTraceSafeFrom config.state events next.state
 
@@ -166,10 +177,10 @@ configurations, and one-step machine. It provides:
 
 - `ProofType`, `ProofValue`, `ProofBinding`, `ProofSlot`, `ProofExpr`,
   `ProofCont`, and `ProofConfig`;
-- `has_type(seen, bindings, expr, ty) -> Result<(), ProofTypeError>`;
-- `step(config) -> Result<(Vec<BEvent>, ProofConfig), ProofStepError>`;
+- `has_type(bindings, expr, ty) -> Result<(), ProofTypeError>`;
+- `step(config) -> Result<(Vec<TraceEvent>, ProofConfig), ProofStepError>`;
 - `run(config) -> Result<ProofRun, ProofStepError>`;
-- `config_has_type`, `ctx_consistent`, and `trace_safe` checks used by tests.
+- `config_has_type`, `ctx_consistent`, and `resource_safe` checks used by tests.
 
 The Rust layer is a tested mirror, not a proved correctness relation. M2.14 does
 not claim that the Rust mirror is semantically equivalent to AnTT.
@@ -178,8 +189,8 @@ not claim that the Rust mirror is semantically equivalent to AnTT.
 
 The milestone includes machine-checked witnesses for:
 
-- a well-typed allocation/move/delete run;
-- a well-typed borrow/read run;
+- a well-typed allocation/delete run;
+- a well-typed borrow/read run with balanced loans and a scope drop;
 - rejection of an ill-typed expression;
 - a bad raw event probe that cannot satisfy `BorrowTraceSafeFrom`.
 

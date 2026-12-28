@@ -88,3 +88,6 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-082 | Raw borrow execution is a total BRawStep/BRawEval function with explicit failure outcomes. |
 | ADR-083 | bSafeTraceExecutes and borrowLowerExecutes prove safe traces and structural lowerings execute to b-raw-ok. |
 | ADR-084 | Borrow end uses removeLoanId consistently in trace safety, lowering, and raw execution. |
+| ADR-085 | M2.14 uses a separate typed expression machine for the pure resource fragment; functions, modules, and effects remain deferred. |
+| ADR-086 | Entering a borrow marks the owner as BorrowedOwner, preventing move/delete while allowing nested borrows of the same resource. |
+| ADR-087 | The Rust proof_core module is a tested mirror of the M2.14 AnTT definitions, not a proved correctness relation. |

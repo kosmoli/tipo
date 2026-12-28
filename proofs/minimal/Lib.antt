@@ -2633,3 +2633,1421 @@ data CommittedBorrowLowerSemanticSafety :
     BAccounted (escapeB v) sf.allocated sf.deleted →
     BRawRuns trace bInitial (b-raw-ok sf) →
     CommittedBorrowLowerSemanticSafety commitment expr trace v sf
+
+-- M2.14 typed expression semantics.
+data TType : Type 0 where
+  tt-unit : TType
+  tt-bool : TType
+  tt-int : TType
+  tt-handle : TType
+  tt-ref : TType
+
+data TValue : Type 0 where
+  tv-unit : TValue
+  tv-bool : BBool → TValue
+  tv-int : Nat → TValue
+  tv-handle : Nat → TValue
+
+data TBinding : Type 0 where
+  tb-unit : TBinding
+  tb-bool : TBinding
+  tb-int : TBinding
+  tb-owned : TBinding
+  tb-borrowed-owner : TBinding
+  tb-moved : TBinding
+  tb-deleted : TBinding
+  tb-borrowed : TBinding
+
+data TSlot : Type 0 where
+  ts-unit : TSlot
+  ts-bool : BBool → TSlot
+  ts-int : Nat → TSlot
+  ts-owned : Nat → TSlot
+  ts-borrowed-owner : Nat → TSlot
+  ts-moved : Nat → TSlot
+  ts-deleted : Nat → TSlot
+  ts-borrowed : Nat → Nat → TSlot
+
+data TExpr : Type 0 where
+  t-unit : TExpr
+  t-bool : BBool → TExpr
+  t-int : Nat → TExpr
+  t-new : TExpr
+  t-var : Nat → TExpr
+  t-let : TType → TExpr → TExpr → TExpr
+  t-begin : TExpr → TExpr → TExpr
+  t-if : TExpr → TExpr → TExpr → TExpr
+  t-move : Nat → TExpr
+  t-delete : Nat → TExpr
+  t-with-borrow : Nat → TExpr → TExpr
+  t-read : Nat → TExpr
+
+data TAt (A : Type 0) : Nat → List A → A → Type 0 where
+  t-at-zero : {x : A} {xs : List A} → TAt A zero (cons x xs) x
+  t-at-suc : {i : Nat} {x y : A} {xs : List A} →
+    TAt A i xs x → TAt A (suc i) (cons y xs) x
+
+tSetAt : (A : Type 0) → Nat → A → List A → List A
+tSetAt A zero x (cons _ xs) = cons x xs
+tSetAt A (suc i) x (cons y xs) = cons y (tSetAt A i x xs)
+tSetAt A zero x nil = nil
+tSetAt A (suc i) x nil = nil
+
+tbType : TBinding → TType
+tbType tb-unit = tt-unit
+tbType tb-bool = tt-bool
+tbType tb-int = tt-int
+tbType tb-owned = tt-handle
+tbType tb-borrowed-owner = tt-handle
+tbType tb-moved = tt-handle
+tbType tb-deleted = tt-handle
+tbType tb-borrowed = tt-ref
+
+data TLetBinding : TType → TBinding → Type 0 where
+  t-let-binding-unit : TLetBinding tt-unit tb-unit
+  t-let-binding-bool : TLetBinding tt-bool tb-bool
+  t-let-binding-int : TLetBinding tt-int tb-int
+  t-let-binding-handle : TLetBinding tt-handle tb-owned
+
+data TReadableBinding : TBinding → Type 0 where
+  t-readable-unit : TReadableBinding tb-unit
+  t-readable-bool : TReadableBinding tb-bool
+  t-readable-int : TReadableBinding tb-int
+
+data TOwnableBinding : TBinding → Type 0 where
+  t-ownable-owned : TOwnableBinding tb-owned
+  t-ownable-borrowed-owner : TOwnableBinding tb-borrowed-owner
+
+data TNoEscape : TType → Type 0 where
+  t-no-escape-unit : TNoEscape tt-unit
+  t-no-escape-bool : TNoEscape tt-bool
+  t-no-escape-int : TNoEscape tt-int
+  t-no-escape-handle : TNoEscape tt-handle
+
+data THasType : List TBinding → TExpr → TType → Type 0 where
+  th-unit : {ctx : List TBinding} →
+    THasType ctx t-unit tt-unit
+  th-bool : {ctx : List TBinding} {value : BBool} →
+    THasType ctx (t-bool value) tt-bool
+  th-int : {ctx : List TBinding} {value : Nat} →
+    THasType ctx (t-int value) tt-int
+  th-new : {ctx : List TBinding} →
+    THasType ctx t-new tt-handle
+  th-var : {ctx : List TBinding} {index : Nat} {binding : TBinding} →
+    TAt TBinding index ctx binding →
+    TReadableBinding binding →
+    THasType ctx (t-var index) (tbType binding)
+  th-let : {ctx : List TBinding} {ty out : TType}
+    {value body : TExpr} {binding : TBinding} →
+    THasType ctx value ty →
+    TLetBinding ty binding →
+    THasType (cons binding ctx) body out →
+    THasType ctx (t-let ty value body) out
+  th-begin : {ctx : List TBinding} {ty out : TType}
+    {first second : TExpr} →
+    THasType ctx first ty →
+    THasType ctx second out →
+    THasType ctx (t-begin first second) out
+  th-if : {ctx : List TBinding} {out : TType}
+    {cond thenExpr elseExpr : TExpr} →
+    THasType ctx cond tt-bool →
+    THasType ctx thenExpr out →
+    THasType ctx elseExpr out →
+    THasType ctx (t-if cond thenExpr elseExpr) out
+  th-move : {ctx : List TBinding} {index : Nat} →
+    TAt TBinding index ctx tb-owned →
+    THasType ctx (t-move index) tt-handle
+  th-delete : {ctx : List TBinding} {index : Nat} →
+    TAt TBinding index ctx tb-owned →
+    THasType ctx (t-delete index) tt-unit
+  th-with-borrow : {ctx : List TBinding} {owner : Nat} {binding : TBinding}
+    {body : TExpr} {out : TType} →
+    TAt TBinding owner ctx binding →
+    TOwnableBinding binding →
+    THasType (cons tb-borrowed (tSetAt TBinding owner tb-borrowed-owner ctx)) body out →
+    TNoEscape out →
+    THasType ctx (t-with-borrow owner body) out
+  th-read : {ctx : List TBinding} {index : Nat} →
+    TAt TBinding index ctx tb-borrowed →
+    THasType ctx (t-read index) tt-unit
+
+data TValueHasType : TValue → TType → Type 0 where
+  t-value-unit : TValueHasType tv-unit tt-unit
+  t-value-bool : {value : BBool} → TValueHasType (tv-bool value) tt-bool
+  t-value-int : {value : Nat} → TValueHasType (tv-int value) tt-int
+  t-value-handle : {id : Nat} → TValueHasType (tv-handle id) tt-handle
+
+data TValueSlot : TValue → TBinding → TSlot → Type 0 where
+  t-value-slot-unit : TValueSlot tv-unit tb-unit ts-unit
+  t-value-slot-bool : {value : BBool} →
+    TValueSlot (tv-bool value) tb-bool (ts-bool value)
+  t-value-slot-int : {value : Nat} →
+    TValueSlot (tv-int value) tb-int (ts-int value)
+  t-value-slot-handle : {id : Nat} →
+    TValueSlot (tv-handle id) tb-owned (ts-owned id)
+
+data TSlotValue : TSlot → TValue → Type 0 where
+  t-slot-value-unit : TSlotValue ts-unit tv-unit
+  t-slot-value-bool : {value : BBool} → TSlotValue (ts-bool value) (tv-bool value)
+  t-slot-value-int : {value : Nat} → TSlotValue (ts-int value) (tv-int value)
+
+data TOwnableSlotResource : TSlot → Nat → Type 0 where
+  t-ownable-slot-owned : {id : Nat} → TOwnableSlotResource (ts-owned id) id
+  t-ownable-slot-borrowed-owner : {id : Nat} →
+    TOwnableSlotResource (ts-borrowed-owner id) id
+
+tsBinding : TSlot → TBinding
+tsBinding ts-unit = tb-unit
+tsBinding (ts-bool _) = tb-bool
+tsBinding (ts-int _) = tb-int
+tsBinding (ts-owned _) = tb-owned
+tsBinding (ts-borrowed-owner _) = tb-borrowed-owner
+tsBinding (ts-moved _) = tb-moved
+tsBinding (ts-deleted _) = tb-deleted
+tsBinding (ts-borrowed _ _) = tb-borrowed
+
+tBindings : List TSlot → List TBinding
+tBindings nil = nil
+tBindings (cons slot rest) = cons (tsBinding slot) (tBindings rest)
+
+data TDiscardValue : TValue → BState → List BEvent → BState → Type 0 where
+  t-discard-unit : {s : BState} → TDiscardValue tv-unit s nil s
+  t-discard-bool : {value : BBool} {s : BState} →
+    TDiscardValue (tv-bool value) s nil s
+  t-discard-int : {value : Nat} {s : BState} →
+    TDiscardValue (tv-int value) s nil s
+  t-discard-handle : {id : Nat} {s : BState} →
+    BLive id s →
+    NoActiveLoan id s.active →
+    TDiscardValue (tv-handle id) s
+      (cons (resource-event (ev-drop id)) nil)
+      (record s { deleted = cons id s.deleted })
+
+data TDifferent : Nat → TValue → Type 0 where
+  t-different-unit : {id : Nat} → TDifferent id tv-unit
+  t-different-bool : {id : Nat} {value : BBool} → TDifferent id (tv-bool value)
+  t-different-int : {id : Nat} {value : Nat} → TDifferent id (tv-int value)
+  t-different-handle : {id other : Nat} →
+    (NatEq other id → ⊥) → TDifferent id (tv-handle other)
+
+data TLetClean : TSlot → TValue → BState → List BEvent → BState → Type 0 where
+  t-let-clean-unit : {s : BState} → TLetClean ts-unit tv-unit s nil s
+  t-let-clean-bool : {value : BBool} {s : BState} →
+    TLetClean (ts-bool value) (tv-bool value) s nil s
+  t-let-clean-int : {value : Nat} {s : BState} →
+    TLetClean (ts-int value) (tv-int value) s nil s
+  t-let-clean-moved : {id : Nat} {value : TValue} {s : BState} →
+    TLetClean (ts-moved id) value s nil s
+  t-let-clean-deleted : {id : Nat} {value : TValue} {s : BState} →
+    TLetClean (ts-deleted id) value s nil s
+  t-let-clean-keep : {id : Nat} {s : BState} →
+    TLetClean (ts-owned id) (tv-handle id) s nil s
+  t-let-clean-drop : {id : Nat} {value : TValue} {s : BState} →
+    TDifferent id value →
+    BLive id s →
+    NoActiveLoan id s.active →
+    TLetClean (ts-owned id) value s
+      (cons (resource-event (ev-drop id)) nil)
+      (record s { deleted = cons id s.deleted })
+
+data TCont : Type 0 where
+  k-let : List TSlot → TType → TExpr → TCont
+  k-let-body : List TSlot → TType → TExpr → TCont
+  k-begin : List TSlot → TExpr → TCont
+  k-if : List TSlot → TExpr → TExpr → TCont
+  k-borrow : List TSlot → List TSlot → Nat → Nat → TCont
+
+data TConfig : Type 0 where
+  tc-eval : List TSlot → TExpr → BState → List TCont → TConfig
+  tc-done : List TSlot → TValue → BState → List TCont → TConfig
+
+tConfigState : TConfig → BState
+tConfigState (tc-eval _ _ s _) = s
+tConfigState (tc-done _ _ s _) = s
+
+tConfigKont : TConfig → List TCont
+tConfigKont (tc-eval _ _ _ kont) = kont
+tConfigKont (tc-done _ _ _ kont) = kont
+
+tConfigActive : TConfig → List Loan
+tConfigActive config = (tConfigState config).active
+
+data TKontStateSafe : List TCont → List Loan → Type 0 where
+  kts-nil : {active : List Loan} →
+    NoActiveLoans active → TKontStateSafe nil active
+  kts-let : {ctx : List TSlot} {ty : TType} {body : TExpr}
+    {rest : List TCont} {active : List Loan} →
+    TKontStateSafe rest active →
+    TKontStateSafe (cons (k-let ctx ty body) rest) active
+  kts-let-body : {ctx : List TSlot} {ty : TType} {body : TExpr}
+    {rest : List TCont} {active : List Loan} →
+    TKontStateSafe rest active →
+    TKontStateSafe (cons (k-let-body ctx ty body) rest) active
+  kts-begin : {ctx : List TSlot} {body : TExpr}
+    {rest : List TCont} {active : List Loan} →
+    TKontStateSafe rest active →
+    TKontStateSafe (cons (k-begin ctx body) rest) active
+  kts-if : {ctx : List TSlot} {thenExpr elseExpr : TExpr}
+    {rest : List TCont} {active : List Loan} →
+    TKontStateSafe rest active →
+    TKontStateSafe (cons (k-if ctx thenExpr elseExpr) rest) active
+  kts-borrow : {outer innerOuter : List TSlot} {resource loan : Nat}
+    {rest : List TCont} {active : List Loan} →
+    MemLoanId loan active →
+    TKontStateSafe rest (removeLoanId loan active) →
+    TKontStateSafe (cons (k-borrow outer innerOuter resource loan) rest) active
+
+data TCtxConsistent : List TSlot → BState → Type 0 where
+  tctx-nil : {s : BState} → TCtxConsistent nil s
+  tctx-unit : {ctx : List TSlot} {s : BState} →
+    TCtxConsistent ctx s → TCtxConsistent (cons ts-unit ctx) s
+  tctx-bool : {value : BBool} {ctx : List TSlot} {s : BState} →
+    TCtxConsistent ctx s → TCtxConsistent (cons (ts-bool value) ctx) s
+  tctx-int : {value : Nat} {ctx : List TSlot} {s : BState} →
+    TCtxConsistent ctx s → TCtxConsistent (cons (ts-int value) ctx) s
+  tctx-owned : {id : Nat} {ctx : List TSlot} {s : BState} →
+    BLive id s →
+    NoActiveLoan id s.active →
+    TCtxConsistent ctx s →
+    TCtxConsistent (cons (ts-owned id) ctx) s
+  tctx-borrowed-owner : {id : Nat} {ctx : List TSlot} {s : BState} →
+    BLive id s →
+    TCtxConsistent ctx s →
+    TCtxConsistent (cons (ts-borrowed-owner id) ctx) s
+  tctx-moved : {id : Nat} {ctx : List TSlot} {s : BState} →
+    Mem id s.allocated →
+    TCtxConsistent ctx s →
+    TCtxConsistent (cons (ts-moved id) ctx) s
+  tctx-deleted : {id : Nat} {ctx : List TSlot} {s : BState} →
+    Mem id s.deleted →
+    TCtxConsistent ctx s →
+    TCtxConsistent (cons (ts-deleted id) ctx) s
+  tctx-borrowed : {resource loan : Nat} {ctx : List TSlot} {s : BState} →
+    BLive resource s →
+    MemLoanId loan s.active →
+    TCtxConsistent ctx s →
+    TCtxConsistent (cons (ts-borrowed resource loan) ctx) s
+
+data TContHasType : TCont → TType → TType → Type 0 where
+  kt-let : {ctx : List TSlot} {ty out : TType}
+    {body : TExpr} {binding : TBinding} →
+    TLetBinding ty binding →
+    THasType (cons binding (tBindings ctx)) body out →
+    TContHasType (k-let ctx ty body) ty out
+  kt-let-body : {ctx : List TSlot} {ty input : TType}
+    {body : TExpr} {binding : TBinding} →
+    TLetBinding ty binding →
+    THasType (cons binding (tBindings ctx)) body input →
+    TContHasType (k-let-body ctx ty body) input input
+  kt-begin : {ctx : List TSlot} {input out : TType}
+    {body : TExpr} →
+    THasType (tBindings ctx) body out →
+    TContHasType (k-begin ctx body) input out
+  kt-if : {ctx : List TSlot} {out : TType}
+    {thenExpr elseExpr : TExpr} →
+    THasType (tBindings ctx) thenExpr out →
+    THasType (tBindings ctx) elseExpr out →
+    TContHasType (k-if ctx thenExpr elseExpr) tt-bool out
+  kt-borrow : {outer innerOuter : List TSlot} {resource loan : Nat} {input : TType} →
+    TNoEscape input →
+    TContHasType (k-borrow outer innerOuter resource loan) input input
+
+data TContStackHasType : List TCont → TType → TType → Type 0 where
+  kst-nil : {ty : TType} → TContStackHasType nil ty ty
+  kst-cons : {cont : TCont} {rest : List TCont} {input mid out : TType} →
+    TContHasType cont input mid →
+    TContStackHasType rest mid out →
+    TContStackHasType (cons cont rest) input out
+
+data TConfigHasType : TConfig → TType → Type 0 where
+  tc-has-eval : {ctx : List TSlot} {expr : TExpr} {s : BState}
+    {kont : List TCont} {input out : TType} →
+    THasType (tBindings ctx) expr input →
+    TContStackHasType kont input out →
+    TConfigHasType (tc-eval ctx expr s kont) out
+  tc-has-done : {ctx : List TSlot} {value : TValue} {s : BState}
+    {kont : List TCont} {input out : TType} →
+    TValueHasType value input →
+    TContStackHasType kont input out →
+    TConfigHasType (tc-done ctx value s kont) out
+
+data TValueLive : TValue → BState → Type 0 where
+  t-live-unit : {s : BState} → TValueLive tv-unit s
+  t-live-bool : {value : BBool} {s : BState} → TValueLive (tv-bool value) s
+  t-live-int : {value : Nat} {s : BState} → TValueLive (tv-int value) s
+  t-live-handle : {id : Nat} {s : BState} →
+    BLive id s → TValueLive (tv-handle id) s
+
+data TStateWellFormed : BState → Type 0 where
+  t-state-well-formed : {s : BState} →
+    NoDuplicates s.allocated →
+    NoDuplicates s.deleted →
+    Subset s.deleted s.allocated →
+    AllBelow s.nextId s.allocated →
+    AllBelow s.nextLoan (loanIds s.seen) →
+    AllBelow s.nextLoan (loanIds s.active) →
+    TStateWellFormed s
+
+data TSafeConfig : TConfig → Type 0 where
+  tsafe-eval : {ctx : List TSlot} {expr : TExpr} {s : BState}
+    {kont : List TCont} →
+    TStateWellFormed s →
+    TSafeConfig (tc-eval ctx expr s kont)
+  tsafe-done : {ctx : List TSlot} {value : TValue} {s : BState}
+    {kont : List TCont} →
+    TStateWellFormed s →
+    TValueLive value s →
+    TSafeConfig (tc-done ctx value s kont)
+
+data TStep : TConfig → List BEvent → TConfig → Type 0 where
+  t-step-unit : {ctx : List TSlot} {s : BState} {kont : List TCont} →
+    TStep (tc-eval ctx t-unit s kont) nil (tc-done ctx tv-unit s kont)
+  t-step-bool : {value : BBool} {ctx : List TSlot} {s : BState} {kont : List TCont} →
+    TStep (tc-eval ctx (t-bool value) s kont) nil (tc-done ctx (tv-bool value) s kont)
+  t-step-int : {value : Nat} {ctx : List TSlot} {s : BState} {kont : List TCont} →
+    TStep (tc-eval ctx (t-int value) s kont) nil (tc-done ctx (tv-int value) s kont)
+  t-step-new : {ctx : List TSlot} {s : BState} {kont : List TCont} →
+    NotMem s.nextId s.allocated →
+    NotMem s.nextId s.deleted →
+    TStep (tc-eval ctx t-new s kont)
+      (cons (resource-event (ev-allocate s.nextId)) nil)
+      (tc-done ctx (tv-handle s.nextId)
+        (record s {
+          nextId = suc s.nextId;
+          allocated = cons s.nextId s.allocated;
+        }) kont)
+  t-step-var : {ctx : List TSlot} {s : BState} {kont : List TCont}
+    {index : Nat} {slot : TSlot} {value : TValue} →
+    TAt TSlot index ctx slot →
+    TSlotValue slot value →
+    TStep (tc-eval ctx (t-var index) s kont) nil (tc-done ctx value s kont)
+  t-step-let : {ctx : List TSlot} {s : BState} {kont : List TCont}
+    {ty : TType} {value body : TExpr} →
+    TStep (tc-eval ctx (t-let ty value body) s kont) nil
+      (tc-eval ctx value s (cons (k-let ctx ty body) kont))
+  t-step-begin : {ctx : List TSlot} {s : BState} {kont : List TCont}
+    {first second : TExpr} →
+    TStep (tc-eval ctx (t-begin first second) s kont) nil
+      (tc-eval ctx first s (cons (k-begin ctx second) kont))
+  t-step-if : {ctx : List TSlot} {s : BState} {kont : List TCont}
+    {cond thenExpr elseExpr : TExpr} →
+    TStep (tc-eval ctx (t-if cond thenExpr elseExpr) s kont) nil
+      (tc-eval ctx cond s (cons (k-if ctx thenExpr elseExpr) kont))
+  t-step-move : {ctx : List TSlot} {s : BState} {kont : List TCont}
+    {index id : Nat} →
+    TAt TSlot index ctx (ts-owned id) →
+    BLive id s →
+    TStep (tc-eval ctx (t-move index) s kont) nil
+      (tc-done (tSetAt TSlot index (ts-moved id) ctx) (tv-handle id) s kont)
+  t-step-delete : {ctx : List TSlot} {s : BState} {kont : List TCont}
+    {index id : Nat} →
+    TAt TSlot index ctx (ts-owned id) →
+    BLive id s →
+    NoActiveLoan id s.active →
+    TStep (tc-eval ctx (t-delete index) s kont)
+      (cons (resource-event (ev-delete id)) nil)
+      (tc-done (tSetAt TSlot index (ts-deleted id) ctx) tv-unit
+        (record s { deleted = cons id s.deleted }) kont)
+  t-step-with-borrow : {ctx : List TSlot} {s : BState} {kont : List TCont}
+    {owner : Nat} {slot : TSlot} {resource : Nat} {body : TExpr} →
+    TAt TSlot owner ctx slot →
+    TOwnableSlotResource slot resource →
+    BLive resource s →
+    TStep (tc-eval ctx (t-with-borrow owner body) s kont)
+      (cons (borrow-start resource s.nextLoan) nil)
+      (tc-eval
+        (cons (ts-borrowed resource s.nextLoan)
+          (tSetAt TSlot owner (ts-borrowed-owner resource) ctx))
+        body
+        (record s {
+          nextLoan = suc s.nextLoan;
+          active = cons (mk-loan resource s.nextLoan) s.active;
+          seen = cons (mk-loan resource s.nextLoan) s.seen;
+        })
+        (cons (k-borrow ctx (tSetAt TSlot owner (ts-borrowed-owner resource) ctx)
+          resource s.nextLoan) kont))
+  t-step-read : {ctx : List TSlot} {s : BState} {kont : List TCont}
+    {index resource loan : Nat} →
+    TAt TSlot index ctx (ts-borrowed resource loan) →
+    BLive resource s →
+    MemLoanId loan s.active →
+    TStep (tc-eval ctx (t-read index) s kont)
+      (cons (borrow-read resource loan) nil)
+      (tc-done ctx tv-unit s kont)
+  t-step-let-value : {ctx : List TSlot} {s : BState} {kont : List TCont}
+    {ty : TType} {body : TExpr} {value : TValue}
+    {binding : TBinding} {slot : TSlot} →
+    TValueHasType value ty →
+    TLetBinding ty binding →
+    TValueSlot value binding slot →
+    TStep (tc-done ctx value s (cons (k-let ctx ty body) kont)) nil
+      (tc-eval (cons slot ctx) body s (cons (k-let-body ctx ty body) kont))
+  t-step-let-body : {ctx : List TSlot} {s mid : BState} {kont : List TCont}
+    {ty : TType} {body : TExpr} {slot : TSlot} {value : TValue}
+    {events : List BEvent} →
+    TLetClean slot value s events mid →
+    TStep (tc-done (cons slot ctx) value s (cons (k-let-body ctx ty body) kont))
+      events (tc-done ctx value mid kont)
+  t-step-return-begin : {ctx : List TSlot} {s mid : BState} {kont : List TCont}
+    {body : TExpr} {value : TValue} {events : List BEvent} →
+    TDiscardValue value s events mid →
+    TStep (tc-done ctx value s (cons (k-begin ctx body) kont)) events
+      (tc-eval ctx body mid kont)
+  t-step-return-if-true : {ctx : List TSlot} {s : BState} {kont : List TCont}
+    {thenExpr elseExpr : TExpr} →
+    TStep (tc-done ctx (tv-bool b-true) s (cons (k-if ctx thenExpr elseExpr) kont)) nil
+      (tc-eval ctx thenExpr s kont)
+  t-step-return-if-false : {ctx : List TSlot} {s : BState} {kont : List TCont}
+    {thenExpr elseExpr : TExpr} →
+    TStep (tc-done ctx (tv-bool b-false) s (cons (k-if ctx thenExpr elseExpr) kont)) nil
+      (tc-eval ctx elseExpr s kont)
+  t-step-return-borrow : {outer innerOuter : List TSlot} {s : BState}
+    {kont : List TCont} {resource loan : Nat} {value : TValue} →
+    MemLoanId loan s.active →
+    TStep (tc-done (cons (ts-borrowed resource loan) innerOuter) value s
+      (cons (k-borrow outer innerOuter resource loan) kont))
+      (cons (borrow-end resource loan) nil)
+      (tc-done outer value (record s { active = removeLoanId loan s.active }) kont)
+
+data TSteps : TConfig → List BEvent → TConfig → Type 0 where
+  t-steps-nil : {config : TConfig} → TSteps config nil config
+  t-steps-cons : {before mid after : TConfig} {first second : List BEvent} →
+    TStep before first mid →
+    TSteps mid second after →
+    TSteps before (append BEvent first second) after
+
+data TProgress : TConfig → Type 0 where
+  t-progress-done : {ctx : List TSlot} {value : TValue} {s : BState}
+    {kont : List TCont} → TProgress (tc-done ctx value s kont)
+  t-progress-step : {before after : TConfig} {events : List BEvent} →
+    TStep before events after → TProgress before
+
+tAtBindings : {index : Nat} {ctx : List TSlot} {slot : TSlot} →
+  TAt TSlot index ctx slot →
+  TAt TBinding index (tBindings ctx) (tsBinding slot)
+unfolding tBindings
+tAtBindings t-at-zero = t-at-zero
+tAtBindings (t-at-suc at) = t-at-suc (tAtBindings at)
+
+tSlotValueHasType : {slot : TSlot} {value : TValue} →
+  TSlotValue slot value → TValueHasType value (tbType (tsBinding slot))
+unfolding tsBinding tbType
+tSlotValueHasType t-slot-value-unit = t-value-unit
+tSlotValueHasType t-slot-value-bool = t-value-bool
+tSlotValueHasType t-slot-value-int = t-value-int
+
+tAtBindingSlotEq :
+  {index : Nat} {ctx : List TSlot} {binding : TBinding} {slot : TSlot} →
+  TAt TBinding index (tBindings ctx) binding →
+  TAt TSlot index ctx slot →
+  Id TBinding binding (tsBinding slot)
+unfolding tBindings
+tAtBindingSlotEq {ctx = nil} atBinding atSlot = elim atBinding [ ]
+tAtBindingSlotEq {index = zero} {ctx = cons slot rest} t-at-zero t-at-zero =
+  Prim.refl
+tAtBindingSlotEq {index = suc index} {ctx = cons slot rest}
+    (t-at-suc atBinding) (t-at-suc atSlot) =
+  tAtBindingSlotEq {ctx = rest} atBinding atSlot
+
+tbTypeRespect : {first second : TBinding} →
+  Id TBinding first second → Id TType (tbType first) (tbType second)
+tbTypeRespect Prim.refl = Prim.refl
+
+tContStackHasTypeCongr : {kont : List TCont} {first second result : TType} →
+  Id TType first second →
+  TContStackHasType kont first result →
+  TContStackHasType kont second result
+tContStackHasTypeCongr Prim.refl stack = stack
+
+tValueSlotBindingEq : {value : TValue} {binding : TBinding} {slot : TSlot} →
+  TValueSlot value binding slot → Id TBinding binding (tsBinding slot)
+unfolding tsBinding
+tValueSlotBindingEq t-value-slot-unit = Prim.refl
+tValueSlotBindingEq t-value-slot-bool = Prim.refl
+tValueSlotBindingEq t-value-slot-int = Prim.refl
+tValueSlotBindingEq t-value-slot-handle = Prim.refl
+
+tLetBindingEq : {ty : TType} {first second : TBinding} →
+  TLetBinding ty first → TLetBinding ty second → Id TBinding first second
+tLetBindingEq t-let-binding-unit t-let-binding-unit = Prim.refl
+tLetBindingEq t-let-binding-bool t-let-binding-bool = Prim.refl
+tLetBindingEq t-let-binding-int t-let-binding-int = Prim.refl
+tLetBindingEq t-let-binding-handle t-let-binding-handle = Prim.refl
+
+tHasTypeCtxCongr : {first second : List TBinding} {expr : TExpr} {ty : TType} →
+  Id (List TBinding) first second →
+  THasType first expr ty →
+  THasType second expr ty
+tHasTypeCtxCongr Prim.refl typed = typed
+
+tConsBindingRespect : {ctx : List TSlot} {slot : TSlot} {binding : TBinding} →
+  Id TBinding binding (tsBinding slot) →
+  Id (List TBinding) (cons binding (tBindings ctx)) (tBindings (cons slot ctx))
+unfolding tBindings
+tConsBindingRespect Prim.refl = Prim.refl
+
+tConsRespect : {A : Type 0} {x : A} {xs ys : List A} →
+  Id (List A) xs ys → Id (List A) (cons x xs) (cons x ys)
+tConsRespect Prim.refl = Prim.refl
+
+tBindingsSetAt : {index : Nat} {slot : TSlot} {ctx : List TSlot} →
+  Id (List TBinding) (tBindings (tSetAt TSlot index slot ctx))
+    (tSetAt TBinding index (tsBinding slot) (tBindings ctx))
+unfolding tBindings tSetAt
+tBindingsSetAt {index = zero} {slot = slot} {ctx = cons head rest} = Prim.refl
+tBindingsSetAt {index = suc index} {slot = slot} {ctx = cons head rest} =
+  tConsRespect (tBindingsSetAt {index = index} {slot = slot} {ctx = rest})
+tBindingsSetAt {index = zero} {ctx = nil} = Prim.refl
+tBindingsSetAt {index = suc index} {ctx = nil} = Prim.refl
+
+tBorrowBodyCtxEq : {owner resource loan : Nat} {ctx : List TSlot} →
+  Id (List TBinding)
+    (cons tb-borrowed (tSetAt TBinding owner tb-borrowed-owner (tBindings ctx)))
+    (tBindings (cons (ts-borrowed resource loan)
+      (tSetAt TSlot owner (ts-borrowed-owner resource) ctx)))
+unfolding tBindings tSetAt tsBinding
+tBorrowBodyCtxEq {owner = owner} {resource = resource} {ctx = ctx} =
+  tConsRespect
+    (idSym (tBindingsSetAt {index = owner} {slot = ts-borrowed-owner resource} {ctx = ctx}))
+
+tStepPreservesType :
+  {before after : TConfig} {events : List BEvent} {result : TType} →
+  TConfigHasType before result →
+  TStep before events after →
+  TConfigHasType after result
+unfolding tBindings tsBinding
+tStepPreservesType (tc-has-eval th-unit stack) t-step-unit =
+  tc-has-done t-value-unit stack
+tStepPreservesType (tc-has-eval th-bool stack) t-step-bool =
+  tc-has-done t-value-bool stack
+tStepPreservesType (tc-has-eval th-int stack) t-step-int =
+  tc-has-done t-value-int stack
+tStepPreservesType (tc-has-eval th-new stack) (t-step-new _ _) =
+  tc-has-done t-value-handle stack
+tStepPreservesType (tc-has-eval (th-var at readable) stack) (t-step-var atSlot value) =
+  tc-has-done
+    (tSlotValueHasType value)
+    (tContStackHasTypeCongr (tbTypeRespect (tAtBindingSlotEq at atSlot)) stack)
+tStepPreservesType (tc-has-eval (th-let valueTy letBinding bodyTy) stack) t-step-let =
+  tc-has-eval valueTy (kst-cons (kt-let letBinding bodyTy) stack)
+tStepPreservesType (tc-has-eval (th-begin firstTy secondTy) stack) t-step-begin =
+  tc-has-eval firstTy (kst-cons (kt-begin secondTy) stack)
+tStepPreservesType (tc-has-eval (th-if condTy thenType elseTy) stack) t-step-if =
+  tc-has-eval condTy (kst-cons (kt-if thenType elseTy) stack)
+tStepPreservesType (tc-has-eval (th-move at) stack) (t-step-move atSlot live) =
+  tc-has-done t-value-handle stack
+tStepPreservesType (tc-has-eval (th-delete at) stack) (t-step-delete atSlot live noActive) =
+  tc-has-done t-value-unit stack
+tStepPreservesType
+    (tc-has-eval {s = s} (th-with-borrow at ownable bodyTy noEscape) stack)
+    (t-step-with-borrow atSlot ownableSlot live) =
+  tc-has-eval
+    (tHasTypeCtxCongr (tBorrowBodyCtxEq {loan = s.nextLoan}) bodyTy)
+    (kst-cons (kt-borrow noEscape) stack)
+tStepPreservesType (tc-has-eval (th-read at) stack) (t-step-read atSlot live active) =
+  tc-has-done t-value-unit stack
+tStepPreservesType (tc-has-done valueTy (kst-cons (kt-let letBinding bodyTy) rest))
+    (t-step-let-value valueTyAgain letBindingAgain valueSlot) =
+  tc-has-eval
+    (tHasTypeCtxCongr
+      (tConsBindingRespect
+        (idTrans (tLetBindingEq letBinding letBindingAgain)
+          (tValueSlotBindingEq valueSlot)))
+      bodyTy)
+    (kst-cons (kt-let-body letBinding bodyTy) rest)
+tStepPreservesType (tc-has-done valueTy (kst-cons (kt-let-body letBinding bodyTy) rest))
+    (t-step-let-body clean) =
+  tc-has-done valueTy rest
+tStepPreservesType (tc-has-done valueTy (kst-cons (kt-begin bodyTy) rest))
+    (t-step-return-begin discard) =
+  tc-has-eval bodyTy rest
+tStepPreservesType (tc-has-done valueTy (kst-cons (kt-if thenType elseTy) rest))
+    t-step-return-if-true =
+  tc-has-eval thenType rest
+tStepPreservesType (tc-has-done valueTy (kst-cons (kt-if thenType elseTy) rest))
+    t-step-return-if-false =
+  tc-has-eval elseTy rest
+tStepPreservesType (tc-has-done valueTy (kst-cons (kt-borrow noEscape) rest))
+    (t-step-return-borrow active) =
+  tc-has-done valueTy rest
+tStepPreservesType (tc-has-done valueTy kst-nil) step = elim step [ ]
+
+tStepsPreserveType :
+  {before after : TConfig} {events : List BEvent} {result : TType} →
+  TConfigHasType before result →
+  TSteps before events after →
+  TConfigHasType after result
+tStepsPreserveType typed t-steps-nil = typed
+tStepsPreserveType typed (t-steps-cons step rest) =
+  tStepsPreserveType (tStepPreservesType typed step) rest
+
+memLoanIdLoanIds : {id : Nat} {loans : List Loan} →
+  MemLoanId id loans → Mem id (loanIds loans)
+unfolding loanIds
+memLoanIdLoanIds mem-loan-id-head = mem-head
+memLoanIdLoanIds (mem-loan-id-tail mem) = mem-tail (memLoanIdLoanIds mem)
+
+allBelowNotMemLoanId : {n : Nat} {loans : List Loan} →
+  AllBelow n (loanIds loans) → NotMemLoanId n loans
+allBelowNotMemLoanId {n = n} {loans = loans} allBelow mem =
+  notBelowSelf n (allBelowMem n n (memLoanIdLoanIds mem) allBelow)
+
+tStateWellFormedAlloc : {s : BState} →
+  TStateWellFormed s →
+  NotMem s.nextId s.allocated →
+  NotMem s.nextId s.deleted →
+  TStateWellFormed (record s {
+    nextId = suc s.nextId;
+    allocated = cons s.nextId s.allocated;
+  })
+tStateWellFormedAlloc (t-state-well-formed uniqueAllocated uniqueDeleted subset allBelow loanBelow activeBelow)
+    notAllocated notDeleted =
+  t-state-well-formed
+    (unique-cons notAllocated uniqueAllocated)
+    uniqueDeleted
+    (subsetInsert subset)
+    (all-below-cons (belowSelfSuc _) (allBelowMonoSuc _ allBelow))
+    loanBelow
+    activeBelow
+
+tStateWellFormedDelete : {id : Nat} {s : BState} →
+  BLive id s →
+  TStateWellFormed s →
+  TStateWellFormed (record s { deleted = cons id s.deleted })
+tStateWellFormedDelete live
+    (t-state-well-formed uniqueAllocated uniqueDeleted subset allBelow loanBelow activeBelow) =
+  t-state-well-formed
+    uniqueAllocated
+    (unique-cons live.1 uniqueDeleted)
+    (subset-cons live.0 subset)
+    allBelow
+    loanBelow
+    activeBelow
+
+tStateWellFormedBorrowStart : {resource : Nat} {s : BState} →
+  TStateWellFormed s →
+  TStateWellFormed (record s {
+    nextLoan = suc s.nextLoan;
+    active = cons (mk-loan resource s.nextLoan) s.active;
+    seen = cons (mk-loan resource s.nextLoan) s.seen;
+  })
+unfolding loanIds
+tStateWellFormedBorrowStart
+    (t-state-well-formed uniqueAllocated uniqueDeleted subset allBelow loanBelow activeBelow) =
+  t-state-well-formed
+    uniqueAllocated
+    uniqueDeleted
+    subset
+    allBelow
+    (all-below-cons (belowSelfSuc _) (allBelowMonoSuc _ loanBelow))
+    (all-below-cons (belowSelfSuc _) (allBelowMonoSuc _ activeBelow))
+
+tValueLiveAfterDelete : {id : Nat} {value : TValue} {s : BState} →
+  TDifferent id value →
+  TValueLive value s →
+  TValueLive value (record s { deleted = cons id s.deleted })
+tValueLiveAfterDelete t-different-unit t-live-unit = t-live-unit
+tValueLiveAfterDelete t-different-bool t-live-bool = t-live-bool
+tValueLiveAfterDelete t-different-int t-live-int = t-live-int
+tValueLiveAfterDelete (t-different-handle neq) (t-live-handle live) =
+  t-live-handle (live.0, notMemConsNe neq live.1)
+
+tValueLiveAfterEnd : {value : TValue} {s : BState} {active : List Loan} →
+  TValueLive value s → TValueLive value (record s { active = active })
+tValueLiveAfterEnd t-live-unit = t-live-unit
+tValueLiveAfterEnd t-live-bool = t-live-bool
+tValueLiveAfterEnd t-live-int = t-live-int
+tValueLiveAfterEnd (t-live-handle live) = t-live-handle live
+
+allBelowRemoveLoanIdCons :
+  {n id resource other : Nat} {rest : List Loan} →
+  (dec : EqDec other id) →
+  Below other n →
+  AllBelow n (loanIds (removeLoanId id rest)) →
+  AllBelow n (loanIds (removeLoanIdCons {resource = resource} {other = other}
+    dec (removeLoanId id rest)))
+unfolding removeLoanIdCons loanIds
+allBelowRemoveLoanIdCons eq-yes headBelow restBelow = restBelow
+allBelowRemoveLoanIdCons (eq-no neq) headBelow restBelow =
+  all-below-cons headBelow restBelow
+
+allBelowRemoveLoanId : (n id : Nat) → (loans : List Loan) →
+  AllBelow n (loanIds loans) → AllBelow n (loanIds (removeLoanId id loans))
+unfolding removeLoanId loanIds
+allBelowRemoveLoanId n id nil all-below-nil = all-below-nil
+allBelowRemoveLoanId n id (cons (mk-loan resource other) rest)
+    (all-below-cons headBelow restBelow) =
+  allBelowRemoveLoanIdCons (eqDec other id) headBelow
+    (allBelowRemoveLoanId n id rest restBelow)
+
+tStateWellFormedAfterEnd : {loan : Nat} {s : BState} →
+  TStateWellFormed s →
+  TStateWellFormed (record s { active = removeLoanId loan s.active })
+tStateWellFormedAfterEnd {loan = loan} {s = s}
+    (t-state-well-formed uniqueAllocated uniqueDeleted subset allBelow loanBelow activeBelow) =
+  t-state-well-formed uniqueAllocated uniqueDeleted subset allBelow loanBelow
+    (allBelowRemoveLoanId s.nextLoan loan s.active activeBelow)
+
+tDiscardTraceSafe : {value : TValue} {s sf : BState} {events : List BEvent} →
+  TDiscardValue value s events sf → BorrowTraceSafeFrom s events sf
+tDiscardTraceSafe t-discard-unit = bts-nil
+tDiscardTraceSafe t-discard-bool = bts-nil
+tDiscardTraceSafe t-discard-int = bts-nil
+tDiscardTraceSafe (t-discard-handle live noActive) =
+  bts-drop live.0 live.1 noActive bts-nil
+
+tDiscardPreservesWellFormed : {value : TValue} {s sf : BState}
+  {events : List BEvent} →
+  TStateWellFormed s → TDiscardValue value s events sf → TStateWellFormed sf
+tDiscardPreservesWellFormed wf t-discard-unit = wf
+tDiscardPreservesWellFormed wf t-discard-bool = wf
+tDiscardPreservesWellFormed wf t-discard-int = wf
+tDiscardPreservesWellFormed wf (t-discard-handle live noActive) =
+  tStateWellFormedDelete live wf
+
+tLetCleanTraceSafe : {slot : TSlot} {value : TValue} {s sf : BState}
+  {events : List BEvent} →
+  TLetClean slot value s events sf → BorrowTraceSafeFrom s events sf
+tLetCleanTraceSafe t-let-clean-unit = bts-nil
+tLetCleanTraceSafe t-let-clean-bool = bts-nil
+tLetCleanTraceSafe t-let-clean-int = bts-nil
+tLetCleanTraceSafe t-let-clean-moved = bts-nil
+tLetCleanTraceSafe t-let-clean-deleted = bts-nil
+tLetCleanTraceSafe t-let-clean-keep = bts-nil
+tLetCleanTraceSafe (t-let-clean-drop different live noActive) =
+  bts-drop live.0 live.1 noActive bts-nil
+
+tLetCleanPreservesWellFormed : {slot : TSlot} {value : TValue} {s sf : BState}
+  {events : List BEvent} →
+  TStateWellFormed s → TLetClean slot value s events sf → TStateWellFormed sf
+tLetCleanPreservesWellFormed wf t-let-clean-unit = wf
+tLetCleanPreservesWellFormed wf t-let-clean-bool = wf
+tLetCleanPreservesWellFormed wf t-let-clean-int = wf
+tLetCleanPreservesWellFormed wf t-let-clean-moved = wf
+tLetCleanPreservesWellFormed wf t-let-clean-deleted = wf
+tLetCleanPreservesWellFormed wf t-let-clean-keep = wf
+tLetCleanPreservesWellFormed wf (t-let-clean-drop different live noActive) =
+  tStateWellFormedDelete live wf
+
+tLetCleanPreservesLive : {slot : TSlot} {value : TValue} {s sf : BState}
+  {events : List BEvent} →
+  TLetClean slot value s events sf → TValueLive value s → TValueLive value sf
+tLetCleanPreservesLive t-let-clean-unit live = live
+tLetCleanPreservesLive t-let-clean-bool live = live
+tLetCleanPreservesLive t-let-clean-int live = live
+tLetCleanPreservesLive t-let-clean-moved live = live
+tLetCleanPreservesLive t-let-clean-deleted live = live
+tLetCleanPreservesLive t-let-clean-keep live = live
+tLetCleanPreservesLive (t-let-clean-drop different liveOwned noActive) live =
+  tValueLiveAfterDelete different live
+
+tLetCleanActive : {slot : TSlot} {value : TValue} {s mid : BState}
+  {events : List BEvent} →
+  TLetClean slot value s events mid → Id (List Loan) s.active mid.active
+tLetCleanActive t-let-clean-unit = Prim.refl
+tLetCleanActive t-let-clean-bool = Prim.refl
+tLetCleanActive t-let-clean-int = Prim.refl
+tLetCleanActive t-let-clean-moved = Prim.refl
+tLetCleanActive t-let-clean-deleted = Prim.refl
+tLetCleanActive t-let-clean-keep = Prim.refl
+tLetCleanActive (t-let-clean-drop different live noActive) = Prim.refl
+
+tDiscardActive : {value : TValue} {s mid : BState} {events : List BEvent} →
+  TDiscardValue value s events mid → Id (List Loan) s.active mid.active
+tDiscardActive t-discard-unit = Prim.refl
+tDiscardActive t-discard-bool = Prim.refl
+tDiscardActive t-discard-int = Prim.refl
+tDiscardActive (t-discard-handle live noActive) = Prim.refl
+
+tSlotValueLive : {slot : TSlot} {value : TValue} {s : BState} →
+  TSlotValue slot value → TValueLive value s
+tSlotValueLive t-slot-value-unit = t-live-unit
+tSlotValueLive t-slot-value-bool = t-live-bool
+tSlotValueLive t-slot-value-int = t-live-int
+
+subsetMem : {xs ys : List Nat} → Subset xs ys → {id : Nat} →
+  Mem id xs → Mem id ys
+subsetMem subset-nil mem = elim mem [ ]
+subsetMem (subset-cons headMem rest) mem-head = headMem
+subsetMem (subset-cons headMem rest) (mem-tail tail) = subsetMem rest tail
+
+tStateWellFormedFresh : {s : BState} → TStateWellFormed s →
+  NotMem s.nextId s.allocated × NotMem s.nextId s.deleted
+tStateWellFormedFresh
+    (t-state-well-formed uniqueAllocated uniqueDeleted subset allBelow loanBelow activeBelow) =
+  (allBelowNotMemSelf _ allBelow,
+    λ memDeleted. allBelowNotMemSelf _ allBelow (subsetMem subset memDeleted))
+
+tReadableValue : TSlot → TValue
+tReadableValue ts-unit = tv-unit
+tReadableValue (ts-bool value) = tv-bool value
+tReadableValue (ts-int value) = tv-int value
+tReadableValue (ts-owned _) = tv-unit
+tReadableValue (ts-borrowed-owner _) = tv-unit
+tReadableValue (ts-moved _) = tv-unit
+tReadableValue (ts-deleted _) = tv-unit
+tReadableValue (ts-borrowed _ _) = tv-unit
+
+tReadableSlotValue : {slot : TSlot} →
+  TReadableBinding (tsBinding slot) → TSlotValue slot (tReadableValue slot)
+unfolding tsBinding tReadableValue
+tReadableSlotValue {slot = ts-unit} t-readable-unit = t-slot-value-unit
+tReadableSlotValue {slot = ts-bool value} t-readable-bool = t-slot-value-bool
+tReadableSlotValue {slot = ts-int value} t-readable-int = t-slot-value-int
+tReadableSlotValue {slot = ts-owned id} readable = elim readable [ ]
+tReadableSlotValue {slot = ts-borrowed-owner id} readable = elim readable [ ]
+tReadableSlotValue {slot = ts-moved id} readable = elim readable [ ]
+tReadableSlotValue {slot = ts-deleted id} readable = elim readable [ ]
+tReadableSlotValue {slot = ts-borrowed resource loan} readable = elim readable [ ]
+
+tReadableBindingRespect : {first second : TBinding} →
+  Id TBinding first second → TReadableBinding first → TReadableBinding second
+tReadableBindingRespect Prim.refl readable = readable
+
+data TOwnedAt : Nat → List TSlot → BState → Type 0 where
+  t-owned-at : {index id : Nat} {ctx : List TSlot} {s : BState} →
+    TAt TSlot index ctx (ts-owned id) →
+    BLive id s →
+    NoActiveLoan id s.active →
+    TOwnedAt index ctx s
+
+tOwnedAtSuc : {index : Nat} {ctx : List TSlot} {s : BState} {slot : TSlot} →
+  TOwnedAt index ctx s → TOwnedAt (suc index) (cons slot ctx) s
+tOwnedAtSuc (t-owned-at at live noActive) = t-owned-at (t-at-suc at) live noActive
+
+data TBorrowedAt : Nat → List TSlot → BState → Type 0 where
+  t-borrowed-at : {index resource loan : Nat} {ctx : List TSlot} {s : BState} →
+    TAt TSlot index ctx (ts-borrowed resource loan) →
+    BLive resource s →
+    MemLoanId loan s.active →
+    TBorrowedAt index ctx s
+
+tBorrowedAtSuc : {index : Nat} {ctx : List TSlot} {s : BState} {slot : TSlot} →
+  TBorrowedAt index ctx s → TBorrowedAt (suc index) (cons slot ctx) s
+tBorrowedAtSuc (t-borrowed-at at live active) =
+  t-borrowed-at (t-at-suc at) live active
+
+tOwnedAt : {index : Nat} {ctx : List TSlot} {s : BState} →
+  TCtxConsistent ctx s →
+  TAt TBinding index (tBindings ctx) tb-owned →
+  TOwnedAt index ctx s
+unfolding tBindings tsBinding
+tOwnedAt tctx-nil at = elim at [ ]
+tOwnedAt {index = zero} (tctx-unit rest) at = elim at [ ]
+tOwnedAt {index = suc index} (tctx-unit rest) (t-at-suc at) = tOwnedAtSuc (tOwnedAt rest at)
+tOwnedAt {index = zero} (tctx-bool rest) at = elim at [ ]
+tOwnedAt {index = suc index} (tctx-bool rest) (t-at-suc at) = tOwnedAtSuc (tOwnedAt rest at)
+tOwnedAt {index = zero} (tctx-int rest) at = elim at [ ]
+tOwnedAt {index = suc index} (tctx-int rest) (t-at-suc at) = tOwnedAtSuc (tOwnedAt rest at)
+tOwnedAt {index = zero} (tctx-owned live noActive rest) t-at-zero =
+  t-owned-at t-at-zero live noActive
+tOwnedAt {index = suc index} (tctx-owned live noActive rest) (t-at-suc at) =
+  tOwnedAtSuc (tOwnedAt rest at)
+tOwnedAt {index = zero} (tctx-borrowed-owner live rest) at = elim at [ ]
+tOwnedAt {index = suc index} (tctx-borrowed-owner live rest) (t-at-suc at) =
+  tOwnedAtSuc (tOwnedAt rest at)
+tOwnedAt {index = zero} (tctx-moved allocated rest) at = elim at [ ]
+tOwnedAt {index = suc index} (tctx-moved allocated rest) (t-at-suc at) = tOwnedAtSuc (tOwnedAt rest at)
+tOwnedAt {index = zero} (tctx-deleted deleted rest) at = elim at [ ]
+tOwnedAt {index = suc index} (tctx-deleted deleted rest) (t-at-suc at) = tOwnedAtSuc (tOwnedAt rest at)
+tOwnedAt {index = zero} (tctx-borrowed live active rest) at = elim at [ ]
+tOwnedAt {index = suc index} (tctx-borrowed live active rest) (t-at-suc at) = tOwnedAtSuc (tOwnedAt rest at)
+
+tBorrowedAt : {index : Nat} {ctx : List TSlot} {s : BState} →
+  TCtxConsistent ctx s →
+  TAt TBinding index (tBindings ctx) tb-borrowed →
+  TBorrowedAt index ctx s
+unfolding tBindings tsBinding
+tBorrowedAt tctx-nil at = elim at [ ]
+tBorrowedAt {index = zero} (tctx-unit rest) at = elim at [ ]
+tBorrowedAt {index = suc index} (tctx-unit rest) (t-at-suc at) = tBorrowedAtSuc (tBorrowedAt rest at)
+tBorrowedAt {index = zero} (tctx-bool rest) at = elim at [ ]
+tBorrowedAt {index = suc index} (tctx-bool rest) (t-at-suc at) = tBorrowedAtSuc (tBorrowedAt rest at)
+tBorrowedAt {index = zero} (tctx-int rest) at = elim at [ ]
+tBorrowedAt {index = suc index} (tctx-int rest) (t-at-suc at) = tBorrowedAtSuc (tBorrowedAt rest at)
+tBorrowedAt {index = zero} (tctx-owned live noActive rest) at = elim at [ ]
+tBorrowedAt {index = suc index} (tctx-owned live noActive rest) (t-at-suc at) = tBorrowedAtSuc (tBorrowedAt rest at)
+tBorrowedAt {index = zero} (tctx-borrowed-owner live rest) at = elim at [ ]
+tBorrowedAt {index = suc index} (tctx-borrowed-owner live rest) (t-at-suc at) =
+  tBorrowedAtSuc (tBorrowedAt rest at)
+tBorrowedAt {index = zero} (tctx-moved allocated rest) at = elim at [ ]
+tBorrowedAt {index = suc index} (tctx-moved allocated rest) (t-at-suc at) = tBorrowedAtSuc (tBorrowedAt rest at)
+tBorrowedAt {index = zero} (tctx-deleted deleted rest) at = elim at [ ]
+tBorrowedAt {index = suc index} (tctx-deleted deleted rest) (t-at-suc at) = tBorrowedAtSuc (tBorrowedAt rest at)
+tBorrowedAt {index = zero} (tctx-borrowed live active rest) t-at-zero =
+  t-borrowed-at t-at-zero live active
+tBorrowedAt {index = suc index} (tctx-borrowed live active rest) (t-at-suc at) =
+  tBorrowedAtSuc (tBorrowedAt rest at)
+
+data TReadableAt : Nat → List TSlot → Type 0 where
+  t-readable-at : {index : Nat} {ctx : List TSlot} {slot : TSlot} {value : TValue} →
+    TAt TSlot index ctx slot → TSlotValue slot value → TReadableAt index ctx
+
+tReadableAtSuc : {index : Nat} {ctx : List TSlot} {slot : TSlot} →
+  TReadableAt index ctx → TReadableAt (suc index) (cons slot ctx)
+tReadableAtSuc (t-readable-at at value) = t-readable-at (t-at-suc at) value
+
+tReadableAt : {index : Nat} {ctx : List TSlot} {binding : TBinding} →
+  TAt TBinding index (tBindings ctx) binding →
+  TReadableBinding binding →
+  TReadableAt index ctx
+unfolding tBindings tsBinding
+tReadableAt {ctx = nil} at readable = elim at [ ]
+tReadableAt {index = zero} {ctx = cons ts-unit rest} t-at-zero t-readable-unit =
+  t-readable-at t-at-zero t-slot-value-unit
+tReadableAt {index = zero} {ctx = cons (ts-bool value) rest} t-at-zero t-readable-bool =
+  t-readable-at t-at-zero t-slot-value-bool
+tReadableAt {index = zero} {ctx = cons (ts-int value) rest} t-at-zero t-readable-int =
+  t-readable-at t-at-zero t-slot-value-int
+tReadableAt {index = zero} {ctx = cons (ts-owned id) rest} at t-readable-unit = elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-owned id) rest} at t-readable-bool = elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-owned id) rest} at t-readable-int = elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-borrowed-owner id) rest} at t-readable-unit =
+  elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-borrowed-owner id) rest} at t-readable-bool =
+  elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-borrowed-owner id) rest} at t-readable-int =
+  elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-moved id) rest} at t-readable-unit = elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-moved id) rest} at t-readable-bool = elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-moved id) rest} at t-readable-int = elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-deleted id) rest} at t-readable-unit = elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-deleted id) rest} at t-readable-bool = elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-deleted id) rest} at t-readable-int = elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-borrowed resource loan) rest} at t-readable-unit =
+  elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-borrowed resource loan) rest} at t-readable-bool =
+  elim at [ ]
+tReadableAt {index = zero} {ctx = cons (ts-borrowed resource loan) rest} at t-readable-int =
+  elim at [ ]
+tReadableAt {index = suc index} {ctx = cons slot rest} (t-at-suc at) readable =
+  tReadableAtSuc (tReadableAt {ctx = rest} at readable)
+
+data TOwnableAt : Nat → List TSlot → BState → Type 0 where
+  t-ownable-at : {index : Nat} {ctx : List TSlot} {slot : TSlot}
+    {resource : Nat} {s : BState} →
+    TAt TSlot index ctx slot →
+    TOwnableSlotResource slot resource →
+    BLive resource s →
+    TOwnableAt index ctx s
+
+tOwnableAtSuc : {index : Nat} {ctx : List TSlot} {s : BState} {slot : TSlot} →
+  TOwnableAt index ctx s → TOwnableAt (suc index) (cons slot ctx) s
+tOwnableAtSuc (t-ownable-at at ownable live) = t-ownable-at (t-at-suc at) ownable live
+
+tOwnableAt : {index : Nat} {ctx : List TSlot} {s : BState} {binding : TBinding} →
+  TCtxConsistent ctx s →
+  TAt TBinding index (tBindings ctx) binding →
+  TOwnableBinding binding →
+  TOwnableAt index ctx s
+unfolding tBindings tsBinding
+tOwnableAt tctx-nil at ownable = elim at [ ]
+tOwnableAt {index = zero} (tctx-unit rest) at t-ownable-owned = elim at [ ]
+tOwnableAt {index = zero} (tctx-unit rest) at t-ownable-borrowed-owner = elim at [ ]
+tOwnableAt {index = suc index} (tctx-unit rest) (t-at-suc at) ownable =
+  tOwnableAtSuc (tOwnableAt rest at ownable)
+tOwnableAt {index = zero} (tctx-bool rest) at t-ownable-owned = elim at [ ]
+tOwnableAt {index = zero} (tctx-bool rest) at t-ownable-borrowed-owner = elim at [ ]
+tOwnableAt {index = suc index} (tctx-bool rest) (t-at-suc at) ownable =
+  tOwnableAtSuc (tOwnableAt rest at ownable)
+tOwnableAt {index = zero} (tctx-int rest) at t-ownable-owned = elim at [ ]
+tOwnableAt {index = zero} (tctx-int rest) at t-ownable-borrowed-owner = elim at [ ]
+tOwnableAt {index = suc index} (tctx-int rest) (t-at-suc at) ownable =
+  tOwnableAtSuc (tOwnableAt rest at ownable)
+tOwnableAt {index = zero} (tctx-owned live noActive rest) t-at-zero t-ownable-owned =
+  t-ownable-at t-at-zero t-ownable-slot-owned live
+tOwnableAt {index = suc index} (tctx-owned live noActive rest) (t-at-suc at) ownable =
+  tOwnableAtSuc (tOwnableAt rest at ownable)
+tOwnableAt {index = zero} (tctx-borrowed-owner live rest) t-at-zero
+    t-ownable-borrowed-owner =
+  t-ownable-at t-at-zero t-ownable-slot-borrowed-owner live
+tOwnableAt {index = suc index} (tctx-borrowed-owner live rest) (t-at-suc at) ownable =
+  tOwnableAtSuc (tOwnableAt rest at ownable)
+tOwnableAt {index = zero} (tctx-moved allocated rest) at t-ownable-owned = elim at [ ]
+tOwnableAt {index = zero} (tctx-moved allocated rest) at t-ownable-borrowed-owner = elim at [ ]
+tOwnableAt {index = suc index} (tctx-moved allocated rest) (t-at-suc at) ownable =
+  tOwnableAtSuc (tOwnableAt rest at ownable)
+tOwnableAt {index = zero} (tctx-deleted deleted rest) at t-ownable-owned = elim at [ ]
+tOwnableAt {index = zero} (tctx-deleted deleted rest) at t-ownable-borrowed-owner = elim at [ ]
+tOwnableAt {index = suc index} (tctx-deleted deleted rest) (t-at-suc at) ownable =
+  tOwnableAtSuc (tOwnableAt rest at ownable)
+tOwnableAt {index = zero} (tctx-borrowed live active rest) at t-ownable-owned = elim at [ ]
+tOwnableAt {index = zero} (tctx-borrowed live active rest) at t-ownable-borrowed-owner =
+  elim at [ ]
+tOwnableAt {index = suc index} (tctx-borrowed live active rest) (t-at-suc at) ownable =
+  tOwnableAtSuc (tOwnableAt rest at ownable)
+
+data TReadyConfig : TConfig → Type 0 where
+  t-ready-eval : {ctx : List TSlot} {expr : TExpr} {s : BState}
+    {kont : List TCont} →
+    TCtxConsistent ctx s → TReadyConfig (tc-eval ctx expr s kont)
+  t-ready-done : {ctx : List TSlot} {value : TValue} {s : BState}
+    {kont : List TCont} → TReadyConfig (tc-done ctx value s kont)
+
+tProgressVar : {index : Nat} {ctx : List TSlot} {s : BState}
+  {kont : List TCont} {input out : TType} →
+  TReadableAt index ctx →
+  TContStackHasType kont input out →
+  TProgress (tc-eval ctx (t-var index) s kont)
+tProgressVar (t-readable-at at value) stack = t-progress-step (t-step-var at value)
+
+tProgressMove : {index : Nat} {ctx : List TSlot} {s : BState}
+  {kont : List TCont} {out : TType} →
+  TOwnedAt index ctx s →
+  TContStackHasType kont tt-handle out →
+  TProgress (tc-eval ctx (t-move index) s kont)
+tProgressMove (t-owned-at at live noActive) stack =
+  t-progress-step (t-step-move at live)
+
+tProgressDelete : {index : Nat} {ctx : List TSlot} {s : BState}
+  {kont : List TCont} {out : TType} →
+  TOwnedAt index ctx s →
+  TContStackHasType kont tt-unit out →
+  TProgress (tc-eval ctx (t-delete index) s kont)
+tProgressDelete (t-owned-at at live noActive) stack =
+  t-progress-step (t-step-delete at live noActive)
+
+tProgressBorrow : {owner : Nat} {ctx : List TSlot} {s : BState}
+  {kont : List TCont} {body : TExpr} {input result : TType} →
+  TOwnableAt owner ctx s →
+  TContStackHasType kont input result →
+  TProgress (tc-eval ctx (t-with-borrow owner body) s kont)
+tProgressBorrow (t-ownable-at at ownable live) stack =
+  t-progress-step (t-step-with-borrow at ownable live)
+
+tProgressRead : {index : Nat} {ctx : List TSlot} {s : BState}
+  {kont : List TCont} {out : TType} →
+  TBorrowedAt index ctx s →
+  TContStackHasType kont tt-unit out →
+  TProgress (tc-eval ctx (t-read index) s kont)
+tProgressRead (t-borrowed-at at live active) stack =
+  t-progress-step (t-step-read at live active)
+
+tProgress :
+  {config : TConfig} {result : TType} →
+  TConfigHasType config result →
+  TSafeConfig config →
+  TReadyConfig config →
+  TProgress config
+tProgress (tc-has-done valueTy stack) safe t-ready-done = t-progress-done
+tProgress (tc-has-eval th-unit stack) (tsafe-eval wf) (t-ready-eval ctxCons) =
+  t-progress-step t-step-unit
+tProgress (tc-has-eval th-bool stack) (tsafe-eval wf) (t-ready-eval ctxCons) =
+  t-progress-step t-step-bool
+tProgress (tc-has-eval th-int stack) (tsafe-eval wf) (t-ready-eval ctxCons) =
+  t-progress-step t-step-int
+tProgress (tc-has-eval th-new stack) (tsafe-eval wf) (t-ready-eval ctxCons) =
+  let fresh = tStateWellFormedFresh wf in
+  t-progress-step (t-step-new fresh.0 fresh.1)
+tProgress (tc-has-eval (th-var at readable) stack) safe (t-ready-eval ctxCons) =
+  tProgressVar (tReadableAt at readable) stack
+tProgress (tc-has-eval (th-let valueTy letBinding bodyTy) stack) safe
+    (t-ready-eval ctxCons) =
+  t-progress-step t-step-let
+tProgress (tc-has-eval (th-begin firstTy secondTy) stack) safe
+    (t-ready-eval ctxCons) =
+  t-progress-step t-step-begin
+tProgress (tc-has-eval (th-if condTy thenType elseTy) stack) safe
+    (t-ready-eval ctxCons) =
+  t-progress-step t-step-if
+tProgress (tc-has-eval (th-move at) stack) safe (t-ready-eval ctxCons) =
+  tProgressMove (tOwnedAt ctxCons at) stack
+tProgress (tc-has-eval (th-delete at) stack) safe (t-ready-eval ctxCons) =
+  tProgressDelete (tOwnedAt ctxCons at) stack
+tProgress (tc-has-eval (th-with-borrow at ownable bodyTy noEscape) stack) safe
+    (t-ready-eval ctxCons) =
+  tProgressBorrow (tOwnableAt ctxCons at ownable) stack
+tProgress (tc-has-eval (th-read at) stack) safe (t-ready-eval ctxCons) =
+  tProgressRead (tBorrowedAt ctxCons at) stack
+
+tStepSafe :
+  {before after : TConfig} {events : List BEvent} →
+  TSafeConfig before →
+  TStep before events after →
+  BorrowTraceSafeFrom (tConfigState before) events (tConfigState after) ×
+    TSafeConfig after
+unfolding tConfigState
+tStepSafe (tsafe-eval wf) t-step-unit = (bts-nil, tsafe-done wf t-live-unit)
+tStepSafe (tsafe-eval wf) t-step-bool = (bts-nil, tsafe-done wf t-live-bool)
+tStepSafe (tsafe-eval wf) t-step-int = (bts-nil, tsafe-done wf t-live-int)
+tStepSafe (tsafe-eval wf) (t-step-new notAllocated notDeleted) =
+  (bts-allocate bts-nil,
+    tsafe-done (tStateWellFormedAlloc wf notAllocated notDeleted)
+      (t-live-handle (mem-head, notDeleted)))
+tStepSafe (tsafe-eval wf) (t-step-var at value) =
+  (bts-nil, tsafe-done wf (tSlotValueLive value))
+tStepSafe (tsafe-eval wf) t-step-let = (bts-nil, tsafe-eval wf)
+tStepSafe (tsafe-eval wf) t-step-begin = (bts-nil, tsafe-eval wf)
+tStepSafe (tsafe-eval wf) t-step-if = (bts-nil, tsafe-eval wf)
+tStepSafe (tsafe-eval wf) (t-step-move at live) =
+  (bts-nil, tsafe-done wf (t-live-handle live))
+tStepSafe (tsafe-eval wf) (t-step-delete at live noActive) =
+  (bts-delete live.0 live.1 noActive bts-nil,
+    tsafe-done (tStateWellFormedDelete live wf) t-live-unit)
+tStepSafe (tsafe-eval (t-state-well-formed uniqueAllocated uniqueDeleted subset allBelow loanBelow activeBelow))
+    (t-step-with-borrow at ownableSlot live) =
+  (bts-start live.0 live.1 (allBelowNotMemLoanId loanBelow) bts-nil,
+    tsafe-eval (tStateWellFormedBorrowStart
+      (t-state-well-formed uniqueAllocated uniqueDeleted subset allBelow loanBelow activeBelow)))
+tStepSafe (tsafe-eval wf) (t-step-read at live active) =
+  (bts-read live.1 active bts-nil, tsafe-done wf t-live-unit)
+tStepSafe (tsafe-done wf valueLive) (t-step-let-value valueTy letBinding valueSlot) =
+  (bts-nil, tsafe-eval wf)
+tStepSafe (tsafe-done wf valueLive) (t-step-let-body clean) =
+  (tLetCleanTraceSafe clean,
+    tsafe-done (tLetCleanPreservesWellFormed wf clean)
+      (tLetCleanPreservesLive clean valueLive))
+tStepSafe (tsafe-done wf valueLive) (t-step-return-begin discard) =
+  (tDiscardTraceSafe discard, tsafe-eval (tDiscardPreservesWellFormed wf discard))
+tStepSafe (tsafe-done wf valueLive) t-step-return-if-true = (bts-nil, tsafe-eval wf)
+tStepSafe (tsafe-done wf valueLive) t-step-return-if-false = (bts-nil, tsafe-eval wf)
+tStepSafe (tsafe-done wf valueLive) (t-step-return-borrow active) =
+  (bts-end active bts-nil,
+    tsafe-done (tStateWellFormedAfterEnd wf) (tValueLiveAfterEnd valueLive))
+
+tStepTraceSafe :
+  {before after : TConfig} {events : List BEvent} {result : TType} →
+  TConfigHasType before result →
+  TSafeConfig before →
+  TStep before events after →
+  BorrowTraceSafeFrom (tConfigState before) events (tConfigState after)
+tStepTraceSafe typed safe step = (tStepSafe safe step).0
+
+tStepsTraceSafe :
+  {before after : TConfig} {events : List BEvent} {result : TType} →
+  TConfigHasType before result →
+  TSafeConfig before →
+  TSteps before events after →
+  BorrowTraceSafeFrom (tConfigState before) events (tConfigState after)
+tStepsTraceSafe typed safe t-steps-nil = bts-nil
+tStepsTraceSafe typed safe (t-steps-cons step rest) =
+  borrowTraceSafeAppend
+    (tStepTraceSafe typed safe step)
+    (tStepsTraceSafe (tStepPreservesType typed step) (tStepSafe safe step).1 rest)
+
+tKontStateSafeRespect : {kont : List TCont} {first second : List Loan} →
+  Id (List Loan) first second →
+  TKontStateSafe kont first →
+  TKontStateSafe kont second
+tKontStateSafeRespect Prim.refl safe = safe
+
+removeLoanIdConsFresh : {resource loan : Nat} {active : List Loan} →
+  NotMemLoanId loan active →
+  Id (List Loan) (removeLoanId loan (cons (mk-loan resource loan) active)) active
+unfolding removeLoanId
+removeLoanIdConsFresh {resource = resource} {loan = loan} {active = active} notMem =
+  idTrans
+    (removeLoanIdConsSelf {id = loan} {resource = resource}
+      {rest = removeLoanId loan active})
+    (removeLoanIdNotMem notMem)
+
+tStepPreservesKontState :
+  {before after : TConfig} {events : List BEvent} →
+  TSafeConfig before →
+  TKontStateSafe (tConfigKont before) (tConfigActive before) →
+  TStep before events after →
+  TKontStateSafe (tConfigKont after) (tConfigActive after)
+unfolding tConfigKont tConfigActive tConfigState
+tStepPreservesKontState (tsafe-eval wf) kts t-step-unit = kts
+tStepPreservesKontState (tsafe-eval wf) kts t-step-bool = kts
+tStepPreservesKontState (tsafe-eval wf) kts t-step-int = kts
+tStepPreservesKontState (tsafe-eval wf) kts (t-step-new notAllocated notDeleted) = kts
+tStepPreservesKontState (tsafe-eval wf) kts (t-step-var at value) = kts
+tStepPreservesKontState (tsafe-eval wf) kts t-step-let = kts-let kts
+tStepPreservesKontState (tsafe-eval wf) kts t-step-begin = kts-begin kts
+tStepPreservesKontState (tsafe-eval wf) kts t-step-if = kts-if kts
+tStepPreservesKontState (tsafe-eval wf) kts (t-step-move at live) = kts
+tStepPreservesKontState (tsafe-eval wf) kts (t-step-delete at live noActive) = kts
+tStepPreservesKontState
+    (tsafe-eval (t-state-well-formed uniqueAllocated uniqueDeleted subset allBelow loanBelow activeBelow))
+    kts (t-step-with-borrow at ownableSlot live) =
+  kts-borrow
+    mem-loan-id-head
+    (tKontStateSafeRespect
+      (idSym (removeLoanIdConsFresh (allBelowNotMemLoanId activeBelow)))
+      kts)
+tStepPreservesKontState (tsafe-eval wf) kts (t-step-read at live active) = kts
+tStepPreservesKontState (tsafe-done wf valueLive) (kts-let restSafe)
+    (t-step-let-value valueTy letBinding valueSlot) =
+  kts-let-body restSafe
+tStepPreservesKontState (tsafe-done wf valueLive) (kts-let-body restSafe)
+    (t-step-let-body clean) =
+  tKontStateSafeRespect (tLetCleanActive clean) restSafe
+tStepPreservesKontState (tsafe-done wf valueLive) (kts-begin restSafe)
+    (t-step-return-begin discard) =
+  tKontStateSafeRespect (tDiscardActive discard) restSafe
+tStepPreservesKontState (tsafe-done wf valueLive) (kts-if restSafe)
+    t-step-return-if-true =
+  restSafe
+tStepPreservesKontState (tsafe-done wf valueLive) (kts-if restSafe)
+    t-step-return-if-false =
+  restSafe
+tStepPreservesKontState (tsafe-done wf valueLive)
+    (kts-borrow active restSafe) (t-step-return-borrow activeAgain) =
+  restSafe
+tStepPreservesKontState (tsafe-done wf valueLive) (kts-nil noActive) step =
+  elim step [ ]
+
+tStepsPreserveKontState :
+  {before after : TConfig} {events : List BEvent} →
+  TSafeConfig before →
+  TKontStateSafe (tConfigKont before) (tConfigActive before) →
+  TSteps before events after →
+  TKontStateSafe (tConfigKont after) (tConfigActive after)
+tStepsPreserveKontState safe kts t-steps-nil = kts
+tStepsPreserveKontState safe kts (t-steps-cons step rest) =
+  tStepsPreserveKontState (tStepSafe safe step).1
+    (tStepPreservesKontState safe kts step) rest
+
+tKontNilNoActive : {active : List Loan} →
+  TKontStateSafe nil active → NoActiveLoans active
+tKontNilNoActive (kts-nil noActive) = noActive
+
+tInitialWellFormed : TStateWellFormed bInitial
+unfolding loanIds
+tInitialWellFormed =
+  t-state-well-formed unique-nil unique-nil subset-nil all-below-nil all-below-nil all-below-nil
+
+tInitialKontSafe : TKontStateSafe nil bInitial.active
+tInitialKontSafe = kts-nil no-active-loans-nil
+
+tClosedRunSafe :
+  {expr : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} →
+  TConfigHasType (tc-eval nil expr bInitial nil) result →
+  TSteps (tc-eval nil expr bInitial nil) events (tc-done nil value final nil) →
+  BorrowTraceSafeFrom bInitial events final × NoActiveLoans final.active
+unfolding tConfigState tConfigKont tConfigActive
+tClosedRunSafe typed steps =
+  (tStepsTraceSafe typed (tsafe-eval tInitialWellFormed) steps,
+    tKontNilNoActive
+      (tStepsPreserveKontState (tsafe-eval tInitialWellFormed) tInitialKontSafe steps))
+
+abbrev btState1 : BState
+btState1 = record bInitial { nextId = suc zero; allocated = cons zero nil }
+
+abbrev btState2 : BState
+btState2 = record btState1 { deleted = cons zero nil }
+
+abbrev tDeleteExpr : TExpr
+tDeleteExpr = t-let tt-handle t-new (t-delete zero)
+
+tDeleteTyping : THasType nil tDeleteExpr tt-unit
+tDeleteTyping =
+  th-let th-new t-let-binding-handle (th-delete t-at-zero)
+
+tDeleteConfigTyping :
+  TConfigHasType (tc-eval nil tDeleteExpr bInitial nil) tt-unit
+unfolding tBindings
+tDeleteConfigTyping = tc-has-eval tDeleteTyping kst-nil
+
+tDeleteSteps :
+  TSteps (tc-eval nil tDeleteExpr bInitial nil)
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-delete zero)) nil))
+    (tc-done nil tv-unit btState2 nil)
+unfolding append tSetAt
+tDeleteSteps =
+  t-steps-cons
+    t-step-let
+    (t-steps-cons
+      (t-step-new notMemZeroNil notMemZeroNil)
+      (t-steps-cons
+        (t-step-let-value t-value-handle t-let-binding-handle t-value-slot-handle)
+        (t-steps-cons
+          (t-step-delete t-at-zero (mem-head, notMemZeroNil) no-active-loan-nil)
+          (t-steps-cons
+            (t-step-let-body t-let-clean-deleted)
+            t-steps-nil))))
+
+tDeleteClosedSafe :
+  BorrowTraceSafeFrom bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-delete zero)) nil)) btState2 ×
+    NoActiveLoans btState2.active
+tDeleteClosedSafe = tClosedRunSafe tDeleteConfigTyping tDeleteSteps
+
+abbrev btBorrowState1 : BState
+btBorrowState1 = record btState1 {
+  nextLoan = suc zero;
+  active = cons (mk-loan zero zero) nil;
+  seen = cons (mk-loan zero zero) nil;
+}
+
+abbrev btBorrowState2 : BState
+btBorrowState2 = record btBorrowState1 {
+  active = removeLoanId zero (cons (mk-loan zero zero) nil)
+}
+
+abbrev btBorrowState3 : BState
+btBorrowState3 = record btBorrowState2 { deleted = cons zero nil }
+
+abbrev tBorrowExpr : TExpr
+tBorrowExpr = t-let tt-handle t-new (t-with-borrow zero (t-read zero))
+
+tBorrowTyping : THasType nil tBorrowExpr tt-unit
+unfolding tSetAt
+tBorrowTyping =
+  th-let th-new t-let-binding-handle
+    (th-with-borrow t-at-zero t-ownable-owned
+      (th-read t-at-zero)
+      t-no-escape-unit)
+
+tBorrowConfigTyping :
+  TConfigHasType (tc-eval nil tBorrowExpr bInitial nil) tt-unit
+unfolding tBindings
+tBorrowConfigTyping = tc-has-eval tBorrowTyping kst-nil
+
+tBorrowSteps :
+  TSteps (tc-eval nil tBorrowExpr bInitial nil)
+    (cons (resource-event (ev-allocate zero))
+      (cons (borrow-start zero zero)
+        (cons (borrow-read zero zero)
+          (cons (borrow-end zero zero)
+            (cons (resource-event (ev-drop zero)) nil)))))
+    (tc-done nil tv-unit btBorrowState3 nil)
+unfolding append tSetAt removeLoanId removeLoanIdCons eqDec
+tBorrowSteps =
+  t-steps-cons
+    t-step-let
+    (t-steps-cons
+      (t-step-new notMemZeroNil notMemZeroNil)
+      (t-steps-cons
+        (t-step-let-value t-value-handle t-let-binding-handle t-value-slot-handle)
+        (t-steps-cons
+          (t-step-with-borrow {ctx = cons (ts-owned zero) nil} {s = btState1}
+            {owner = zero} {slot = ts-owned zero} {resource = zero}
+            t-at-zero t-ownable-slot-owned (mem-head, notMemZeroNil))
+          (t-steps-cons
+            (t-step-read
+              {ctx = cons (ts-borrowed zero zero) (cons (ts-borrowed-owner zero) nil)}
+              {s = btBorrowState1}
+              {index = zero} {resource = zero} {loan = zero}
+              t-at-zero (mem-head, notMemZeroNil) mem-loan-id-head)
+            (t-steps-cons
+              (t-step-return-borrow {outer = cons (ts-owned zero) nil}
+                {innerOuter = cons (ts-borrowed-owner zero) nil}
+                {s = btBorrowState1} {resource = zero} {loan = zero}
+                mem-loan-id-head)
+              (t-steps-cons
+                (t-step-let-body
+                  (t-let-clean-drop t-different-unit
+                    (mem-head, notMemZeroNil) no-active-loan-nil))
+                t-steps-nil))))))
+
+tBorrowClosedSafe :
+  BorrowTraceSafeFrom bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (borrow-start zero zero)
+        (cons (borrow-read zero zero)
+          (cons (borrow-end zero zero)
+            (cons (resource-event (ev-drop zero)) nil))))) btBorrowState3 ×
+    NoActiveLoans btBorrowState3.active
+tBorrowClosedSafe = tClosedRunSafe tBorrowConfigTyping tBorrowSteps
+
+tIllTypedDelete : THasType nil (t-delete zero) tt-unit → ⊥
+tIllTypedDelete (th-delete at) = elim at [ ]
+
+tBadReadNotSafe : {final : BState} →
+  BorrowTraceSafeFrom bInitial (cons (borrow-read zero zero) nil) final → ⊥
+tBadReadNotSafe (bts-read notDeleted active rest) = elim active [ ]

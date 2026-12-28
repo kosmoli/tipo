@@ -1,4 +1,4 @@
-# M2.13 formalization matrix
+# M2.14 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -37,11 +37,12 @@
 | Terminal reachability | Tested | 4,000 expressions, 904 modules, and 128 handle-return modules |
 | Trace/terminal consistency | Tested | `replay_trace` and `validate_execution` compare replayed and runtime liveness |
 | Runtime result type validity | Tested | `validate_runtime_value` and module property tests |
-| Expression type preservation | Deferred | M2 proof-core work |
-| Expression progress | Deferred | M2 proof-core work |
-| General no use-after-free | Deferred | Requires expression-level AnTT semantics |
-| General borrow safety | Deferred | Requires expression-level AnTT semantics |
-| PureDrop has no external effect | Partially tested | Trace model records only `Drop`; no external-effect model yet |
+| Expression type preservation | Proved | AnTT `tStepPreservesType` and `tStepsPreserveType` for the M2.14 typed expression machine |
+| Expression progress | Proved | AnTT `tProgress` with `TConfigHasType`, `TSafeConfig`, and `TReadyConfig` |
+| General no use-after-free | Proved | AnTT `tStepsTraceSafe` over `BorrowTraceSafeFrom` for every typed execution in the M2.14 fragment |
+| General borrow safety | Proved | AnTT `tStepsTraceSafe`; `tClosedRunSafe` adds `NoActiveLoans final.active` |
+| PureDrop has no external effect | Proved for pure resource subset | M2.14 event alphabet contains only resource/borrow events; external effects are deferred |
+| Rust proof-core mirror | Tested | `proof_core_tests` covers typing, stepping, scope drops, moves, conditionals, nested borrows, and trace safety |
 | Checker/evaluator correctness | Deferred | Requires a separate correctness relation |
 | Quantified function contracts | Deferred | Requires specification quantification and proof rules |
 | Module contract attachment | Deferred | Current contract CLI covers closed expressions only |
@@ -52,11 +53,13 @@
 | AnTT receipt-to-program correspondence | Deferred | Structural digest binding is tested; semantic correspondence is unproved |
 
 The AnTT development proves an abstract operation machine, a minimal
-expression-lowering contract, and the abstract
-`ProgramCorrect -> SemanticSafety` connection. M2.13 adds canonical nested
-resource correspondence, borrow-trace safety, structural borrow lowering,
-borrow result liveness, general accounting preservation, and total raw borrow
-execution, but does not prove the Rust resolver, checker, Ownership IR lowering,
-coverage checker, derivation checker, contract checker, erasure checker,
-external facade, full-language correspondence, quantified function contracts,
-or backend.
+expression-lowering contract, the abstract
+`ProgramCorrect -> SemanticSafety` connection, and the M2.14 typed expression
+machine. M2.14 adds type preservation, progress, general trace safety, and
+closed-run loan balance for the pure resource fragment. The Rust `proof_core`
+mirror is tested, not proved. M2.13 adds canonical nested resource
+correspondence, borrow-trace safety, structural borrow lowering, borrow result
+liveness, general accounting preservation, and total raw borrow execution, but
+does not prove the Rust resolver, checker, Ownership IR lowering, coverage
+checker, derivation checker, contract checker, erasure checker, external facade,
+full-language correspondence, quantified function contracts, or backend.
