@@ -1,4 +1,4 @@
-# M2.12 certificate and derivation checker
+# M2.13 certificate and derivation checker
 
 ## Trust model
 
@@ -86,11 +86,11 @@ expressions; see `specs/contracts.md`.
 program, and requires identical computational commitments; see
 `specs/semantic-safety.md`.
 
-M2.12 replaces concrete-only accounting with the general
-`borrowLowerAccounted` theorem. The checker regenerates the structural lowering
-and verifies the receipt against the exact source. Concrete
+M2.13 adds a required `BRawRuns` proof to
+`CommittedBorrowLowerSemanticSafety`. The checker regenerates the structural
+lowering and verifies the receipt against the exact source. Concrete
 `tipoBorrowAccountedEvidence` remains as a cross-check. See
-`specs/borrow-accounting-preservation.md`.
+`specs/borrow-raw-execution.md`.
 
 ## CLI
 

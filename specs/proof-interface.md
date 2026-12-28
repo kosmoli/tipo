@@ -1,4 +1,4 @@
-# M2.12 proof interface
+# M2.13 proof interface
 
 ## Top-level checker interface
 
@@ -53,11 +53,10 @@ enum ProofObligation {
 }
 ```
 
-M2.12 proves general borrow-lowering accounting preservation.
-`borrowLowerAccounted` shows that accounted input context/state yields accounted
-output context/result/state for every structural lowering. Canonical
-certificates use this theorem and retain concrete accounting evidence as a
-cross-check. See `specs/borrow-accounting-preservation.md`.
+M2.13 defines total raw borrow execution. `bSafeTraceExecutes` proves every
+safe trace evaluates to `b-raw-ok`, and `borrowLowerExecutes` derives a raw run
+for every structural lowering. Canonical certificates now require that run.
+See `specs/borrow-raw-execution.md`.
 
 ## M0.2 theorem
 
@@ -124,5 +123,5 @@ expression-lowering contract. M2.4 adds the abstract
 `ProgramCorrect -> SemanticSafety` connection and executable proof erasure, but
 does not prove the Rust derivation checker, quantified function contracts,
 module certificates, C backend erasure, the macro expander, code generation, the
-external AnTT facade, full-language canonical correspondence, or raw borrow
-executability.
+external AnTT facade, full-language canonical correspondence, quantified
+function contracts, or module certificates.

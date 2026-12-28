@@ -146,7 +146,7 @@ fn emits_and_rechecks_borrow_lowering_proof() {
     assert!(proof.contains("BAccounted"));
     assert!(proof.contains("borrowLowerResultLive"));
     assert!(proof.contains("BRawRuns"));
-    assert!(proof.contains("borrowLowerExecutes"));
+    assert!(proof.contains("(borrowLowerExecutes tipoBorrowLower)"));
     assert!(proof.contains("tipoBorrowAccountedEvidence =\n  b-accounted-deleted"));
     assert!(proof
         .contains("tipoBorrowAccounted =\n  borrowLowerAccounted b-accounted-nil tipoBorrowLower"));

@@ -1,4 +1,4 @@
-# M2.12 borrow-aware expression lowering
+# M2.13 borrow-aware expression lowering
 
 ## Purpose
 
@@ -39,6 +39,9 @@ terminal accounting evidence; see `specs/borrow-liveness-accounting.md`.
 - result liveness;
 - concrete terminal accounting evidence.
 
+M2.13 adds total raw execution and `borrowLowerExecutes`; see
+`specs/borrow-raw-execution.md`.
+
 M2.12 proves general accounting preservation with `borrowLowerAccounted`; see
 `specs/borrow-accounting-preservation.md`.
 
@@ -63,8 +66,8 @@ tipo verify-erasure program.scm certificate.json contract.scm \
 
 ## Proof boundary
 
-The structural lowering, trace-safety theorem, result-liveness theorem, and
-general accounting-preservation theorem are machine-checked. The Rust encoder,
-byte-equality check, and certificate wiring are tested, not proved. M2.12 does
-not prove raw borrow executability, quantified function contracts, module
-certificates, or backend artifacts.
+The structural lowering, trace-safety theorem, result-liveness theorem,
+general accounting-preservation theorem, and raw-run existence theorem are
+machine-checked. The Rust encoder, byte-equality check, and certificate wiring
+are tested, not proved. M2.13 does not prove quantified function contracts,
+module certificates, or backend artifacts.

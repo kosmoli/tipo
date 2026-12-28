@@ -85,3 +85,6 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-079 | BAccountedComplete is equivalent to BAccounted and simplifies preservation proofs. |
 | ADR-080 | borrowLowerAccounted proves general accounting preservation for all structural borrow lowerings. |
 | ADR-081 | BLetValue ties bl-let bindings to owned handle results, eliminating impossible accounting cases. |
+| ADR-082 | Raw borrow execution is a total BRawStep/BRawEval function with explicit failure outcomes. |
+| ADR-083 | bSafeTraceExecutes and borrowLowerExecutes prove safe traces and structural lowerings execute to b-raw-ok. |
+| ADR-084 | Borrow end uses removeLoanId consistently in trace safety, lowering, and raw execution. |

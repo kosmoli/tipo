@@ -1,4 +1,4 @@
-# M2.12 formalization matrix
+# M2.13 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -46,17 +46,17 @@
 | Quantified function contracts | Deferred | Requires specification quantification and proof rules |
 | Module contract attachment | Deferred | Current contract CLI covers closed expressions only |
 | C backend proof erasure | Deferred | No C backend artifact exists yet |
-| Borrow raw executability | Deferred | No raw borrow executor theorem in AnTT |
-| General borrow-lowering accounting preservation | Deferred | M2.11 supplies concrete accounting evidence only |
+| Borrow raw executability | Proved + tested | Total `BRawStep`/`BRawEval`; `bSafeTraceExecutes` and `borrowLowerExecutes` |
+| General borrow-lowering accounting preservation | Proved + tested | `BAccountedComplete` equivalence and `borrowLowerAccounted` |
 | Full-language canonical correspondence | Deferred | Encoder supports nested resource control flow but not borrows as lowering, conditionals, functions, modules, or effects |
 | AnTT receipt-to-program correspondence | Deferred | Structural digest binding is tested; semantic correspondence is unproved |
 
 The AnTT development proves an abstract operation machine, a minimal
 expression-lowering contract, and the abstract
-`ProgramCorrect -> SemanticSafety` connection. M2.12 adds canonical nested
+`ProgramCorrect -> SemanticSafety` connection. M2.13 adds canonical nested
 resource correspondence, borrow-trace safety, structural borrow lowering,
-borrow result liveness, and general accounting preservation, but does not prove
-the Rust resolver, checker, Ownership IR lowering, coverage checker, derivation
-checker, contract checker, erasure checker, external facade, raw borrow
-executability, full-language correspondence, quantified function contracts, or
-backend.
+borrow result liveness, general accounting preservation, and total raw borrow
+execution, but does not prove the Rust resolver, checker, Ownership IR lowering,
+coverage checker, derivation checker, contract checker, erasure checker,
+external facade, full-language correspondence, quantified function contracts,
+or backend.
