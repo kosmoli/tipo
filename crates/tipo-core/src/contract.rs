@@ -167,6 +167,13 @@ pub struct ContractReport {
 pub(crate) struct ContractCheck {
     pub report: ContractReport,
     pub outcome: EvalOutcome,
+    pub calls: Vec<ContractCallEvidence>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContractCallEvidence {
+    pub witness: Value,
+    pub call: EvalOutcome,
 }
 
 fn symbol(datum: &Datum) -> Result<&str, ContractError> {
@@ -708,12 +715,18 @@ pub(crate) fn check_contract_with_evidence(
             ));
         }
 
+        let mut calls = Vec::with_capacity(witnesses.len());
         for witness in witnesses {
             let call = apply(&function, witness.clone(), &outcome);
             validate_execution(&call, &result_type).map_err(ContractError::Evaluation)?;
             let result = call
                 .result
+                .clone()
                 .map_err(|error| ContractError::Evaluation(error.to_string()))?;
+            calls.push(ContractCallEvidence {
+                witness: witness.clone(),
+                call: call.clone(),
+            });
             let mut environment = HashMap::new();
             environment.insert(parameter.name.clone(), witness);
             environment.insert("result".to_string(), result);
@@ -735,6 +748,7 @@ pub(crate) fn check_contract_with_evidence(
                 result: function,
             },
             outcome,
+            calls,
         });
     }
 
@@ -770,6 +784,7 @@ pub(crate) fn check_contract_with_evidence(
             result,
         },
         outcome,
+        calls: Vec::new(),
     })
 }
 

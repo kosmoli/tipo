@@ -13,6 +13,7 @@ pub struct ModuleContractCheck {
     pub outcome: EvalOutcome,
     pub validated_trace: ValidatedTrace,
     pub contract_report: ContractReport,
+    pub calls: Vec<crate::contract::ContractCallEvidence>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +71,7 @@ pub fn check_module_contract(
             outcome: check.outcome,
             validated_trace,
             contract_report: check.report,
+            calls: check.calls,
         });
     }
 
@@ -90,6 +92,7 @@ pub fn check_module_contract(
             outcome: body_check.outcome,
             validated_trace: body_validated_trace,
             contract_report: body_check.report,
+            calls: body_check.calls,
         },
     })
 }

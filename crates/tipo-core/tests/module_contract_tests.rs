@@ -215,6 +215,31 @@ fn checks_module_with_global_function_calls() {
 }
 
 #[test]
+fn retains_canonical_witness_call_evidence() {
+    let module =
+        parse_module("(declare id (-> Bool Bool)) (define id (lambda (x) x)) (id #t)").unwrap();
+    let contract = parse_module_contract(
+        "(module-contract evidence \
+           (declaration id (contract id-bool (forall (x Bool) (require #t) (ensure (result) (= result x))))) \
+           (body (contract body-bool (require #t) (ensure (result) (= result #t)))))",
+    )
+    .unwrap();
+    let report = check_module_contract(&module, &contract).unwrap();
+    let calls = &report.declarations[0].calls;
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0].witness, tipo_core::Value::Bool(false));
+    assert_eq!(calls[1].witness, tipo_core::Value::Bool(true));
+    assert_eq!(
+        calls[0].call.result.as_ref().unwrap(),
+        &tipo_core::Value::Bool(false)
+    );
+    assert_eq!(
+        calls[1].call.result.as_ref().unwrap(),
+        &tipo_core::Value::Bool(true)
+    );
+}
+
+#[test]
 fn checks_closed_non_arrow_declaration_contract() {
     let module = parse_module("(declare answer Int) (define answer 42) (unit)").unwrap();
     let contract = parse_module_contract(

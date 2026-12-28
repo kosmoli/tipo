@@ -44,7 +44,7 @@ pub use certificate::{
 pub use contract::{
     bind_module_contract, check_contract, module_specification_digest, parse_contract,
     parse_module_contract, specification_digest, BoundModuleContract, BoundModuleDeclaration,
-    Contract, ContractError, ContractExpr, ContractReport, ModuleContract,
+    Contract, ContractCallEvidence, ContractError, ContractExpr, ContractReport, ModuleContract,
     ModuleContractDeclaration, ModuleContractError, QuantifiedParameter, QuantifiedParameterType,
 };
 pub use correspondence::{
