@@ -5545,6 +5545,343 @@ tStepF (tc-done ctx value state nil) = ts-stuck te-already-done
 tStepF (tc-done ctx value state (cons cont rest)) =
   tContReturnF ctx value state cont rest
 
+-- M2.22 independent failure semantics.
+abbrev TNoSlotAt : Nat → List TSlot → Type 0
+TNoSlotAt index ctx = (slot : TSlot) → TAt TSlot index ctx slot → ⊥
+
+abbrev TNoLetBinding : TType → Type 0
+TNoLetBinding ty = (binding : TBinding) → TLetBinding ty binding → ⊥
+
+data TDeadResource : Nat → BState → Type 0 where
+  t-dead-unallocated : {id : Nat} {state : BState} →
+    NotMem id state.allocated → TDeadResource id state
+  t-dead-deleted : {id : Nat} {state : BState} →
+    Mem id state.deleted → TDeadResource id state
+
+data TDuplicateResource : Nat → BState → Type 0 where
+  t-duplicate-resource-allocated : {id : Nat} {state : BState} →
+    Mem id state.allocated → TDuplicateResource id state
+  t-duplicate-resource-deleted : {id : Nat} {state : BState} →
+    Mem id state.deleted → TDuplicateResource id state
+
+abbrev TActiveResourceLoan : Nat → BState → Type 0
+TActiveResourceLoan id state = MemLoanResource id state.active
+
+abbrev TMissingLoan : Nat → BState → Type 0
+TMissingLoan loan state = NotMemLoanId loan state.active
+
+abbrev TDuplicateLoan : Nat → BState → Type 0
+TDuplicateLoan loan state = MemLoanId loan state.seen
+
+data TExpectedMoveSlot : TSlot → Type 0 where
+  t-expected-move-owned : {id : Nat} → TExpectedMoveSlot (ts-owned id)
+  t-expected-move-borrowed-owner : {id : Nat} →
+    TExpectedMoveSlot (ts-borrowed-owner id)
+  t-expected-move-moved : {id : Nat} → TExpectedMoveSlot (ts-moved id)
+  t-expected-move-deleted : {id : Nat} → TExpectedMoveSlot (ts-deleted id)
+
+data TNotOwnedSlot : TSlot → Type 0 where
+  t-not-owned-unit : TNotOwnedSlot ts-unit
+  t-not-owned-bool : {value : BBool} → TNotOwnedSlot (ts-bool value)
+  t-not-owned-int : {value : Nat} → TNotOwnedSlot (ts-int value)
+  t-not-owned-borrowed-owner : {id : Nat} →
+    TNotOwnedSlot (ts-borrowed-owner id)
+  t-not-owned-moved : {id : Nat} → TNotOwnedSlot (ts-moved id)
+  t-not-owned-deleted : {id : Nat} → TNotOwnedSlot (ts-deleted id)
+  t-not-owned-borrowed : {resource loan : Nat} →
+    TNotOwnedSlot (ts-borrowed resource loan)
+
+data TNotOwnableSlot : TSlot → Type 0 where
+  t-not-ownable-unit : TNotOwnableSlot ts-unit
+  t-not-ownable-bool : {value : BBool} → TNotOwnableSlot (ts-bool value)
+  t-not-ownable-int : {value : Nat} → TNotOwnableSlot (ts-int value)
+  t-not-ownable-moved : {id : Nat} → TNotOwnableSlot (ts-moved id)
+  t-not-ownable-deleted : {id : Nat} → TNotOwnableSlot (ts-deleted id)
+  t-not-ownable-borrowed : {resource loan : Nat} →
+    TNotOwnableSlot (ts-borrowed resource loan)
+
+data TNotBorrowedSlot : TSlot → Type 0 where
+  t-not-borrowed-unit : TNotBorrowedSlot ts-unit
+  t-not-borrowed-bool : {value : BBool} → TNotBorrowedSlot (ts-bool value)
+  t-not-borrowed-int : {value : Nat} → TNotBorrowedSlot (ts-int value)
+  t-not-borrowed-owned : {id : Nat} → TNotBorrowedSlot (ts-owned id)
+  t-not-borrowed-borrowed-owner : {id : Nat} →
+    TNotBorrowedSlot (ts-borrowed-owner id)
+  t-not-borrowed-moved : {id : Nat} → TNotBorrowedSlot (ts-moved id)
+  t-not-borrowed-deleted : {id : Nat} → TNotBorrowedSlot (ts-deleted id)
+
+data TInvalidLetCleanupSlot : TSlot → Type 0 where
+  t-invalid-let-cleanup-borrowed-owner : {id : Nat} →
+    TInvalidLetCleanupSlot (ts-borrowed-owner id)
+  t-invalid-let-cleanup-borrowed : {resource loan : Nat} →
+    TInvalidLetCleanupSlot (ts-borrowed resource loan)
+
+abbrev TLetValueMismatch : TValue → TBinding → Type 0
+TLetValueMismatch value binding =
+  (slot : TSlot) → TValueSlot value binding slot → ⊥
+
+data TIfConditionFailure : TValue → TType → Type 0 where
+  t-if-condition-unit : TIfConditionFailure tv-unit tt-unit
+  t-if-condition-int : {value : Nat} →
+    TIfConditionFailure (tv-int value) tt-int
+  t-if-condition-handle : {id : Nat} →
+    TIfConditionFailure (tv-handle id) tt-handle
+
+data TInvalidBorrowReturnSlot : TSlot → Type 0 where
+  t-invalid-borrow-return-unit : TInvalidBorrowReturnSlot ts-unit
+  t-invalid-borrow-return-bool : {value : BBool} →
+    TInvalidBorrowReturnSlot (ts-bool value)
+  t-invalid-borrow-return-int : {value : Nat} →
+    TInvalidBorrowReturnSlot (ts-int value)
+  t-invalid-borrow-return-owned : {id : Nat} →
+    TInvalidBorrowReturnSlot (ts-owned id)
+  t-invalid-borrow-return-borrowed-owner : {id : Nat} →
+    TInvalidBorrowReturnSlot (ts-borrowed-owner id)
+  t-invalid-borrow-return-moved : {id : Nat} →
+    TInvalidBorrowReturnSlot (ts-moved id)
+  t-invalid-borrow-return-deleted : {id : Nat} →
+    TInvalidBorrowReturnSlot (ts-deleted id)
+
+data TInvalidBorrowReturnShape :
+  Nat → Nat → List TSlot → List TSlot → Nat → Nat → Type 0 where
+  t-invalid-borrow-return-resource :
+    {resource loan expectedResource expectedLoan : Nat}
+    {actualInner innerOuter : List TSlot} →
+    (NatEq resource expectedResource → ⊥) →
+    TInvalidBorrowReturnShape resource loan actualInner innerOuter
+      expectedResource expectedLoan
+  t-invalid-borrow-return-loan :
+    {resource loan expectedResource expectedLoan : Nat}
+    {actualInner innerOuter : List TSlot} →
+    NatEq resource expectedResource →
+    (NatEq loan expectedLoan → ⊥) →
+    TInvalidBorrowReturnShape resource loan actualInner innerOuter
+      expectedResource expectedLoan
+  t-invalid-borrow-return-inner :
+    {resource loan expectedResource expectedLoan : Nat}
+    {actualInner innerOuter : List TSlot} →
+    NatEq resource expectedResource →
+    NatEq loan expectedLoan →
+    (Id (List TSlot) actualInner innerOuter → ⊥) →
+    TInvalidBorrowReturnShape resource loan actualInner innerOuter
+      expectedResource expectedLoan
+
+data TStepFails : TConfig → TStepError → Type 0 where
+  tf-already-done :
+    {ctx : List TSlot} {value : TValue} {state : BState} →
+    TStepFails (tc-done ctx value state nil) te-already-done
+
+  tf-new-duplicate-resource :
+    {ctx : List TSlot} {state : BState} {kont : List TCont} →
+    TDuplicateResource state.nextId state →
+    TStepFails (tc-eval ctx t-new state kont)
+      (te-duplicate-resource state.nextId)
+
+  tf-var-unbound :
+    {ctx : List TSlot} {index : Nat} {state : BState} {kont : List TCont} →
+    TNoSlotAt index ctx →
+    TStepFails (tc-eval ctx (t-var index) state kont) (te-unbound index)
+
+  tf-var-expected-move :
+    {ctx : List TSlot} {index : Nat} {slot : TSlot}
+    {state : BState} {kont : List TCont} →
+    TAt TSlot index ctx slot → TExpectedMoveSlot slot →
+    TStepFails (tc-eval ctx (t-var index) state kont) (te-expected-move zero)
+
+  tf-var-expected-borrow :
+    {ctx : List TSlot} {index : Nat} {resource loan : Nat}
+    {state : BState} {kont : List TCont} →
+    TAt TSlot index ctx (ts-borrowed resource loan) →
+    TStepFails (tc-eval ctx (t-var index) state kont) (te-expected-borrow zero)
+
+  tf-move-unbound :
+    {ctx : List TSlot} {index : Nat} {state : BState} {kont : List TCont} →
+    TNoSlotAt index ctx →
+    TStepFails (tc-eval ctx (t-move index) state kont) (te-unbound index)
+
+  tf-move-expected-owned :
+    {ctx : List TSlot} {index : Nat} {slot : TSlot}
+    {state : BState} {kont : List TCont} →
+    TAt TSlot index ctx slot → TNotOwnedSlot slot →
+    TStepFails (tc-eval ctx (t-move index) state kont) (te-expected-owned index)
+
+  tf-move-dead-resource :
+    {ctx : List TSlot} {index id : Nat} {state : BState} {kont : List TCont} →
+    TAt TSlot index ctx (ts-owned id) → TDeadResource id state →
+    TStepFails (tc-eval ctx (t-move index) state kont) (te-dead-resource id)
+
+  tf-delete-unbound :
+    {ctx : List TSlot} {index : Nat} {state : BState} {kont : List TCont} →
+    TNoSlotAt index ctx →
+    TStepFails (tc-eval ctx (t-delete index) state kont) (te-unbound index)
+
+  tf-delete-expected-owned :
+    {ctx : List TSlot} {index : Nat} {slot : TSlot}
+    {state : BState} {kont : List TCont} →
+    TAt TSlot index ctx slot → TNotOwnedSlot slot →
+    TStepFails (tc-eval ctx (t-delete index) state kont) (te-expected-owned index)
+
+  tf-delete-dead-resource :
+    {ctx : List TSlot} {index id : Nat} {state : BState} {kont : List TCont} →
+    TAt TSlot index ctx (ts-owned id) → TDeadResource id state →
+    TStepFails (tc-eval ctx (t-delete index) state kont) (te-dead-resource id)
+
+  tf-delete-active-loan :
+    {ctx : List TSlot} {index id : Nat} {state : BState} {kont : List TCont} →
+    TAt TSlot index ctx (ts-owned id) → BLive id state →
+    TActiveResourceLoan id state →
+    TStepFails (tc-eval ctx (t-delete index) state kont) (te-active-loan id)
+
+  tf-read-unbound :
+    {ctx : List TSlot} {index : Nat} {state : BState} {kont : List TCont} →
+    TNoSlotAt index ctx →
+    TStepFails (tc-eval ctx (t-read index) state kont) (te-unbound index)
+
+  tf-read-expected-borrow :
+    {ctx : List TSlot} {index : Nat} {slot : TSlot}
+    {state : BState} {kont : List TCont} →
+    TAt TSlot index ctx slot → TNotBorrowedSlot slot →
+    TStepFails (tc-eval ctx (t-read index) state kont) (te-expected-borrow index)
+
+  tf-read-dead-resource :
+    {ctx : List TSlot} {index resource loan : Nat}
+    {state : BState} {kont : List TCont} →
+    TAt TSlot index ctx (ts-borrowed resource loan) → TDeadResource resource state →
+    TStepFails (tc-eval ctx (t-read index) state kont) (te-dead-resource resource)
+
+  tf-read-unknown-loan :
+    {ctx : List TSlot} {index resource loan : Nat}
+    {state : BState} {kont : List TCont} →
+    TAt TSlot index ctx (ts-borrowed resource loan) →
+    BLive resource state → TMissingLoan loan state →
+    TStepFails (tc-eval ctx (t-read index) state kont) (te-unknown-loan loan)
+
+  tf-borrow-unbound :
+    {ctx : List TSlot} {owner : Nat} {body : TExpr}
+    {state : BState} {kont : List TCont} →
+    TNoSlotAt owner ctx →
+    TStepFails (tc-eval ctx (t-with-borrow owner body) state kont) (te-unbound owner)
+
+  tf-borrow-expected-owned :
+    {ctx : List TSlot} {owner : Nat} {slot : TSlot} {body : TExpr}
+    {state : BState} {kont : List TCont} →
+    TAt TSlot owner ctx slot → TNotOwnableSlot slot →
+    TStepFails (tc-eval ctx (t-with-borrow owner body) state kont)
+      (te-expected-owned owner)
+
+  tf-borrow-dead-resource :
+    {ctx : List TSlot} {owner resource : Nat} {slot : TSlot}
+    {body : TExpr} {state : BState} {kont : List TCont} →
+    TAt TSlot owner ctx slot → TOwnableSlotResource slot resource →
+    TDeadResource resource state →
+    TStepFails (tc-eval ctx (t-with-borrow owner body) state kont)
+      (te-dead-resource resource)
+
+  tf-borrow-duplicate-loan :
+    {ctx : List TSlot} {owner resource : Nat} {slot : TSlot}
+    {body : TExpr} {state : BState} {kont : List TCont} →
+    TAt TSlot owner ctx slot → TOwnableSlotResource slot resource →
+    BLive resource state → TDuplicateLoan state.nextLoan state →
+    TStepFails (tc-eval ctx (t-with-borrow owner body) state kont)
+      (te-duplicate-loan state.nextLoan)
+
+  tf-let-return-invalid :
+    {current outer : List TSlot} {value : TValue} {state : BState}
+    {ty : TType} {body : TExpr} {rest : List TCont} →
+    TNoLetBinding ty →
+    TStepFails (tc-done current value state (cons (k-let outer ty body) rest))
+      te-invalid-context
+
+  tf-let-return-type-mismatch :
+    {current outer : List TSlot} {value : TValue} {state : BState}
+    {ty : TType} {binding : TBinding} {body : TExpr} {rest : List TCont} →
+    TLetBinding ty binding → TLetValueMismatch value binding →
+    TStepFails (tc-done current value state (cons (k-let outer ty body) rest))
+      (te-type-mismatch (tbType binding) (tValueType value))
+
+  tf-let-body-empty :
+    {value : TValue} {state : BState} {outer : List TSlot}
+    {ty : TType} {body : TExpr} {rest : List TCont} →
+    TStepFails (tc-done nil value state (cons (k-let-body outer ty body) rest))
+      te-invalid-context
+
+  tf-let-body-invalid-slot :
+    {slot : TSlot} {actualOuter outer : List TSlot} {value : TValue}
+    {state : BState} {ty : TType} {body : TExpr} {rest : List TCont} →
+    TInvalidLetCleanupSlot slot →
+    TStepFails (tc-done (cons slot actualOuter) value state
+      (cons (k-let-body outer ty body) rest)) te-invalid-context
+
+  tf-let-body-dead-resource :
+    {id : Nat} {actualOuter outer : List TSlot} {value : TValue}
+    {state : BState} {ty : TType} {body : TExpr} {rest : List TCont} →
+    TDifferent id value → TDeadResource id state →
+    TStepFails (tc-done (cons (ts-owned id) actualOuter) value state
+      (cons (k-let-body outer ty body) rest)) (te-dead-resource id)
+
+  tf-let-body-active-loan :
+    {id : Nat} {actualOuter outer : List TSlot} {value : TValue}
+    {state : BState} {ty : TType} {body : TExpr} {rest : List TCont} →
+    TDifferent id value → BLive id state → TActiveResourceLoan id state →
+    TStepFails (tc-done (cons (ts-owned id) actualOuter) value state
+      (cons (k-let-body outer ty body) rest)) (te-active-loan id)
+
+  tf-return-begin-dead-resource :
+    {current outer : List TSlot} {id : Nat} {state : BState}
+    {body : TExpr} {rest : List TCont} →
+    TDeadResource id state →
+    TStepFails (tc-done current (tv-handle id) state
+      (cons (k-begin outer body) rest)) (te-dead-resource id)
+
+  tf-return-begin-active-loan :
+    {current outer : List TSlot} {id : Nat} {state : BState}
+    {body : TExpr} {rest : List TCont} →
+    BLive id state → TActiveResourceLoan id state →
+    TStepFails (tc-done current (tv-handle id) state
+      (cons (k-begin outer body) rest)) (te-active-loan id)
+
+  tf-if-type-mismatch :
+    {current outer : List TSlot} {value : TValue} {actual : TType}
+    {state : BState} {thenExpr elseExpr : TExpr} {rest : List TCont} →
+    TIfConditionFailure value actual →
+    TStepFails (tc-done current value state
+      (cons (k-if outer thenExpr elseExpr) rest))
+      (te-type-mismatch tt-bool actual)
+
+  tf-borrow-return-empty :
+    {value : TValue} {state : BState} {outer innerOuter : List TSlot}
+    {resource loan : Nat} {rest : List TCont} →
+    TStepFails (tc-done nil value state
+      (cons (k-borrow outer innerOuter resource loan) rest)) te-invalid-context
+
+  tf-borrow-return-invalid-slot :
+    {slot : TSlot} {actualInner outer innerOuter : List TSlot}
+    {value : TValue} {state : BState} {resource loan : Nat} {rest : List TCont} →
+    TInvalidBorrowReturnSlot slot →
+    TStepFails (tc-done (cons slot actualInner) value state
+      (cons (k-borrow outer innerOuter resource loan) rest)) te-invalid-context
+
+  tf-borrow-return-shape :
+    {resource loan expectedResource expectedLoan : Nat}
+    {actualInner outer innerOuter : List TSlot} {value : TValue}
+    {state : BState} {rest : List TCont} →
+    TInvalidBorrowReturnShape resource loan actualInner innerOuter
+      expectedResource expectedLoan →
+    TStepFails (tc-done (cons (ts-borrowed resource loan) actualInner) value state
+      (cons (k-borrow outer innerOuter expectedResource expectedLoan) rest))
+      te-invalid-context
+
+  tf-borrow-return-unknown-loan :
+    {resource loan expectedResource expectedLoan : Nat}
+    {actualInner outer innerOuter : List TSlot} {value : TValue}
+    {state : BState} {rest : List TCont} →
+    NatEq resource expectedResource → NatEq loan expectedLoan →
+    Id (List TSlot) actualInner innerOuter → BLive resource state →
+    TMissingLoan loan state →
+    TStepFails (tc-done (cons (ts-borrowed resource loan) actualInner) value state
+      (cons (k-borrow outer innerOuter expectedResource expectedLoan) rest))
+      (te-unknown-loan loan)
+
 tNatEqBSuc :
   {first second : Nat} → NatEq first second → NatEq (suc first) (suc second)
 tNatEqBSuc eq-refl = eq-refl
