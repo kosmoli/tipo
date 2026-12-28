@@ -11,6 +11,21 @@ use crate::resolve::BindingId;
 use crate::typecheck::{TypedExpr, TypedExprKind};
 
 pub const BORROW_CORRESPONDENCE_THEOREM: &str = "tipoBorrowSemanticSafety";
+pub const BORROW_LOWERING_THEOREM: &str = "tipoBorrowLowerSemanticSafety";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BorrowLowerManifest {
+    pub typed_ir_digest: Digest,
+    pub ownership_ir_digest: Digest,
+    pub specification_digest: Digest,
+    pub coverage_digest: Digest,
+    pub expression: String,
+    pub trace: String,
+    pub result: String,
+    pub final_state: String,
+    pub lowering: String,
+    pub theorem_name: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct BorrowCorrespondenceManifest {
@@ -73,6 +88,8 @@ struct ContextEntry {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct BState {
+    next_id: u64,
+    next_loan: u64,
     allocated: Vec<u64>,
     deleted: Vec<u64>,
     active: Vec<(u64, u64)>,
@@ -82,11 +99,19 @@ struct BState {
 impl BState {
     fn initial() -> Self {
         Self {
+            next_id: 0,
+            next_loan: 0,
             allocated: Vec::new(),
             deleted: Vec::new(),
             active: Vec::new(),
             seen: Vec::new(),
         }
+    }
+
+    fn with_deleted(&self, id: u64) -> Self {
+        let mut state = self.clone();
+        state.deleted.insert(0, id);
+        state
     }
 }
 
@@ -127,10 +152,12 @@ impl BEvent {
 
 #[derive(Clone, Debug)]
 struct Encoded {
+    expression: String,
     events: Vec<BEvent>,
     result: BResult,
     final_state: BState,
     final_ctx: Vec<ContextEntry>,
+    lowering: String,
 }
 
 fn unsupported(typed: &TypedExpr) -> BorrowCorrespondenceError {
@@ -176,7 +203,9 @@ fn render_loans(loans: &[(u64, u64)]) -> String {
 
 fn render_state(state: &BState) -> String {
     format!(
-        "record bInitial {{ allocated = {}; deleted = {}; active = {}; seen = {} }}",
+        "record bInitial {{ nextId = {}; nextLoan = {}; allocated = {}; deleted = {}; active = {}; seen = {} }}",
+        nat(state.next_id),
+        nat(state.next_loan),
         render_nat_list(&state.allocated),
         render_nat_list(&state.deleted),
         render_loans(&state.active),
@@ -274,6 +303,125 @@ fn no_active_loan_proof(
     }
 }
 
+fn mem_proof(id: u64, values: &[u64]) -> Result<String, BorrowCorrespondenceError> {
+    for (index, value) in values.iter().enumerate() {
+        if *value == id {
+            let mut proof = "mem-head".to_string();
+            for _ in 0..index {
+                proof = format!("mem-tail ({proof})");
+            }
+            return Ok(proof);
+        }
+    }
+    Err(BorrowCorrespondenceError::InvalidTrace(format!(
+        "resource {id} is not allocated"
+    )))
+}
+
+fn live_proof(id: u64, state: &BState) -> Result<String, BorrowCorrespondenceError> {
+    Ok(format!(
+        "({}, {})",
+        mem_proof(id, &state.allocated)?,
+        not_mem_proof(id, &state.deleted)?
+    ))
+}
+
+fn b_at_proof(index: u64, ctx: &[ContextEntry]) -> String {
+    if index == 0 {
+        "b-at-zero".into()
+    } else {
+        format!("b-at-suc ({})", b_at_proof(index - 1, &ctx[1..]))
+    }
+}
+
+fn different_proof(id: u64, result: BResult) -> Result<String, BorrowCorrespondenceError> {
+    match result {
+        BResult::Unit => Ok("b-diff-unit".into()),
+        BResult::Handle(other) => Ok(format!("b-diff-handle ({})", neq_proof(id, other)?)),
+    }
+}
+
+fn clean_lowering(
+    original: BSlot,
+    body_slot: BSlot,
+    result: BResult,
+    state: &BState,
+) -> Result<(String, Option<BEvent>, BState), BorrowCorrespondenceError> {
+    match (original, body_slot) {
+        (BSlot::Owned(id), BSlot::Moved(moved)) if moved == id => {
+            Ok(("b-clean-moved".into(), None, state.clone()))
+        }
+        (BSlot::Owned(id), BSlot::Deleted(deleted)) if deleted == id => {
+            Ok(("b-clean-deleted".into(), None, state.clone()))
+        }
+        (BSlot::Owned(id), BSlot::Owned(owned)) if owned == id => match result {
+            BResult::Handle(result_id) if result_id == id => {
+                Ok(("b-clean-keep".into(), None, state.clone()))
+            }
+            _ => {
+                if state.deleted.contains(&id) {
+                    return Err(BorrowCorrespondenceError::InvalidTrace(format!(
+                        "cannot drop deleted resource {id}"
+                    )));
+                }
+                Ok((
+                    format!(
+                        "b-clean-drop ({}) ({}) ({})",
+                        different_proof(id, result)?,
+                        live_proof(id, state)?,
+                        no_active_loan_proof(id, &state.active)?
+                    ),
+                    Some(BEvent::Drop(id)),
+                    state.with_deleted(id),
+                ))
+            }
+        },
+        _ => Err(BorrowCorrespondenceError::InvalidTrace(
+            "lowering cleanup slot mismatch".into(),
+        )),
+    }
+}
+
+fn discard_lowering(
+    result: BResult,
+    state: &BState,
+) -> Result<(String, Option<BEvent>, BState), BorrowCorrespondenceError> {
+    match result {
+        BResult::Unit => Ok(("b-discard-unit".into(), None, state.clone())),
+        BResult::Handle(id) => {
+            if state.deleted.contains(&id) {
+                return Err(BorrowCorrespondenceError::InvalidTrace(format!(
+                    "cannot discard deleted resource {id}"
+                )));
+            }
+            Ok((
+                format!(
+                    "b-discard-handle ({}) ({})",
+                    live_proof(id, state)?,
+                    no_active_loan_proof(id, &state.active)?
+                ),
+                Some(BEvent::Drop(id)),
+                state.with_deleted(id),
+            ))
+        }
+    }
+}
+
+fn render_bexpr_child(expression: &str) -> String {
+    if expression == "b-unit" || expression == "b-new" {
+        expression.to_string()
+    } else {
+        format!("({expression})")
+    }
+}
+
+fn render_bresult(result: BResult) -> String {
+    match result {
+        BResult::Unit => "b-r-unit".into(),
+        BResult::Handle(id) => format!("b-r-handle {}", nat(id)),
+    }
+}
+
 fn end_loan_proof(
     loan: u64,
     loans: &[(u64, u64)],
@@ -313,30 +461,6 @@ fn update_slot(ctx: &mut [ContextEntry], index: u64, slot: BSlot) {
     ctx[index as usize].slot = slot;
 }
 
-fn drop_resource(id: u64, state: &BState) -> Result<(BEvent, BState), BorrowCorrespondenceError> {
-    if state.deleted.contains(&id) {
-        return Err(BorrowCorrespondenceError::InvalidTrace(format!(
-            "cannot drop deleted resource {id}"
-        )));
-    }
-    let mut next = state.clone();
-    next.deleted.insert(0, id);
-    Ok((BEvent::Drop(id), next))
-}
-
-fn drop_result(
-    result: BResult,
-    state: &BState,
-) -> Result<(Option<BEvent>, BState), BorrowCorrespondenceError> {
-    match result {
-        BResult::Unit => Ok((None, state.clone())),
-        BResult::Handle(id) => {
-            let (event, next) = drop_resource(id, state)?;
-            Ok((Some(event), next))
-        }
-    }
-}
-
 fn encode_expr(
     typed: &TypedExpr,
     ctx: &[ContextEntry],
@@ -344,20 +468,30 @@ fn encode_expr(
 ) -> Result<Encoded, BorrowCorrespondenceError> {
     match &typed.kind {
         TypedExprKind::Unit => Ok(Encoded {
+            expression: "b-unit".into(),
             events: Vec::new(),
             result: BResult::Unit,
             final_state: state.clone(),
             final_ctx: ctx.to_vec(),
+            lowering: "bl-unit".into(),
         }),
         TypedExprKind::NewHandle => {
-            let id = state.allocated.len() as u64;
+            let id = state.next_id;
             let mut next = state.clone();
+            next.next_id += 1;
             next.allocated.insert(0, id);
+            let lowering = format!(
+                "bl-new ({}) ({})",
+                not_mem_proof(id, &state.allocated)?,
+                not_mem_proof(id, &state.deleted)?
+            );
             Ok(Encoded {
+                expression: "b-new".into(),
                 events: vec![BEvent::Allocate(id)],
                 result: BResult::Handle(id),
                 final_state: next,
                 final_ctx: ctx.to_vec(),
+                lowering,
             })
         }
         TypedExprKind::Let {
@@ -390,33 +524,29 @@ fn encode_expr(
                 })?
                 .slot;
             final_ctx.remove(0);
-            let (drop_event, final_state) = match body_slot {
-                BSlot::Moved(_) | BSlot::Deleted(_) => (None, body.final_state.clone()),
-                BSlot::Owned(owned) if owned == id => match body.result {
-                    BResult::Handle(result_id) if result_id == id => {
-                        (None, body.final_state.clone())
-                    }
-                    _ => {
-                        let (event, next) = drop_resource(id, &body.final_state)?;
-                        (Some(event), next)
-                    }
-                },
-                _ => {
-                    return Err(BorrowCorrespondenceError::InvalidTrace(
-                        "let cleanup slot mismatch".into(),
-                    ))
-                }
-            };
+            let (clean, drop_event, final_state) =
+                clean_lowering(BSlot::Owned(id), body_slot, body.result, &body.final_state)?;
             let mut events = value.events;
             events.extend(body.events);
             if let Some(event) = drop_event {
                 events.push(event);
             }
+            let expression = format!(
+                "b-let {} {}",
+                render_bexpr_child(&value.expression),
+                render_bexpr_child(&body.expression)
+            );
+            let lowering = format!(
+                "bl-let ({}) ({}) (b-let-clean ({clean}))",
+                value.lowering, body.lowering
+            );
             Ok(Encoded {
+                expression,
                 events,
                 result: body.result,
                 final_state,
                 final_ctx,
+                lowering,
             })
         }
         TypedExprKind::Begin(exprs) => {
@@ -432,11 +562,18 @@ fn encode_expr(
             };
             let mut final_ctx = ctx.to_vec();
             update_slot(&mut final_ctx, index, BSlot::Moved(id));
+            let lowering = format!(
+                "bl-move ({}) ({})",
+                b_at_proof(index, ctx),
+                live_proof(id, state)?
+            );
             Ok(Encoded {
+                expression: format!("b-move {}", nat(index)),
                 events: Vec::new(),
                 result: BResult::Handle(id),
                 final_state: state.clone(),
                 final_ctx,
+                lowering,
             })
         }
         TypedExprKind::Delete(binding) => {
@@ -453,11 +590,20 @@ fn encode_expr(
             update_slot(&mut final_ctx, index, BSlot::Deleted(id));
             let mut next = state.clone();
             next.deleted.insert(0, id);
+            let lowering = format!(
+                "bl-delete {{sf = {}}} ({}) ({}) ({})",
+                render_state(&next),
+                b_at_proof(index, ctx),
+                live_proof(id, state)?,
+                no_active_loan_proof(id, &state.active)?
+            );
             Ok(Encoded {
+                expression: format!("b-delete {}", nat(index)),
                 events: vec![BEvent::Delete(id)],
                 result: BResult::Unit,
                 final_state: next,
                 final_ctx,
+                lowering,
             })
         }
         TypedExprKind::WithBorrow {
@@ -466,7 +612,7 @@ fn encode_expr(
             body,
             ..
         } => {
-            let (_, slot) = lookup(ctx, *owner)?;
+            let (owner_index, slot) = lookup(ctx, *owner)?;
             let BSlot::Owned(resource) = slot else {
                 return Err(unsupported(typed));
             };
@@ -475,8 +621,9 @@ fn encode_expr(
                     "borrow of deleted resource".into(),
                 ));
             }
-            let loan = state.seen.len() as u64;
+            let loan = state.next_loan;
             let mut started = state.clone();
+            started.next_loan += 1;
             started.active.insert(0, (resource, loan));
             started.seen.insert(0, (resource, loan));
             let mut body_ctx = ctx.to_vec();
@@ -497,41 +644,50 @@ fn encode_expr(
             }
             final_ctx.remove(0);
             let mut ended = body.final_state.clone();
-            let index = ended
-                .active
-                .iter()
-                .position(|(_, candidate)| *candidate == loan)
-                .ok_or_else(|| {
-                    BorrowCorrespondenceError::InvalidTrace(format!(
-                        "cannot end inactive loan {loan}"
-                    ))
-                })?;
-            ended.active.remove(index);
+            let (end_proof, active) = end_loan_proof(loan, &ended.active)?;
+            ended.active = active;
             let mut events = vec![BEvent::BorrowStart(resource, loan)];
             events.extend(body.events);
             events.push(BEvent::BorrowEnd(resource, loan));
+            let expression = format!(
+                "b-with-borrow {} {} {}",
+                nat(owner_index),
+                nat(loan),
+                render_bexpr_child(&body.expression)
+            );
+            let lowering = format!(
+                "bl-with-borrow {{sf = {}}} {{t2 = (cons (borrow-end {} {}) nil)}} ({}) ({}) eq-refl ({}) ({}) ({})",
+                render_state(&ended),
+                nat(resource),
+                nat(loan),
+                b_at_proof(owner_index, ctx),
+                live_proof(resource, state)?,
+                not_mem_loan_proof(loan, &state.seen)?,
+                body.lowering,
+                end_proof
+            );
             Ok(Encoded {
+                expression,
                 events,
                 result: body.result,
                 final_state: ended,
                 final_ctx,
+                lowering,
             })
         }
         TypedExprKind::Read(binding) => {
-            let (_, slot) = lookup(ctx, *binding)?;
+            let (index, slot) = lookup(ctx, *binding)?;
             let BSlot::Borrowed { resource, loan } = slot else {
                 return Err(unsupported(typed));
             };
-            if !state.active.iter().any(|(_, candidate)| *candidate == loan) {
-                return Err(BorrowCorrespondenceError::InvalidTrace(
-                    "read of inactive loan".into(),
-                ));
-            }
+            let active = mem_loan_proof(loan, &state.active)?;
             Ok(Encoded {
+                expression: format!("b-read {}", nat(index)),
                 events: vec![BEvent::BorrowRead(resource, loan)],
                 result: BResult::Unit,
                 final_state: state.clone(),
                 final_ctx: ctx.to_vec(),
+                lowering: format!("bl-read ({}) ({active})", b_at_proof(index, ctx)),
             })
         }
         _ => Err(unsupported(typed)),
@@ -547,18 +703,30 @@ fn encode_begin(
         return encode_expr(&exprs[0], ctx, state);
     }
     let first = encode_expr(&exprs[0], ctx, state)?;
-    let (drop_event, discarded_state) = drop_result(first.result, &first.final_state)?;
+    let (discard, drop_event, discarded_state) =
+        discard_lowering(first.result, &first.final_state)?;
     let rest = encode_begin(&exprs[1..], &first.final_ctx, &discarded_state)?;
     let mut events = first.events;
     if let Some(event) = drop_event {
         events.push(event);
     }
     events.extend(rest.events);
+    let expression = format!(
+        "b-begin {} {}",
+        render_bexpr_child(&first.expression),
+        render_bexpr_child(&rest.expression)
+    );
+    let lowering = format!(
+        "bl-begin ({}) ({discard}) ({})",
+        first.lowering, rest.lowering
+    );
     Ok(Encoded {
+        expression,
         events,
         result: rest.result,
         final_state: rest.final_state,
         final_ctx: rest.final_ctx,
+        lowering,
     })
 }
 
@@ -572,6 +740,7 @@ fn prove_events(
     let (proof, next) = match event {
         BEvent::Allocate(id) => {
             let mut next = state.clone();
+            next.next_id += 1;
             next.allocated.insert(0, *id);
             let (ih, final_state) = prove_events(&next, rest)?;
             (format!("bts-allocate ({ih})"), final_state)
@@ -602,6 +771,7 @@ fn prove_events(
             let not_deleted = not_mem_proof(*resource, &state.deleted)?;
             let not_seen = not_mem_loan_proof(*loan, &state.seen)?;
             let mut next = state.clone();
+            next.next_loan += 1;
             next.active.insert(0, (*resource, *loan));
             next.seen.insert(0, (*resource, *loan));
             let (ih, final_state) = prove_events(&next, rest)?;
@@ -665,6 +835,50 @@ pub fn encode_borrow_correspondence(
         final_state: render_state(&encoded.final_state),
         proof,
         theorem_name: BORROW_CORRESPONDENCE_THEOREM.into(),
+    })
+}
+
+pub fn encode_borrow_lowering(
+    typed: &TypedExpr,
+    contract: &Contract,
+) -> Result<BorrowLowerManifest, BorrowCorrespondenceError> {
+    let ir = lower_typed(typed);
+    let coverage = check_coverage_expr(typed, &ir)
+        .map_err(|error| BorrowCorrespondenceError::Coverage(error.to_string()))?;
+    let encoded = encode_expr(typed, &[], &BState::initial())?;
+    if !encoded.final_ctx.is_empty() {
+        return Err(BorrowCorrespondenceError::InvalidTrace(
+            "closed program leaked a context".into(),
+        ));
+    }
+    if !encoded.final_state.active.is_empty() {
+        return Err(BorrowCorrespondenceError::InvalidTrace(
+            "closed program leaked an active loan".into(),
+        ));
+    }
+    let (_, proved_final) = prove_events(&BState::initial(), &encoded.events)?;
+    if proved_final != encoded.final_state {
+        return Err(BorrowCorrespondenceError::InvalidTrace(
+            "lowering final state differs from trace final state".into(),
+        ));
+    }
+    Ok(BorrowLowerManifest {
+        typed_ir_digest: digest_typed(typed),
+        ownership_ir_digest: digest_ownership(&ir),
+        specification_digest: specification_digest(contract),
+        coverage_digest: digest_coverage(&coverage),
+        expression: encoded.expression,
+        trace: render_list(
+            &encoded
+                .events
+                .iter()
+                .map(|event| event.render())
+                .collect::<Vec<_>>(),
+        ),
+        result: render_bresult(encoded.result),
+        final_state: render_state(&encoded.final_state),
+        lowering: encoded.lowering,
+        theorem_name: BORROW_LOWERING_THEOREM.into(),
     })
 }
 
@@ -732,6 +946,78 @@ pub fn check_borrow_correspondence_source(
     }
     let manifest = encode_borrow_correspondence(typed, contract)?;
     let expected = emit_borrow_correspondence_proof(base_source, &manifest);
+    if proof_source != expected {
+        return Err(BorrowCorrespondenceError::ProofSourceMismatch);
+    }
+    Ok(manifest)
+}
+
+pub fn emit_borrow_lowering_proof(base_source: &str, manifest: &BorrowLowerManifest) -> String {
+    format!(
+        r#"{base_source}
+
+-- Canonical tipo borrow-aware lowering.
+abbrev tipoProgramCommitment : ProgramCommitment
+tipoProgramCommitment =
+  mk-program-commitment {typed} {ownership} {specification} {coverage}
+
+abbrev tipoBorrowExpr : BExpr
+tipoBorrowExpr = {expression}
+abbrev tipoBorrowTrace : List BEvent
+tipoBorrowTrace = {trace}
+abbrev tipoBorrowResult : BVal
+tipoBorrowResult = {result}
+abbrev tipoBorrowFinal : BState
+tipoBorrowFinal = {final_state}
+
+tipoBorrowLower :
+  BorrowLower nil tipoBorrowExpr bInitial tipoBorrowTrace tipoBorrowResult tipoBorrowFinal nil
+unfolding append setAtB
+tipoBorrowLower =
+  {lowering}
+
+tipoBorrowTraceSafe :
+  BorrowTraceSafeFrom bInitial tipoBorrowTrace tipoBorrowFinal
+tipoBorrowTraceSafe =
+  borrowLowerTraceSafe tipoBorrowLower
+
+tipoBorrowLowerSemanticSafety :
+  CommittedBorrowLowerSemanticSafety
+    tipoProgramCommitment tipoBorrowExpr tipoBorrowTrace tipoBorrowResult tipoBorrowFinal
+tipoBorrowLowerSemanticSafety =
+  committed-borrow-lower-safe
+    tipoBorrowLower
+    tipoBorrowTraceSafe
+    no-active-loans-nil
+"#,
+        typed = nat_list(manifest.typed_ir_digest),
+        ownership = nat_list(manifest.ownership_ir_digest),
+        specification = nat_list(manifest.specification_digest),
+        coverage = nat_list(manifest.coverage_digest),
+        expression = manifest.expression,
+        trace = manifest.trace,
+        result = manifest.result,
+        final_state = manifest.final_state,
+        lowering = manifest.lowering,
+    )
+}
+
+pub fn borrow_lowering_source_digest(source: &str) -> Digest {
+    Sha256::digest(source.as_bytes()).into()
+}
+
+pub fn check_borrow_lowering_source(
+    typed: &TypedExpr,
+    contract: &Contract,
+    base_source: &str,
+    theorem: &str,
+    proof_source: &str,
+) -> Result<BorrowLowerManifest, BorrowCorrespondenceError> {
+    if theorem != BORROW_LOWERING_THEOREM {
+        return Err(BorrowCorrespondenceError::TheoremMismatch);
+    }
+    let manifest = encode_borrow_lowering(typed, contract)?;
+    let expected = emit_borrow_lowering_proof(base_source, &manifest);
     if proof_source != expected {
         return Err(BorrowCorrespondenceError::ProofSourceMismatch);
     }

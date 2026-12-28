@@ -1103,13 +1103,15 @@ data NoActiveLoans : List Loan → Type 0 where
   no-active-loans-nil : NoActiveLoans nil
 
 record BState : Type 0 where
+  nextId : Nat
+  nextLoan : Nat
   allocated : List Nat
   deleted : List Nat
   active : List Loan
   seen : List Loan
 
 abbrev bInitial : BState
-bInitial = record { allocated = nil; deleted = nil; active = nil; seen = nil }
+bInitial = record { nextId = zero; nextLoan = zero; allocated = nil; deleted = nil; active = nil; seen = nil }
 
 data BEvent : Type 0 where
   resource-event : Event → BEvent
@@ -1120,7 +1122,7 @@ data BEvent : Type 0 where
 data BorrowTraceSafeFrom : BState → List BEvent → BState → Type 0 where
   bts-nil : {s : BState} → BorrowTraceSafeFrom s nil s
   bts-allocate : {s : BState} {id : Nat} {rest : List BEvent} {sf : BState} →
-    BorrowTraceSafeFrom (record s { allocated = cons id s.allocated }) rest sf →
+    BorrowTraceSafeFrom (record s { nextId = suc s.nextId; allocated = cons id s.allocated }) rest sf →
     BorrowTraceSafeFrom s (cons (resource-event (ev-allocate id)) rest) sf
   bts-delete : {s : BState} {id : Nat} {rest : List BEvent} {sf : BState} →
     NotMem id s.deleted →
@@ -1137,6 +1139,7 @@ data BorrowTraceSafeFrom : BState → List BEvent → BState → Type 0 where
     NotMemLoanId loan s.seen →
     BorrowTraceSafeFrom
       (record s {
+        nextLoan = suc s.nextLoan;
         active = cons (mk-loan resource loan) s.active;
         seen = cons (mk-loan resource loan) s.seen;
       })
@@ -1202,3 +1205,229 @@ data CommittedBorrowSemanticSafety :
     BNoDuplicateFreeFrom nil trace →
     NoActiveLoans sf.active →
     CommittedBorrowSemanticSafety commitment trace sf
+
+-- Borrow-aware expression lowering to safe traces.
+
+data BSlot : Type 0 where
+  b-slot-owned : Nat → BSlot
+  b-slot-moved : Nat → BSlot
+  b-slot-deleted : Nat → BSlot
+  b-slot-borrowed : Nat → Nat → BSlot
+
+data BVal : Type 0 where
+  b-r-unit : BVal
+  b-r-handle : Nat → BVal
+  b-r-borrow : Nat → Nat → BVal
+
+data BExpr : Type 0 where
+  b-unit : BExpr
+  b-new : BExpr
+  b-let : BExpr → BExpr → BExpr
+  b-begin : BExpr → BExpr → BExpr
+  b-move : Nat → BExpr
+  b-delete : Nat → BExpr
+  b-with-borrow : Nat → Nat → BExpr → BExpr
+  b-read : Nat → BExpr
+
+data BAt : Nat → List BSlot → BSlot → Type 0 where
+  b-at-zero : {slot : BSlot} {rest : List BSlot} →
+    BAt zero (cons slot rest) slot
+  b-at-suc : {index : Nat} {slot target : BSlot} {rest : List BSlot} →
+    BAt index rest target →
+    BAt (suc index) (cons slot rest) target
+
+setAtB : Nat → BSlot → List BSlot → List BSlot
+setAtB zero slot (cons _ rest) = cons slot rest
+setAtB (suc index) slot (cons head rest) = cons head (setAtB index slot rest)
+setAtB _ _ nil = nil
+
+abbrev BLive : Nat → BState → Type 0
+BLive id s = Mem id s.allocated × NotMem id s.deleted
+
+data BDifferent : Nat → BVal → Type 0 where
+  b-diff-unit : {id : Nat} → BDifferent id b-r-unit
+  b-diff-handle : {id other : Nat} →
+    (NatEq id other → ⊥) →
+    BDifferent id (b-r-handle other)
+
+data BClean : BSlot → BSlot → BVal → BState → List BEvent → BState → Type 0 where
+  b-clean-moved : {id : Nat} {v : BVal} {s : BState} →
+    BClean (b-slot-owned id) (b-slot-moved id) v s nil s
+  b-clean-deleted : {id : Nat} {v : BVal} {s : BState} →
+    BClean (b-slot-owned id) (b-slot-deleted id) v s nil s
+  b-clean-keep : {id : Nat} {s : BState} →
+    BClean (b-slot-owned id) (b-slot-owned id) (b-r-handle id) s nil s
+  b-clean-drop : {id : Nat} {v : BVal} {s : BState} →
+    BDifferent id v →
+    BLive id s →
+    NoActiveLoan id s.active →
+    BClean (b-slot-owned id) (b-slot-owned id) v s
+      (cons (resource-event (ev-drop id)) nil)
+      (record s { deleted = cons id s.deleted })
+
+data BLetClean : BSlot → List BSlot → BVal → BState → List BEvent → BState → List BSlot → Type 0 where
+  b-let-clean : {original body : BSlot} {outer : List BSlot}
+    {v : BVal} {s sf : BState} {trace : List BEvent} →
+    BClean original body v s trace sf →
+    BLetClean original (cons body outer) v s trace sf outer
+
+data BDiscard : BVal → BState → List BEvent → BState → Type 0 where
+  b-discard-unit : {s : BState} → BDiscard b-r-unit s nil s
+  b-discard-handle : {id : Nat} {s : BState} →
+    BLive id s →
+    NoActiveLoan id s.active →
+    BDiscard (b-r-handle id) s
+      (cons (resource-event (ev-drop id)) nil)
+      (record s { deleted = cons id s.deleted })
+
+data BorrowLower :
+  List BSlot → BExpr → BState → List BEvent → BVal → BState → List BSlot → Type 0 where
+  bl-unit : {ctx : List BSlot} {s : BState} →
+    BorrowLower ctx b-unit s nil b-r-unit s ctx
+  bl-new : {ctx : List BSlot} {s : BState} →
+    NotMem s.nextId s.allocated →
+    NotMem s.nextId s.deleted →
+    BorrowLower ctx b-new s
+      (cons (resource-event (ev-allocate s.nextId)) nil)
+      (b-r-handle s.nextId)
+      (record s {
+        nextId = suc s.nextId;
+        allocated = cons s.nextId s.allocated;
+      })
+      ctx
+  bl-let : {ctx : List BSlot} {s1 s2 s3 sf : BState}
+    {e1 e2 : BExpr} {id : Nat} {v1 v : BVal}
+    {t1 t2 t3 : List BEvent} {ctx1 ctx2 : List BSlot} →
+    BorrowLower ctx e1 s1 t1 v1 s2 ctx1 →
+    BorrowLower (cons (b-slot-owned id) ctx1) e2 s2 t2 v s3 ctx2 →
+    BLetClean (b-slot-owned id) ctx2 v s3 t3 sf ctx1 →
+    BorrowLower ctx (b-let e1 e2) s1
+      (append BEvent t1 (append BEvent t2 t3)) v sf ctx1
+  bl-begin : {ctx : List BSlot} {s1 s2 s3 sf : BState}
+    {e1 e2 : BExpr} {v1 v : BVal} {t1 t2 t3 : List BEvent} →
+    BorrowLower ctx e1 s1 t1 v1 s2 ctx →
+    BDiscard v1 s2 t2 s3 →
+    BorrowLower ctx e2 s3 t3 v sf ctx →
+    BorrowLower ctx (b-begin e1 e2) s1
+      (append BEvent t1 (append BEvent t2 t3)) v sf ctx
+  bl-move : {ctx : List BSlot} {s : BState} {index id : Nat} →
+    BAt index ctx (b-slot-owned id) →
+    BLive id s →
+    BorrowLower ctx (b-move index) s nil (b-r-handle id) s
+      (setAtB index (b-slot-moved id) ctx)
+  bl-delete : {ctx : List BSlot} {s sf : BState} {index id : Nat} →
+    BAt index ctx (b-slot-owned id) →
+    BLive id s →
+    NoActiveLoan id s.active →
+    BorrowLower ctx (b-delete index) s
+      (cons (resource-event (ev-delete id)) nil)
+      b-r-unit
+      (record s { deleted = cons id s.deleted })
+      (setAtB index (b-slot-deleted id) ctx)
+  bl-with-borrow : {ctx : List BSlot} {s mid sf : BState}
+    {index resource loan : Nat} {body : BExpr} {v : BVal}
+    {t1 t2 : List BEvent} {outer : List BSlot} {active : List Loan} →
+    BAt index ctx (b-slot-owned resource) →
+    BLive resource s →
+    NatEq loan s.nextLoan →
+    NotMemLoanId loan s.seen →
+    BorrowLower
+      (cons (b-slot-borrowed resource loan) ctx)
+      body
+      (record s {
+        nextLoan = suc s.nextLoan;
+        active = cons (mk-loan resource loan) s.active;
+        seen = cons (mk-loan resource loan) s.seen;
+      })
+      t1
+      v
+      mid
+      (cons (b-slot-borrowed resource loan) outer) →
+    EndLoan loan mid.active active →
+    BorrowLower ctx (b-with-borrow index loan body) s
+      (cons (borrow-start resource loan) (append BEvent t1 (cons (borrow-end resource loan) nil)))
+      v
+      (record mid { active = active })
+      outer
+  bl-read : {ctx : List BSlot} {s : BState} {index resource loan : Nat} →
+    BAt index ctx (b-slot-borrowed resource loan) →
+    MemLoanId loan s.active →
+    BorrowLower ctx (b-read index) s
+      (cons (borrow-read resource loan) nil) b-r-unit s ctx
+
+borrowTraceSafeAppend :
+  {s mid sf : BState} {t1 t2 : List BEvent} →
+  BorrowTraceSafeFrom s t1 mid →
+  BorrowTraceSafeFrom mid t2 sf →
+  BorrowTraceSafeFrom s (append BEvent t1 t2) sf
+unfolding append
+borrowTraceSafeAppend bts-nil second = second
+borrowTraceSafeAppend (bts-allocate ih) second =
+  bts-allocate (borrowTraceSafeAppend ih second)
+borrowTraceSafeAppend (bts-delete notMem active ih) second =
+  bts-delete notMem active (borrowTraceSafeAppend ih second)
+borrowTraceSafeAppend (bts-drop notMem active ih) second =
+  bts-drop notMem active (borrowTraceSafeAppend ih second)
+borrowTraceSafeAppend (bts-start notDeleted notSeen ih) second =
+  bts-start notDeleted notSeen (borrowTraceSafeAppend ih second)
+borrowTraceSafeAppend (bts-end ended ih) second =
+  bts-end ended (borrowTraceSafeAppend ih second)
+borrowTraceSafeAppend (bts-read active ih) second =
+  bts-read active (borrowTraceSafeAppend ih second)
+
+bCleanSafe :
+  {original body : BSlot} {v : BVal} {s sf : BState} {trace : List BEvent} →
+  BClean original body v s trace sf →
+  BorrowTraceSafeFrom s trace sf
+bCleanSafe b-clean-moved = bts-nil
+bCleanSafe b-clean-deleted = bts-nil
+bCleanSafe b-clean-keep = bts-nil
+bCleanSafe (b-clean-drop different live noActive) =
+  bts-drop live.1 noActive bts-nil
+
+bDiscardSafe :
+  {v : BVal} {s sf : BState} {trace : List BEvent} →
+  BDiscard v s trace sf →
+  BorrowTraceSafeFrom s trace sf
+bDiscardSafe b-discard-unit = bts-nil
+bDiscardSafe (b-discard-handle live noActive) =
+  bts-drop live.1 noActive bts-nil
+
+borrowLowerTraceSafe :
+  {ctx sfCtx : List BSlot} {e : BExpr} {s sf : BState}
+  {trace : List BEvent} {v : BVal} →
+  BorrowLower ctx e s trace v sf sfCtx →
+  BorrowTraceSafeFrom s trace sf
+borrowLowerTraceSafe bl-unit = bts-nil
+borrowLowerTraceSafe (bl-new notAllocated notDeleted) =
+  bts-allocate bts-nil
+borrowLowerTraceSafe (bl-let first second (b-let-clean clean)) =
+  borrowTraceSafeAppend
+    (borrowLowerTraceSafe first)
+    (borrowTraceSafeAppend (borrowLowerTraceSafe second) (bCleanSafe clean))
+borrowLowerTraceSafe (bl-begin first discard second) =
+  borrowTraceSafeAppend
+    (borrowLowerTraceSafe first)
+    (borrowTraceSafeAppend (bDiscardSafe discard) (borrowLowerTraceSafe second))
+borrowLowerTraceSafe (bl-move at live) = bts-nil
+borrowLowerTraceSafe (bl-delete at live noActive) =
+  bts-delete live.1 noActive bts-nil
+borrowLowerTraceSafe (bl-with-borrow at live fresh notSeen body ended) =
+  bts-start
+    live.1
+    notSeen
+    (borrowTraceSafeAppend
+      (borrowLowerTraceSafe body)
+      (bts-end ended bts-nil))
+borrowLowerTraceSafe (bl-read at active) =
+  bts-read active bts-nil
+
+data CommittedBorrowLowerSemanticSafety :
+  ProgramCommitment → BExpr → List BEvent → BVal → BState → Type 0 where
+  committed-borrow-lower-safe :
+    {commitment : ProgramCommitment} {expr : BExpr} {trace : List BEvent}
+    {v : BVal} {sf : BState} →
+    BorrowLower nil expr bInitial trace v sf nil →
+    BorrowTraceSafeFrom bInitial trace sf →
+    NoActiveLoans sf.active →
+    CommittedBorrowLowerSemanticSafety commitment expr trace v sf

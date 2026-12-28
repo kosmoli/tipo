@@ -78,7 +78,7 @@ fn encodes_simple_borrow_trace() {
     );
     assert_eq!(
         manifest.final_state,
-        "record bInitial { allocated = cons zero nil; deleted = cons zero nil; active = nil; seen = cons (mk-loan zero zero) nil }"
+        "record bInitial { nextId = (suc zero); nextLoan = (suc zero); allocated = cons zero nil; deleted = cons zero nil; active = nil; seen = cons (mk-loan zero zero) nil }"
     );
     assert!(manifest.proof.contains("bts-start"));
     assert!(manifest.proof.contains("bts-read"));

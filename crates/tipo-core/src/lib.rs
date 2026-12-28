@@ -21,9 +21,11 @@ pub use antt::{
 };
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
 pub use borrow_correspondence::{
-    borrow_correspondence_source_digest, check_borrow_correspondence_source,
-    emit_borrow_correspondence_proof, encode_borrow_correspondence, BorrowCorrespondenceError,
-    BorrowCorrespondenceManifest, BORROW_CORRESPONDENCE_THEOREM,
+    borrow_correspondence_source_digest, borrow_lowering_source_digest,
+    check_borrow_correspondence_source, check_borrow_lowering_source,
+    emit_borrow_correspondence_proof, emit_borrow_lowering_proof, encode_borrow_correspondence,
+    encode_borrow_lowering, BorrowCorrespondenceError, BorrowCorrespondenceManifest,
+    BorrowLowerManifest, BORROW_CORRESPONDENCE_THEOREM, BORROW_LOWERING_THEOREM,
 };
 pub use certificate::{
     check_certificate, check_certificate_with_antt, check_certificate_with_correspondence,

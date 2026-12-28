@@ -8,8 +8,9 @@ use crate::antt::{
     ANTT_SAFETY_THEOREM_FRAGMENT,
 };
 use crate::borrow_correspondence::{
-    emit_borrow_correspondence_proof, encode_borrow_correspondence, BorrowCorrespondenceError,
-    BORROW_CORRESPONDENCE_THEOREM,
+    emit_borrow_correspondence_proof, emit_borrow_lowering_proof, encode_borrow_correspondence,
+    encode_borrow_lowering, BorrowCorrespondenceError, BORROW_CORRESPONDENCE_THEOREM,
+    BORROW_LOWERING_THEOREM,
 };
 use crate::contract::{
     check_contract, specification_digest, Contract, ContractError, ContractReport,
@@ -588,7 +589,11 @@ pub fn generate_certificate_with_correspondence(
     base_proof_source: &str,
     theorem: &str,
 ) -> Result<Certificate, CertificateError> {
-    let proof_source = if theorem == BORROW_CORRESPONDENCE_THEOREM {
+    let proof_source = if theorem == BORROW_LOWERING_THEOREM {
+        let manifest = encode_borrow_lowering(typed, contract)
+            .map_err(CertificateError::BorrowCorrespondence)?;
+        emit_borrow_lowering_proof(base_proof_source, &manifest)
+    } else if theorem == BORROW_CORRESPONDENCE_THEOREM {
         let manifest = encode_borrow_correspondence(typed, contract)
             .map_err(CertificateError::BorrowCorrespondence)?;
         emit_borrow_correspondence_proof(base_proof_source, &manifest)
@@ -613,7 +618,11 @@ pub fn check_program_correct_with_correspondence(
     base_proof_source: &str,
     theorem: &str,
 ) -> Result<ProgramCorrect, CertificateError> {
-    let proof_source = if theorem == BORROW_CORRESPONDENCE_THEOREM {
+    let proof_source = if theorem == BORROW_LOWERING_THEOREM {
+        let manifest = encode_borrow_lowering(typed, contract)
+            .map_err(CertificateError::BorrowCorrespondence)?;
+        emit_borrow_lowering_proof(base_proof_source, &manifest)
+    } else if theorem == BORROW_CORRESPONDENCE_THEOREM {
         let manifest = encode_borrow_correspondence(typed, contract)
             .map_err(CertificateError::BorrowCorrespondence)?;
         emit_borrow_correspondence_proof(base_proof_source, &manifest)

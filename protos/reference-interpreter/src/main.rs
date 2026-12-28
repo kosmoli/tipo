@@ -6,13 +6,14 @@ use std::process::ExitCode;
 use tipo_core::{
     check, check_antt_proof, check_certificate, check_certificate_with_antt,
     check_certificate_with_correspondence, check_contract, check_module, check_resolved,
-    emit_borrow_correspondence_proof, emit_correspondence_proof, encode_borrow_correspondence,
-    encode_correspondence, eval, eval_module, eval_typed, eval_typed_module, forge_certificate,
-    generate_certificate, generate_certificate_with_antt, generate_certificate_with_correspondence,
-    no_double_delete, parse_contract, parse_module, parse_program, resolve, resource_safe,
-    validate_execution, verify_erasure, verify_erasure_with_antt,
-    verify_erasure_with_correspondence, AnttConfig, Certificate, Env, EvalOutcome, Forgery, Type,
-    ANTT_EXPECTED_COMMIT, BORROW_CORRESPONDENCE_THEOREM, CORRESPONDENCE_THEOREM,
+    emit_borrow_correspondence_proof, emit_borrow_lowering_proof, emit_correspondence_proof,
+    encode_borrow_correspondence, encode_borrow_lowering, encode_correspondence, eval, eval_module,
+    eval_typed, eval_typed_module, forge_certificate, generate_certificate,
+    generate_certificate_with_antt, generate_certificate_with_correspondence, no_double_delete,
+    parse_contract, parse_module, parse_program, resolve, resource_safe, validate_execution,
+    verify_erasure, verify_erasure_with_antt, verify_erasure_with_correspondence, AnttConfig,
+    Certificate, Env, EvalOutcome, Forgery, Type, ANTT_EXPECTED_COMMIT,
+    BORROW_CORRESPONDENCE_THEOREM, BORROW_LOWERING_THEOREM, CORRESPONDENCE_THEOREM,
 };
 
 fn read_input(path: Option<&str>) -> Result<String, String> {
@@ -120,9 +121,12 @@ fn correspondence_base_from_args(args: &[String]) -> Result<Option<(String, Stri
     }
     let base_path = flag_value(args, "--base-proof")?;
     let theorem = flag_value(args, "--theorem")?;
-    if theorem != CORRESPONDENCE_THEOREM && theorem != BORROW_CORRESPONDENCE_THEOREM {
+    if theorem != CORRESPONDENCE_THEOREM
+        && theorem != BORROW_CORRESPONDENCE_THEOREM
+        && theorem != BORROW_LOWERING_THEOREM
+    {
         return Err(format!(
-            "expected theorem {CORRESPONDENCE_THEOREM} or {BORROW_CORRESPONDENCE_THEOREM}"
+            "expected theorem {CORRESPONDENCE_THEOREM}, {BORROW_CORRESPONDENCE_THEOREM}, or {BORROW_LOWERING_THEOREM}"
         ));
     }
     Ok(Some((read_input(Some(&base_path))?, theorem)))
@@ -132,7 +136,7 @@ fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         return Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof> [args]".into(),
         );
     }
     let mode = args[0].as_str();
@@ -200,6 +204,29 @@ fn run() -> Result<(), String> {
             "{}",
             emit_borrow_correspondence_proof(&base_proof, &manifest)
         );
+        return Ok(());
+    }
+
+    if mode == "emit-borrow-lowering-proof" {
+        let source = args
+            .get(1)
+            .ok_or_else(|| "missing source file".to_string())?;
+        let contract_path = args
+            .get(2)
+            .ok_or_else(|| "missing contract file".to_string())?;
+        let base_path = args
+            .get(3)
+            .ok_or_else(|| "missing base proof file".to_string())?;
+        let input = read_input(Some(source))?;
+        let contract_input = read_input(Some(contract_path))?;
+        let base_proof = read_input(Some(base_path))?;
+        let program = parse_program(&input)?;
+        let resolved = resolve(&program).map_err(|error| error.to_string())?;
+        let typed = check_resolved(&resolved).map_err(|error| error.to_string())?;
+        let contract = parse_contract(&contract_input).map_err(|error| error.to_string())?;
+        let manifest =
+            encode_borrow_lowering(&typed, &contract).map_err(|error| error.to_string())?;
+        print!("{}", emit_borrow_lowering_proof(&base_proof, &manifest));
         return Ok(());
     }
 
@@ -372,7 +399,7 @@ fn run() -> Result<(), String> {
         }
         "run-raw-module" => raw_execute(eval_module(&parse_module(&input)?)),
         _ => Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof> [args]".into(),
         ),
     }
 }
