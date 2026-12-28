@@ -13,6 +13,7 @@ tipo program.
 `AnttBinding` contains:
 
 - Typed IR digest;
+- Effect IR digest;
 - Ownership IR digest;
 - specification digest;
 - coverage digest;

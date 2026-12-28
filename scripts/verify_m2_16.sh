@@ -87,7 +87,7 @@ import json
 import sys
 
 receipt = json.loads(sys.argv[1])
-assert receipt["admitted"] == 996, receipt
+assert receipt["admitted"] == 1079, receipt
 assert receipt["rejected"] == 0, receipt
 assert receipt["holes"] == 0, receipt
 assert receipt["theorem_name"] == "programCorrectSemanticSafety", receipt
@@ -105,7 +105,7 @@ import json
 import sys
 
 receipt = json.loads(sys.argv[1])
-assert receipt["admitted"] == 996, receipt
+assert receipt["admitted"] == 1079, receipt
 assert receipt["rejected"] == 0, receipt
 assert receipt["holes"] == 0, receipt
 assert receipt["theorem_name"] == "tClosedRunSafe", receipt
@@ -123,7 +123,7 @@ import json
 import sys
 
 receipt = json.loads(sys.argv[1])
-assert receipt["admitted"] == 996, receipt
+assert receipt["admitted"] == 1079, receipt
 assert receipt["rejected"] == 0, receipt
 assert receipt["holes"] == 0, receipt
 assert receipt["theorem_name"] == "proofCoreRunSafe", receipt
@@ -142,7 +142,7 @@ import json
 import sys
 
 receipt = json.loads(sys.argv[1])
-assert receipt["admitted"] == 996, receipt
+assert receipt["admitted"] == 1079, receipt
 assert receipt["rejected"] == 0, receipt
 assert receipt["holes"] == 0, receipt
 assert receipt["theorem_name"] == "functionContractSemanticSafety", receipt
@@ -182,7 +182,7 @@ import sys
 
 shape = sys.argv[1]
 receipt = json.loads(sys.argv[2])
-assert receipt["admitted"] == 1005, (shape, receipt)
+assert receipt["admitted"] == 1088, (shape, receipt)
 assert receipt["rejected"] == 0, (shape, receipt)
 assert receipt["holes"] == 0, (shape, receipt)
 assert receipt["theorem_name"] == "tipoSemanticSafety", (shape, receipt)
@@ -206,7 +206,7 @@ import sys
 
 shape = sys.argv[1]
 receipt = json.loads(sys.argv[2])
-assert receipt["admitted"] == 1001, (shape, receipt)
+assert receipt["admitted"] == 1084, (shape, receipt)
 assert receipt["rejected"] == 0, (shape, receipt)
 assert receipt["holes"] == 0, (shape, receipt)
 assert receipt["theorem_name"] == "tipoBorrowSemanticSafety", (shape, receipt)
@@ -227,7 +227,7 @@ import sys
 
 shape = sys.argv[1]
 receipt = json.loads(sys.argv[2])
-assert receipt["admitted"] == 1007, (shape, receipt)
+assert receipt["admitted"] == 1090, (shape, receipt)
 assert receipt["rejected"] == 0, (shape, receipt)
 assert receipt["holes"] == 0, (shape, receipt)
 assert receipt["theorem_name"] == "tipoBorrowLowerSemanticSafety", (shape, receipt)
@@ -248,7 +248,7 @@ import json
 import sys
 
 receipt = json.loads(sys.argv[1])
-assert receipt["admitted"] == 1007, receipt
+assert receipt["admitted"] == 1090, receipt
 assert receipt["rejected"] == 0, receipt
 assert receipt["holes"] == 0, receipt
 assert receipt["theorem_name"] == "tipoBorrowLowerSemanticSafety", receipt
@@ -302,7 +302,7 @@ assert binding["typed_ir_digest"] == cert["typed_ir_digest"] == verify["typed_ir
 assert binding["ownership_ir_digest"] == cert["ownership_ir_digest"] == verify["ownership_ir_digest"]
 assert binding["specification_digest"] == cert["specification_digest"]
 assert binding["coverage_digest"] == cert["coverage_digest"] == verify["coverage_digest"]
-assert binding["receipt"]["admitted"] == 1005
+assert binding["receipt"]["admitted"] == 1088
 assert binding["receipt"]["rejected"] == 0
 assert binding["receipt"]["holes"] == 0
 assert verify["specification_satisfied"] is True
@@ -346,7 +346,7 @@ assert binding["typed_ir_digest"] == cert["typed_ir_digest"] == verify["typed_ir
 assert binding["ownership_ir_digest"] == cert["ownership_ir_digest"] == verify["ownership_ir_digest"]
 assert binding["specification_digest"] == cert["specification_digest"]
 assert binding["coverage_digest"] == cert["coverage_digest"] == verify["coverage_digest"]
-assert binding["receipt"]["admitted"] == 1001
+assert binding["receipt"]["admitted"] == 1084
 assert binding["receipt"]["rejected"] == 0
 assert binding["receipt"]["holes"] == 0
 assert verify["specification_satisfied"] is True
@@ -390,7 +390,7 @@ assert binding["typed_ir_digest"] == cert["typed_ir_digest"] == verify["typed_ir
 assert binding["ownership_ir_digest"] == cert["ownership_ir_digest"] == verify["ownership_ir_digest"]
 assert binding["specification_digest"] == cert["specification_digest"]
 assert binding["coverage_digest"] == cert["coverage_digest"] == verify["coverage_digest"]
-assert binding["receipt"]["admitted"] == 1007
+assert binding["receipt"]["admitted"] == 1090
 assert binding["receipt"]["rejected"] == 0
 assert binding["receipt"]["holes"] == 0
 assert verify["specification_satisfied"] is True
@@ -417,7 +417,7 @@ import json
 import sys
 
 receipt = json.loads(sys.argv[1])
-assert receipt["admitted"] == 1011, receipt
+assert receipt["admitted"] == 1094, receipt
 assert receipt["rejected"] == 0, receipt
 assert receipt["holes"] == 0, receipt
 assert receipt["theorem_name"] == "tipoProofRunCorrect", receipt

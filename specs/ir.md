@@ -3,7 +3,7 @@
 ## Pipeline
 
 ```text
-Scheme Datum → Surface AST → Resolved AST → Typed Core → Ownership IR
+Scheme Datum → Surface AST → Resolved AST → Typed Core → Effect IR → Ownership IR
 ```
 
 M1.0 implements these three Rust IRs. It does not yet add functions, closures,
@@ -50,6 +50,18 @@ enum Ownership {
 Ownership propagates through `if`, `begin`, `let`, and `with-borrow`. The
 checker no longer decides whether a Handle is owned by matching Surface AST
 constructors.
+
+## Effect IR
+
+`EffectIr` is derived from authoritative Typed Core as a conservative
+may-summary with seven flags: allocation, move, delete, drop, borrow start,
+borrow end, and borrow read. `Let`, non-tail `Begin`, `Lambda`, and `Apply`
+conservatively include possible cleanup. Modules union declaration summaries in
+source order with the body summary.
+
+The digest is domain-separated as `tipo-effect-ir/v2`. Expression and module
+certificate v2 carry this digest, and `SemanticSafety` requires the observed
+trace to be covered by the summary. See `specs/effect-ir.md`.
 
 ## Identity separation
 

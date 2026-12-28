@@ -1,4 +1,4 @@
-# M2.22 proof interface
+# M2.23 proof interface
 
 ## Top-level checker interface
 
@@ -168,13 +168,13 @@ AnTT checks the concrete evidence. The Rust bridge, witness recorder, proof
 emitter, byte-equality checker, module execution semantics, global environments,
 cross-declaration calls, and direct Rust correctness remain tested or deferred.
 
-## M2.19–M2.22 checker, evaluator, run, and failure reflection
+## M2.19–M2.23 checker, evaluator, run, failure, and effect reflection
 
 `specs/checker-evaluator-correctness.md`,
 `specs/control-flow-run-reflection.md`,
-`specs/failure-inference-completeness.md`, and `specs/error-relation.md`
-define executable AnTT functions `tInfer`, `tStepF`, and `tRunF`, plus the
-independent `TStepFails` relation.
+`specs/failure-inference-completeness.md`, `specs/error-relation.md`, and
+`specs/effect-ir.md` define executable AnTT functions `tInfer`, `tStepF`, and
+`tRunF`, plus the independent `TStepFails` and `EffectSafe` relations.
 
 ```text
 tInferSound :
@@ -223,6 +223,32 @@ tStepFStuckComplete :
 for unbound lookup, slot classification, liveness, allocation/loan freshness,
 let/if mismatch, and malformed continuation context. `te-unsupported` has no
 constructor. `tipoProofCoreErrorReflection` packages both directions.
+
+## M2.23 effect coverage
+
+```text
+tStepsEffectSafe :
+  TSteps config events final →
+  EffectSafe (effectSummaryOfConfig config) (liftEvents events)
+
+tClosedRunEffectSafe :
+  TSteps (tc-eval nil expr bInitial nil) events final →
+  EffectSafe (effectSummaryOfExpr expr) (liftEvents events)
+
+effectCommitmentSound :
+  CommittedEffectSafety commitment expr result summary effectEvents →
+  EffectSafe summary effectEvents
+```
+
+`EffectSummary` is a conservative seven-flag may-summary for allocation, move,
+delete, drop, borrow start/end, and borrow read. `EffectSafe` accepts only
+accounted internal events; `external-event` has no safety constructor. The
+proof uses one-step event coverage plus continuation-summary coverage and
+induction over `TSteps`.
+
+The Rust `EffectIr` uses the same conservative summary for the current Typed
+Core fragment. Expression and module certificates v2 bind its domain-separated
+digest, and `SemanticSafety` includes `effect_safe`.
 
 ## M0.2 theorem
 
@@ -298,7 +324,9 @@ adds AnTT-encoded checker and primitive-evaluator reflection. M2.20 completes
 step reflection and adds successful run-recorder reflection. M2.21 adds
 inference completeness/none-rejection and complete done/stuck/limit run
 reflection. M2.22 adds the independent failure relation and exact stuck-error
-reflection. None of these results prove the Rust generator, recorder,
+reflection. M2.23 adds conservative effect summaries, exact internal-event
+coverage, and Effect IR digest binding through certificates and erasure. None
+of these results prove the Rust generator, recorder,
 interpreter, derivation checker, contract checker, Typed Core-to-ProofExpr
 bridge, module execution semantics, C backend erasure, the macro expander, code
 generation, the external AnTT facade, or full-language canonical correspondence.

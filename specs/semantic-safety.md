@@ -16,12 +16,13 @@ validated trace, contract report, and certificate report.
 
 ## SemanticSafety
 
-`derive_semantic_safety` projects four properties from `ProgramCorrect`:
+`derive_semantic_safety` projects five properties from `ProgramCorrect`:
 
 - `trace_safe`;
 - `runtime_type_safe`;
 - `terminal_resources_match`;
-- `specification_satisfied`.
+- `specification_satisfied`;
+- `effect_safe`.
 
 `SemanticSafety::all()` is their conjunction. This projection is executable and
 tested; it is not itself a proof.
@@ -31,6 +32,7 @@ tested; it is not itself a proof.
 `ErasedProgram` contains only computational commitments:
 
 - Typed IR digest;
+- Effect IR digest;
 - Ownership IR digest;
 - specification digest;
 - evaluation-outcome digest.

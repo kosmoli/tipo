@@ -120,3 +120,5 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-114 | Rust boundary tests pin 1023-transition success, 1024-transition limit, initial-Done success, and stuck precedence on the last permitted iteration. |
 | ADR-115 | M2.22 introduces independent `TStepFails` semantics and proves exact stuck-error reflection in both directions. |
 | ADR-116 | Failure reflection is unconditional over raw configurations; `te-unsupported` has no relation constructor, and guard order and zero payloads are preserved. |
+| ADR-117 | M2.23 uses a conservative seven-flag effect summary for the closed internal resource-event fragment; IO/ST semantics remain deferred. |
+| ADR-118 | Expression and module certificates move to v2 and bind a domain-separated Effect IR digest through checking, AnTT binding, semantic safety, and erasure. |

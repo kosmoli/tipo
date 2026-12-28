@@ -1,6 +1,6 @@
-# M2.22 trust model
+# M2.23 trust model
 
-Trusted in M2.22:
+Trusted in M2.23:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -51,6 +51,7 @@ Not yet trusted or implemented:
 
 - direct correctness of the Rust checker/evaluator with respect to the AnTT
   specification;
+- IO/ST effect typing, action ordering, `runST`, regions, and external effects;
 - source-to-IR correctness for the full language;
 - infinite-domain quantified function contracts;
 - full module execution semantics and sequential global-environment correctness;
@@ -77,7 +78,9 @@ AnTT-encoded `tInfer` and primitive `tStepF`; M2.20 completes step reflection
 and adds successful run-recorder reflection. M2.21 adds inference
 completeness/none-rejection and complete done/stuck/limit run reflection. M2.22
 adds the independent `TStepFails` relation and exact stuck-error soundness and
-completeness. The Rust `proof_core` mirror is tested against an independent
+completeness. M2.23 adds conservative effect summaries and proves that every
+encoded `TSteps` run emits only events accounted for by its summary. The Rust
+`proof_core` mirror is tested against an independent
 oracle, not directly verified. The M2.13 derivation, contract, erasure, AnTT
 facade, receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,

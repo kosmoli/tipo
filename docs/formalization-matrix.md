@@ -1,4 +1,4 @@
-# M2.22 formalization matrix
+# M2.23 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -33,12 +33,14 @@
 | Proof-core single-step evaluator reflection | Proved + tested | AnTT `tStepFSound` and `tStepFComplete`; completeness requires `TStateWellFormed` |
 | Proof-core run recorder reflection | Proved + tested | `tRunFSound`, `tRunFCompleteRecorded`, `tRunFComputedStuck`, `tRunFComputedLimit`, and `tRunFComplete` cover done/stuck/limit |
 | Proof-core failure relation | Proved + tested | `TStepFails`, `tStepFStuckSound`, and `tStepFStuckComplete` prove exact stuck-error reflection over raw configurations |
-| Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract checks |
+| Effect IR and event coverage | Proved + tested | `EffectSummary`, `EffectSafe`, `tStepsEffectSafe`, and `tClosedRunEffectSafe`; Rust inference/digest/coverage tests |
+| Certificate v2 effect binding | Tested | Expression/module certificates, reports, AnTT bindings, and erasure carry `effect_ir_digest`; theorem labels are validated |
+| Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract/effect checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
 | AnTT cache isolation | Tested | Repeated invocations use distinct cache directories |
 | AnTT receipt verification | Tested | Re-running the facade must reproduce the exact receipt |
-| AnTT receipt binding | Tested | Binding digests must match authoritative Typed/Ownership/spec/coverage commitments |
+| AnTT receipt binding | Tested | Binding digests must match authoritative Typed/Effect/Ownership/spec/coverage commitments |
 | Bound-certificate facade bypass rejection | Tested | Base verify and erasure reject certificates carrying an AnTT binding |
 | Canonical resource-fragment correspondence | Proved + tested | Generated `tipoCovered`/`tipoSemanticSafety` checked by AnTT; Rust regeneration tested |
 | Nested let/begin correspondence | Proved + tested | Recursive context/state encoder; nested cleanup, shadowing, indexed move/delete, and accounting checked by AnTT |
@@ -81,13 +83,16 @@ soundness of AnTT-encoded `tInfer` and primitive `tStepF`. M2.20 completes step
 reflection and adds successful run-recorder reflection. M2.21 adds inference
 completeness/none-rejection and complete done/stuck/limit run reflection. M2.22
 adds the independent `TStepFails` relation and exact stuck-error soundness and
-completeness. The Rust `proof_core` mirror, recorder, generator, Typed Core
+completeness. M2.23 adds conservative effect summaries, proves exact
+internal-event coverage for every encoded `TSteps` run, and binds Effect IR
+digests through certificate v2 and erasure. The Rust `proof_core` mirror,
+recorder, generator, Typed Core
 bridge, and module proof emitter are tested, not proved.
 M2.13 adds canonical nested resource
 correspondence, borrow-trace safety, structural borrow lowering, borrow result
 liveness, general accounting preservation, and total raw borrow execution, but
 does not prove the Rust resolver, checker, Ownership IR lowering, coverage
 checker, derivation checker, contract checker, erasure checker, external facade,
-direct Rust correctness, unbounded termination, full-language correspondence,
-Lambda/Apply or module execution semantics, infinite-domain contracts, or
-backend.
+direct Rust correctness, IO/ST effect semantics, unbounded termination,
+full-language correspondence, Lambda/Apply or module execution semantics,
+infinite-domain contracts, or backend.

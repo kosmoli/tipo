@@ -1,4 +1,4 @@
-# M2.13 certificate and derivation checker
+# M2.23 certificate and derivation checker
 
 ## Trust model
 
@@ -11,6 +11,8 @@ Core and external contract:
 
 ```text
 typed digest
+canonical Effect IR
+Effect IR digest
 canonical Ownership IR
 cleanup coverage
 Ownership IR digest
@@ -37,6 +39,7 @@ struct Certificate {
     specification_name: String,
     specification_digest: Digest,
     typed_ir_digest: Digest,
+    effect_ir_digest: Digest,
     ownership_ir_digest: Digest,
     coverage_digest: Digest,
     env: Env,
@@ -46,7 +49,11 @@ struct Certificate {
 ```
 
 `ProofObligation` contains `WellTyped`, `OwnershipSafe`, `BorrowSafe`,
-`EffectSafe`, `LoweringCovered`, and `Satisfies`.
+`EffectSafe`, `LoweringCovered`, and `Satisfies`. M2.23 moves the expression
+certificate to version 2 and the theorem label to `DerivationCorrect/2`.
+`EffectSafe` is no longer only a label: the checker recomputes the conservative
+`EffectIr` from authoritative Typed Core and compares its domain-separated
+digest. See `specs/effect-ir.md`.
 
 ## Generator
 
@@ -56,6 +63,7 @@ struct Certificate {
 - omitted-drop lowering;
 - tampered lowering;
 - forged coverage digest;
+- tampered Effect IR digest;
 - wrong environment;
 - missing obligation.
 
@@ -70,12 +78,14 @@ The generator is never consulted by the checker.
 3. specification name mismatch;
 4. specification digest mismatch;
 5. missing, duplicate, or unexpected proof obligations;
-6. Typed IR digest mismatch;
-7. canonical coverage failure;
-8. Ownership IR digest mismatch;
-9. coverage digest mismatch;
-10. execution validation failure;
-11. contract satisfaction failure.
+6. theorem-label mismatch;
+7. Typed IR digest mismatch;
+8. Effect IR digest mismatch;
+9. canonical coverage failure;
+10. Ownership IR digest mismatch;
+11. coverage digest mismatch;
+12. execution validation failure;
+13. contract satisfaction failure.
 
 A successful report states `specification_bound=true` and
 `specification_satisfied=true`. Satisfaction is currently limited to closed

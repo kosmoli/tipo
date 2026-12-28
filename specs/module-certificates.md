@@ -67,6 +67,8 @@ byte-compatible. New domain-separated digests are used for module artifacts:
   target names, embedded contract digests, and body contract digest;
 - `named_typed_module_digest`: source declaration name, fresh binder, type, and
   typed value in source order, plus the typed body;
+- `effect_ir_digest`: conservative union of declaration and body effect
+  summaries;
 - `ownership_module_digest`: canonical `OwnedProgram`;
 - `coverage_digest`: existing module coverage report digest;
 - `computational_digest`: existing canonical full-module outcome digest.
@@ -85,6 +87,7 @@ version
 specification_name
 specification_digest
 typed_ir_digest
+effect_ir_digest
 ownership_ir_digest
 coverage_digest
 computational_digest
@@ -93,14 +96,16 @@ obligations
 theorem
 ```
 
-The obligation set is the existing required set, including `Satisfies`. The
-checker regenerates every commitment from source and the external module
-contract, compares all fields, and only then returns `ModuleCorrect`.
+The obligation set is the existing required set, including `Satisfies`. M2.23
+moves the module certificate to version 2 and the theorem label to
+`ModuleDerivationCorrect/2`. The checker regenerates every commitment from
+source and the external module contract, compares all fields, and only then
+returns `ModuleCorrect`.
 
-Erasure retains only module, specification, Ownership IR, coverage, and
-computational digests. It repeats the complete pipeline with fresh binding and
-requires identical digests, body trace/result/terminal state, and declaration
-contract outcomes.
+Erasure retains only module, specification, Effect IR, Ownership IR, coverage,
+and computational digests. It repeats the complete pipeline with fresh binding
+and requires identical digests, body trace/result/terminal state, and
+declaration contract outcomes.
 
 ## CLI
 
