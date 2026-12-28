@@ -1,4 +1,4 @@
-# M2.19 proof-core checker/evaluator correctness
+# M2.19 proof-core checker/primitive-evaluator correctness
 
 ## Purpose
 
@@ -12,8 +12,9 @@ The relation is:
   algorithm;
 - `tStepF` is an AnTT total transcription of `proof_core::step`;
 - `tInfer` is sound and complete with respect to `THasType`;
-- `tStepF` is sound and complete with respect to `TStep`, with state
-  well-formedness required for completeness;
+- `tStepF` is sound with respect to `TStep` for the primitive evaluator forms;
+- primitive completeness is exercised by concrete reflection probes, while the
+  general primitive-completeness theorem remains deferred;
 - an independent Rust oracle differentially tests the real `proof_core`
   implementation against separately written semantics.
 
@@ -37,9 +38,10 @@ rules, including readable variables, let annotation checks, branch type equality
 owned move/delete, borrowed-owner marking, and borrow escape rejection.
 
 `TStepResult` is either `ts-step events next` or `ts-stuck error`.
-`tStepF : TConfig → TStepResult` is total and mirrors the Rust single-step
-machine, including context lookup, resource/loan guards, cleanup, continuation
-return, and exact event order.
+`tStepF : TConfig → TStepResult` is total. Its successful cases cover the
+primitive evaluator forms: literals, allocation, variable lookup, move, delete,
+and read. Control-flow entry and all continuation returns are represented as
+`ts-stuck te-unsupported`; they are not claimed by the reflection theorem.
 
 ## Theorems
 
@@ -51,13 +53,13 @@ THasType ctx expr ty          ->  tInfer ctx expr = to-some ty
 tInfer ctx expr = to-none     ->  THasType ctx expr ty -> bottom
 ```
 
-Single-step evaluation:
+Primitive single-step evaluation:
 
 ```text
 tStepF c = ts-step events next       ->  TStep c events next
-TStateWellFormed (tConfigState c) ->
-TStep c events next                 ->  tStepF c = ts-step events next
 ```
+
+General primitive completeness and continuation reflection are deferred.
 
 Concrete reflection probes cover a unit step, a bad delete, a valid delete, and
 a borrow/read step. Proof-source mutations replace the reflection theorems with
@@ -90,6 +92,8 @@ The following remain deferred:
 
 - direct correctness of Rust source, `u64`/`Vec` representation, or memory behavior;
 - `config_has_type` and continuation-stack reflection;
+- general primitive-step completeness and all control-flow/continuation step
+  reflection;
 - full `run` recorder reflection and unbounded termination;
 - Typed Core resolver/checker/lowering/evaluator correspondence;
 - raw fault totality, terminal accounting, modules, effects, and backend artifacts.

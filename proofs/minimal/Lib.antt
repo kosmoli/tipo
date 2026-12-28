@@ -5181,3 +5181,652 @@ tInferDeleteRefl :
   Id (TOption TType) (tInfer (cons tb-owned nil) (t-delete zero)) (to-some tt-unit)
 unfolding tInfer tBindingAt tOwnedB tTypeBoolCase tOptionBind
 tInferDeleteRefl = Prim.refl
+
+-- M2.19 primitive single-step evaluator reflection.
+data TStepError : Type 0 where
+  te-already-done : TStepError
+  te-unbound : Nat → TStepError
+  te-expected-move : Nat → TStepError
+  te-expected-owned : Nat → TStepError
+  te-expected-borrow : Nat → TStepError
+  te-dead-resource : Nat → TStepError
+  te-duplicate-resource : Nat → TStepError
+  te-active-loan : Nat → TStepError
+  te-unknown-loan : Nat → TStepError
+  te-unsupported : TStepError
+
+data TStepResult : Type 0 where
+  ts-step : List BEvent → TConfig → TStepResult
+  ts-stuck : TStepError → TStepResult
+
+tAndB : BBool → BBool → BBool
+tAndB b-true second = second
+tAndB b-false second = b-false
+
+tOrB : BBool → BBool → BBool
+tOrB b-true second = b-true
+tOrB b-false second = second
+
+tNotB : BBool → BBool
+tNotB b-true = b-false
+tNotB b-false = b-true
+
+tNatEqB : Nat → Nat → BBool
+tNatEqB zero zero = b-true
+tNatEqB zero (suc second) = b-false
+tNatEqB (suc first) zero = b-false
+tNatEqB (suc first) (suc second) = tNatEqB first second
+
+tLiveB : Nat → BState → BBool
+tLiveB id state =
+  tAndB (memB id state.allocated) (tNotB (memB id state.deleted))
+
+tNoActiveLoanB : Nat → List Loan → BBool
+tNoActiveLoanB id nil = b-true
+tNoActiveLoanB id (cons (mk-loan resource loan) rest) =
+  tAndB (tNotB (tNatEqB id resource)) (tNoActiveLoanB id rest)
+
+tLoanActiveB : Nat → List Loan → BBool
+tLoanActiveB id nil = b-false
+tLoanActiveB id (cons (mk-loan resource loan) rest) =
+  tOrB (tNatEqB id loan) (tLoanActiveB id rest)
+
+tDuplicateAllocB : Nat → BState → BBool
+tDuplicateAllocB id state =
+  tOrB (memB id state.allocated) (memB id state.deleted)
+
+tStepBoolCase : BBool → TStepResult → TStepResult → TStepResult
+tStepBoolCase b-true onTrue onFalse = onTrue
+tStepBoolCase b-false onTrue onFalse = onFalse
+
+tVarSlotF : TSlot → List TSlot → BState → List TCont → TStepResult
+tVarSlotF ts-unit ctx state kont =
+  ts-step nil (tc-done ctx tv-unit state kont)
+tVarSlotF (ts-bool value) ctx state kont =
+  ts-step nil (tc-done ctx (tv-bool value) state kont)
+tVarSlotF (ts-int value) ctx state kont =
+  ts-step nil (tc-done ctx (tv-int value) state kont)
+tVarSlotF (ts-owned id) ctx state kont = ts-stuck (te-expected-move zero)
+tVarSlotF (ts-borrowed-owner id) ctx state kont = ts-stuck (te-expected-move zero)
+tVarSlotF (ts-moved id) ctx state kont = ts-stuck (te-expected-move zero)
+tVarSlotF (ts-deleted id) ctx state kont = ts-stuck (te-expected-move zero)
+tVarSlotF (ts-borrowed resource loan) ctx state kont =
+  ts-stuck (te-expected-borrow zero)
+
+tSlotAt : Nat → List TSlot → TOption TSlot
+tSlotAt zero (cons slot rest) = to-some slot
+tSlotAt (suc index) (cons slot rest) = tSlotAt index rest
+tSlotAt index nil = to-none
+
+tStepOptionBindErr :
+  {A : Type 0} → TStepError → TOption A → (A → TStepResult) → TStepResult
+tStepOptionBindErr error to-none next = ts-stuck error
+tStepOptionBindErr error (to-some value) next = next value
+
+tVarF : List TSlot → Nat → BState → List TCont → TStepResult
+tVarF ctx index state kont =
+  tStepOptionBindErr (te-unbound index) (tSlotAt index ctx)
+    (λ slot. tVarSlotF slot ctx state kont)
+
+tMoveSlotF :
+  Nat → TSlot → List TSlot → BState → List TCont → TStepResult
+tMoveSlotF index (ts-owned id) ctx state kont =
+  tStepBoolCase (tLiveB id state)
+    (ts-step nil
+      (tc-done (tSetAt TSlot index (ts-moved id) ctx) (tv-handle id) state kont))
+    (ts-stuck (te-dead-resource id))
+tMoveSlotF index slot ctx state kont = ts-stuck (te-expected-owned index)
+
+tMoveF : List TSlot → Nat → BState → List TCont → TStepResult
+tMoveF ctx index state kont =
+  tStepOptionBindErr (te-unbound index) (tSlotAt index ctx)
+    (λ slot. tMoveSlotF index slot ctx state kont)
+
+tDeleteSlotF :
+  Nat → TSlot → List TSlot → BState → List TCont → TStepResult
+tDeleteSlotF index (ts-owned id) ctx state kont =
+  tStepBoolCase (tLiveB id state)
+    (tStepBoolCase (tNoActiveLoanB id state.active)
+      (ts-step (cons (resource-event (ev-delete id)) nil)
+        (tc-done (tSetAt TSlot index (ts-deleted id) ctx) tv-unit
+          (record state { deleted = cons id state.deleted }) kont))
+      (ts-stuck (te-active-loan id)))
+    (ts-stuck (te-dead-resource id))
+tDeleteSlotF index slot ctx state kont = ts-stuck (te-expected-owned index)
+
+tDeleteF : List TSlot → Nat → BState → List TCont → TStepResult
+tDeleteF ctx index state kont =
+  tStepOptionBindErr (te-unbound index) (tSlotAt index ctx)
+    (λ slot. tDeleteSlotF index slot ctx state kont)
+
+tReadSlotF :
+  Nat → TSlot → List TSlot → BState → List TCont → TStepResult
+tReadSlotF index (ts-borrowed resource loan) ctx state kont =
+  tStepBoolCase (tLiveB resource state)
+    (tStepBoolCase (tLoanActiveB loan state.active)
+      (ts-step (cons (borrow-read resource loan) nil)
+        (tc-done ctx tv-unit state kont))
+      (ts-stuck (te-unknown-loan loan)))
+    (ts-stuck (te-dead-resource resource))
+tReadSlotF index slot ctx state kont = ts-stuck (te-expected-borrow index)
+
+tReadF : List TSlot → Nat → BState → List TCont → TStepResult
+tReadF ctx index state kont =
+  tStepOptionBindErr (te-unbound index) (tSlotAt index ctx)
+    (λ slot. tReadSlotF index slot ctx state kont)
+
+tStepF : TConfig → TStepResult
+tStepF (tc-eval ctx t-unit state kont) =
+  ts-step nil (tc-done ctx tv-unit state kont)
+tStepF (tc-eval ctx (t-bool value) state kont) =
+  ts-step nil (tc-done ctx (tv-bool value) state kont)
+tStepF (tc-eval ctx (t-int value) state kont) =
+  ts-step nil (tc-done ctx (tv-int value) state kont)
+tStepF (tc-eval ctx t-new state kont) =
+  tStepBoolCase (tDuplicateAllocB state.nextId state)
+    (ts-stuck (te-duplicate-resource state.nextId))
+    (ts-step (cons (resource-event (ev-allocate state.nextId)) nil)
+      (tc-done ctx (tv-handle state.nextId)
+        (record state {
+          nextId = suc state.nextId;
+          allocated = cons state.nextId state.allocated;
+        }) kont))
+tStepF (tc-eval ctx (t-var index) state kont) =
+  tVarF ctx index state kont
+tStepF (tc-eval ctx (t-move index) state kont) =
+  tMoveF ctx index state kont
+tStepF (tc-eval ctx (t-delete index) state kont) =
+  tDeleteF ctx index state kont
+tStepF (tc-eval ctx (t-read index) state kont) =
+  tReadF ctx index state kont
+tStepF (tc-eval ctx (t-let ty value body) state kont) = ts-stuck te-unsupported
+tStepF (tc-eval ctx (t-begin first second) state kont) = ts-stuck te-unsupported
+tStepF (tc-eval ctx (t-if cond thenExpr elseExpr) state kont) =
+  ts-stuck te-unsupported
+tStepF (tc-eval ctx (t-with-borrow owner body) state kont) =
+  ts-stuck te-unsupported
+tStepF (tc-done ctx value state nil) = ts-stuck te-already-done
+tStepF (tc-done ctx value state (cons cont rest)) = ts-stuck te-unsupported
+
+tNatEqBSuc :
+  {first second : Nat} → NatEq first second → NatEq (suc first) (suc second)
+tNatEqBSuc eq-refl = eq-refl
+
+tNatEqBTrue :
+  {first second : Nat} →
+  Id BBool (tNatEqB first second) b-true → NatEq first second
+unfolding tNatEqB
+tNatEqBTrue {first = zero} {second = zero} h = eq-refl
+tNatEqBTrue {first = zero} {second = suc second} h = elim h [ ]
+tNatEqBTrue {first = suc first} {second = zero} h = elim h [ ]
+tNatEqBTrue {first = suc first} {second = suc second} h =
+  tNatEqBSuc (tNatEqBTrue h)
+
+tNatEqBFalse :
+  {first second : Nat} →
+  Id BBool (tNatEqB first second) b-false → NatEq first second → ⊥
+unfolding tNatEqB
+tNatEqBFalse {first = zero} {second = zero} h eq = elim h [ ]
+tNatEqBFalse {first = zero} {second = suc second} h eq = elim eq [ ]
+tNatEqBFalse {first = suc first} {second = zero} h eq = elim eq [ ]
+tNatEqBFalse {first = suc first} {second = suc second} h eq =
+  tNatEqBFalse {first = first} {second = second} h (eqSucInj eq)
+
+tAndBTrue :
+  {first second : BBool} →
+  Id BBool (tAndB first second) b-true →
+  Id BBool first b-true × Id BBool second b-true
+unfolding tAndB
+tAndBTrue {first = b-true} {second = b-true} h = (Prim.refl, h)
+tAndBTrue {first = b-true} {second = b-false} h = elim h [ ]
+tAndBTrue {first = b-false} h = elim h [ ]
+
+tOrBFalse :
+  {first second : BBool} →
+  Id BBool (tOrB first second) b-false →
+  Id BBool first b-false × Id BBool second b-false
+unfolding tOrB
+tOrBFalse {first = b-true} h = elim h [ ]
+tOrBFalse {first = b-false} {second = b-true} h = elim h [ ]
+tOrBFalse {first = b-false} {second = b-false} h = (Prim.refl, h)
+
+tNotBTrue :
+  {value : BBool} → Id BBool (tNotB value) b-true → Id BBool value b-false
+unfolding tNotB
+tNotBTrue {value = b-true} h = elim h [ ]
+tNotBTrue {value = b-false} h = Prim.refl
+
+tNotBFalse :
+  {value : BBool} → Id BBool (tNotB value) b-false → Id BBool value b-true
+unfolding tNotB
+tNotBFalse {value = b-true} h = Prim.refl
+tNotBFalse {value = b-false} h = elim h [ ]
+
+tMemBTrueCons :
+  {id x : Nat} {xs : List Nat} →
+  (dec : EqDec id x) →
+  (Id BBool (memB id xs) b-true → Mem id xs) →
+  Id BBool (memBCons dec (memB id xs)) b-true →
+  Mem id (cons x xs)
+unfolding memBCons eqDec
+tMemBTrueCons eq-yes ih h = mem-head
+tMemBTrueCons (eq-no neq) ih h = mem-tail (ih h)
+
+tMemBTrueSound :
+  {id : Nat} {xs : List Nat} →
+  Id BBool (memB id xs) b-true → Mem id xs
+unfolding memB memBCons
+tMemBTrueSound {id = id} {xs = nil} h = elim h [ ]
+tMemBTrueSound {id = id} {xs = cons x xs} h =
+  tMemBTrueCons (eqDec id x) (λ tail. tMemBTrueSound tail) h
+
+tMemTailNe :
+  {id x : Nat} {xs : List Nat} →
+  (NatEq id x → ⊥) → Mem id (cons x xs) → Mem id xs
+tMemTailNe neq mem-head = elim (neq eq-refl) [ ]
+tMemTailNe neq (mem-tail mem) = mem
+
+tMemBFalseCons :
+  {id x : Nat} {xs : List Nat} →
+  (dec : EqDec id x) →
+  NotMem id xs →
+  Id BBool (memBCons dec (memB id xs)) b-false →
+  NotMem id (cons x xs)
+unfolding memBCons
+tMemBFalseCons eq-yes notMem h = elim h [ ]
+tMemBFalseCons {id = id} {x = x} {xs = xs} (eq-no neq) notMem h =
+  λ memCons. notMem (tMemTailNe neq memCons)
+
+tMemBFalseTailDec :
+  {id x : Nat} {xs : List Nat} →
+  (dec : EqDec id x) →
+  Id BBool (memBCons dec (memB id xs)) b-false →
+  Id BBool (memB id xs) b-false
+unfolding memBCons
+tMemBFalseTailDec eq-yes h = elim h [ ]
+tMemBFalseTailDec (eq-no neq) h = h
+
+tMemBFalseSound :
+  {id : Nat} {xs : List Nat} →
+  Id BBool (memB id xs) b-false → NotMem id xs
+unfolding memB memBCons
+tMemBFalseSound {id = id} {xs = nil} h = λ mem. elim mem [ ]
+tMemBFalseSound {id = id} {xs = cons x xs} h =
+  let tailEq = tMemBFalseTailDec (eqDec id x) h in
+  tMemBFalseCons (eqDec id x) (tMemBFalseSound tailEq) h
+
+tLiveBSound :
+  {id : Nat} {state : BState} →
+  Id BBool (tLiveB id state) b-true → BLive id state
+unfolding tLiveB
+tLiveBSound {id = id} {state = state} h =
+  let parts = tAndBTrue h in
+  (tMemBTrueSound parts.0,
+    tMemBFalseSound (tNotBTrue parts.1))
+
+tDuplicateAllocBFalse :
+  {id : Nat} {state : BState} →
+  Id BBool (tDuplicateAllocB id state) b-false →
+  NotMem id state.allocated × NotMem id state.deleted
+unfolding tDuplicateAllocB
+tDuplicateAllocBFalse {id = id} {state = state} h =
+  let parts = tOrBFalse h in
+  (tMemBFalseSound parts.0, tMemBFalseSound parts.1)
+
+tNoActiveLoanBSound :
+  {id : Nat} {loans : List Loan} →
+  Id BBool (tNoActiveLoanB id loans) b-true → NoActiveLoan id loans
+unfolding tNoActiveLoanB tAndB
+tNoActiveLoanBSound {id} {loans = nil} h = no-active-loan-nil
+tNoActiveLoanBSound {id} {loans = cons (mk-loan resource loan) rest} h =
+  let parts = tAndBTrue h in
+  no-active-loan-cons
+    (tNatEqBFalse (tNotBTrue parts.0))
+    (tNoActiveLoanBSound parts.1)
+
+tOrBTrueElim :
+  {C : Type 0} {first second : BBool} →
+  Id BBool (tOrB first second) b-true →
+  (Id BBool first b-true → C) →
+  (Id BBool second b-true → C) →
+  C
+unfolding tOrB
+tOrBTrueElim {first = b-true} h onFirst onSecond = onFirst Prim.refl
+tOrBTrueElim {first = b-false} h onFirst onSecond = onSecond h
+
+tLoanActiveBSound :
+  {id : Nat} {loans : List Loan} →
+  Id BBool (tLoanActiveB id loans) b-true → MemLoanId id loans
+unfolding tLoanActiveB tOrB
+tLoanActiveBSound {id} {loans = nil} h = elim h [ ]
+tLoanActiveBSound {id} {loans = cons (mk-loan resource loan) rest} h =
+  tOrBTrueElim h
+    (λ headEq. memLoanIdHeadOfEq (tNatEqBTrue headEq))
+    (λ tailEq. mem-loan-id-tail (tLoanActiveBSound tailEq))
+
+tStepBoolCaseInvElim :
+  {C : Type 0} {condition : BBool} {onTrue onFalse : TStepResult}
+  {events : List BEvent} {next : TConfig} →
+  Id TStepResult (tStepBoolCase condition onTrue onFalse) (ts-step events next) →
+  (Id BBool condition b-true →
+    Id TStepResult onTrue (ts-step events next) → C) →
+  (Id BBool condition b-false →
+    Id TStepResult onFalse (ts-step events next) → C) →
+  C
+unfolding tStepBoolCase
+tStepBoolCaseInvElim {condition = b-true} h onTrue onFalse =
+  onTrue Prim.refl h
+tStepBoolCaseInvElim {condition = b-false} h onTrue onFalse =
+  onFalse Prim.refl h
+
+tsStepInj :
+  {firstEvents restEvents : List BEvent} {firstNext restNext : TConfig} →
+  Id TStepResult (ts-step firstEvents firstNext) (ts-step restEvents restNext) →
+  Id (List BEvent) firstEvents restEvents × Id TConfig firstNext restNext
+tsStepInj Prim.refl = (Prim.refl, Prim.refl)
+
+tStepRespect :
+  {config : TConfig} {firstEvents restEvents : List BEvent}
+  {firstNext restNext : TConfig} →
+  Id (List BEvent) firstEvents restEvents →
+  Id TConfig firstNext restNext →
+  TStep config firstEvents firstNext →
+  TStep config restEvents restNext
+tStepRespect Prim.refl Prim.refl step = step
+
+tVarSlotFSound :
+  {original : Nat} {slot : TSlot} {ctx : List TSlot} {state : BState}
+  {kont : List TCont} {events : List BEvent} {next : TConfig} →
+  TAt TSlot original ctx slot →
+  Id TStepResult (tVarSlotF slot ctx state kont) (ts-step events next) →
+  TStep (tc-eval ctx (t-var original) state kont) events next
+unfolding tVarSlotF
+tVarSlotFSound {slot = ts-unit} {ctx} {state} {kont} at h =
+  let parts = tsStepInj h in
+  tStepRespect parts.0 parts.1 (t-step-var at t-slot-value-unit)
+tVarSlotFSound {slot = ts-bool value} {ctx} {state} {kont} at h =
+  let parts = tsStepInj h in
+  tStepRespect parts.0 parts.1 (t-step-var at t-slot-value-bool)
+tVarSlotFSound {slot = ts-int value} {ctx} {state} {kont} at h =
+  let parts = tsStepInj h in
+  tStepRespect parts.0 parts.1 (t-step-var at t-slot-value-int)
+tVarSlotFSound {slot = ts-owned id} at h = elim h [ ]
+tVarSlotFSound {slot = ts-borrowed-owner id} at h = elim h [ ]
+tVarSlotFSound {slot = ts-moved id} at h = elim h [ ]
+tVarSlotFSound {slot = ts-deleted id} at h = elim h [ ]
+tVarSlotFSound {slot = ts-borrowed resource loan} at h = elim h [ ]
+
+tSlotAtSound :
+  {index : Nat} {ctx : List TSlot} {slot : TSlot} →
+  Id (TOption TSlot) (tSlotAt index ctx) (to-some slot) →
+  TAt TSlot index ctx slot
+unfolding tSlotAt
+tSlotAtSound {index = zero} {ctx = cons head rest} {slot = slot} h =
+  tAtRespect (toSomeInj h) t-at-zero
+tSlotAtSound {index = suc index} {ctx = cons head rest} h =
+  t-at-suc (tSlotAtSound h)
+tSlotAtSound {ctx = nil} h = elim h [ ]
+
+tStepOptionBindSomeInv :
+  {A : Type 0} {error : TStepError} {option : TOption A}
+  {next : A → TStepResult} {events : List BEvent} {final : TConfig} →
+  Id TStepResult (tStepOptionBindErr error option next) (ts-step events final) →
+  (value : A) × Id (TOption A) option (to-some value) ×
+    Id TStepResult (next value) (ts-step events final)
+unfolding tStepOptionBindErr
+tStepOptionBindSomeInv {option = to-none} h = elim h [ ]
+tStepOptionBindSomeInv {option = to-some value} h = (value, Prim.refl, h)
+
+tVarFSound :
+  {ctx : List TSlot} {index : Nat} {state : BState} {kont : List TCont}
+  {events : List BEvent} {next : TConfig} →
+  Id TStepResult (tVarF ctx index state kont) (ts-step events next) →
+  TStep (tc-eval ctx (t-var index) state kont) events next
+unfolding tVarF
+tVarFSound h =
+  let inv = tStepOptionBindSomeInv h in
+  tVarSlotFSound (tSlotAtSound inv.1) inv.2
+
+tMoveOwnedFSound :
+  {original id : Nat} {ctx : List TSlot} {state : BState} {kont : List TCont}
+  {events : List BEvent} {next : TConfig} →
+  TAt TSlot original ctx (ts-owned id) →
+  Id TStepResult
+    (tStepBoolCase (tLiveB id state)
+      (ts-step nil
+        (tc-done (tSetAt TSlot original (ts-moved id) ctx) (tv-handle id) state kont))
+      (ts-stuck (te-dead-resource id)))
+    (ts-step events next) →
+  TStep (tc-eval ctx (t-move original) state kont) events next
+tMoveOwnedFSound at h =
+  tStepBoolCaseInvElim h
+    (λ liveEq stepEq.
+      let parts = tsStepInj stepEq in
+      tStepRespect parts.0 parts.1
+        (t-step-move at (tLiveBSound liveEq)))
+    (λ falseEq stuckEq. elim stuckEq [ ])
+
+tMoveSlotFSound :
+  {index : Nat} {slot : TSlot} {ctx : List TSlot} {state : BState}
+  {kont : List TCont} {events : List BEvent} {next : TConfig} →
+  TAt TSlot index ctx slot →
+  Id TStepResult (tMoveSlotF index slot ctx state kont) (ts-step events next) →
+  TStep (tc-eval ctx (t-move index) state kont) events next
+unfolding tMoveSlotF
+tMoveSlotFSound {slot = ts-owned id} at h = tMoveOwnedFSound at h
+tMoveSlotFSound {slot = ts-unit} at h = elim h [ ]
+tMoveSlotFSound {slot = ts-bool value} at h = elim h [ ]
+tMoveSlotFSound {slot = ts-int value} at h = elim h [ ]
+tMoveSlotFSound {slot = ts-borrowed-owner id} at h = elim h [ ]
+tMoveSlotFSound {slot = ts-moved id} at h = elim h [ ]
+tMoveSlotFSound {slot = ts-deleted id} at h = elim h [ ]
+tMoveSlotFSound {slot = ts-borrowed resource loan} at h = elim h [ ]
+
+tMoveFSound :
+  {ctx : List TSlot} {index : Nat} {state : BState} {kont : List TCont}
+  {events : List BEvent} {next : TConfig} →
+  Id TStepResult (tMoveF ctx index state kont) (ts-step events next) →
+  TStep (tc-eval ctx (t-move index) state kont) events next
+unfolding tMoveF
+tMoveFSound h =
+  let inv = tStepOptionBindSomeInv h in
+  tMoveSlotFSound (tSlotAtSound inv.1) inv.2
+
+tDeleteOwnedFSound :
+  {original id : Nat} {ctx : List TSlot} {state : BState} {kont : List TCont}
+  {events : List BEvent} {next : TConfig} →
+  TAt TSlot original ctx (ts-owned id) →
+  Id TStepResult
+    (tStepBoolCase (tLiveB id state)
+      (tStepBoolCase (tNoActiveLoanB id state.active)
+        (ts-step (cons (resource-event (ev-delete id)) nil)
+          (tc-done (tSetAt TSlot original (ts-deleted id) ctx) tv-unit
+            (record state { deleted = cons id state.deleted }) kont))
+        (ts-stuck (te-active-loan id)))
+      (ts-stuck (te-dead-resource id)))
+    (ts-step events next) →
+  TStep (tc-eval ctx (t-delete original) state kont) events next
+tDeleteOwnedFSound at h =
+  tStepBoolCaseInvElim h
+    (λ liveEq inner.
+      tStepBoolCaseInvElim inner
+        (λ noLoansEq stepEq.
+          let parts = tsStepInj stepEq in
+          tStepRespect parts.0 parts.1
+            (t-step-delete at (tLiveBSound liveEq)
+              (tNoActiveLoanBSound noLoansEq)))
+        (λ falseEq stuckEq. elim stuckEq [ ]))
+    (λ falseEq stuckEq. elim stuckEq [ ])
+
+tDeleteSlotFSound :
+  {index : Nat} {slot : TSlot} {ctx : List TSlot} {state : BState}
+  {kont : List TCont} {events : List BEvent} {next : TConfig} →
+  TAt TSlot index ctx slot →
+  Id TStepResult (tDeleteSlotF index slot ctx state kont) (ts-step events next) →
+  TStep (tc-eval ctx (t-delete index) state kont) events next
+unfolding tDeleteSlotF
+tDeleteSlotFSound {slot = ts-owned id} at h = tDeleteOwnedFSound at h
+tDeleteSlotFSound {slot = ts-unit} at h = elim h [ ]
+tDeleteSlotFSound {slot = ts-bool value} at h = elim h [ ]
+tDeleteSlotFSound {slot = ts-int value} at h = elim h [ ]
+tDeleteSlotFSound {slot = ts-borrowed-owner id} at h = elim h [ ]
+tDeleteSlotFSound {slot = ts-moved id} at h = elim h [ ]
+tDeleteSlotFSound {slot = ts-deleted id} at h = elim h [ ]
+tDeleteSlotFSound {slot = ts-borrowed resource loan} at h = elim h [ ]
+
+tDeleteFSound :
+  {ctx : List TSlot} {index : Nat} {state : BState} {kont : List TCont}
+  {events : List BEvent} {next : TConfig} →
+  Id TStepResult (tDeleteF ctx index state kont) (ts-step events next) →
+  TStep (tc-eval ctx (t-delete index) state kont) events next
+unfolding tDeleteF
+tDeleteFSound h =
+  let inv = tStepOptionBindSomeInv h in
+  tDeleteSlotFSound (tSlotAtSound inv.1) inv.2
+
+tReadBorrowedFSound :
+  {original resource loan : Nat} {ctx : List TSlot} {state : BState}
+  {kont : List TCont} {events : List BEvent} {next : TConfig} →
+  TAt TSlot original ctx (ts-borrowed resource loan) →
+  Id TStepResult
+    (tStepBoolCase (tLiveB resource state)
+      (tStepBoolCase (tLoanActiveB loan state.active)
+        (ts-step (cons (borrow-read resource loan) nil)
+          (tc-done ctx tv-unit state kont))
+        (ts-stuck (te-unknown-loan loan)))
+      (ts-stuck (te-dead-resource resource)))
+    (ts-step events next) →
+  TStep (tc-eval ctx (t-read original) state kont) events next
+tReadBorrowedFSound at h =
+  tStepBoolCaseInvElim h
+    (λ liveEq inner.
+      tStepBoolCaseInvElim inner
+        (λ activeEq stepEq.
+          let parts = tsStepInj stepEq in
+          tStepRespect parts.0 parts.1
+            (t-step-read at (tLiveBSound liveEq)
+              (tLoanActiveBSound activeEq)))
+        (λ falseEq stuckEq. elim stuckEq [ ]))
+    (λ falseEq stuckEq. elim stuckEq [ ])
+
+tReadSlotFSound :
+  {index : Nat} {slot : TSlot} {ctx : List TSlot} {state : BState}
+  {kont : List TCont} {events : List BEvent} {next : TConfig} →
+  TAt TSlot index ctx slot →
+  Id TStepResult (tReadSlotF index slot ctx state kont) (ts-step events next) →
+  TStep (tc-eval ctx (t-read index) state kont) events next
+unfolding tReadSlotF
+tReadSlotFSound {slot = ts-borrowed resource loan} at h =
+  tReadBorrowedFSound at h
+tReadSlotFSound {slot = ts-unit} at h = elim h [ ]
+tReadSlotFSound {slot = ts-bool value} at h = elim h [ ]
+tReadSlotFSound {slot = ts-int value} at h = elim h [ ]
+tReadSlotFSound {slot = ts-owned id} at h = elim h [ ]
+tReadSlotFSound {slot = ts-borrowed-owner id} at h = elim h [ ]
+tReadSlotFSound {slot = ts-moved id} at h = elim h [ ]
+tReadSlotFSound {slot = ts-deleted id} at h = elim h [ ]
+
+tReadFSound :
+  {ctx : List TSlot} {index : Nat} {state : BState} {kont : List TCont}
+  {events : List BEvent} {next : TConfig} →
+  Id TStepResult (tReadF ctx index state kont) (ts-step events next) →
+  TStep (tc-eval ctx (t-read index) state kont) events next
+unfolding tReadF
+tReadFSound h =
+  let inv = tStepOptionBindSomeInv h in
+  tReadSlotFSound (tSlotAtSound inv.1) inv.2
+
+tStepFSound :
+  {config : TConfig} {events : List BEvent} {next : TConfig} →
+  Id TStepResult (tStepF config) (ts-step events next) →
+  TStep config events next
+unfolding tStepF
+tStepFSound {config = tc-eval ctx t-unit state kont} h =
+  let parts = tsStepInj h in
+  tStepRespect parts.0 parts.1 t-step-unit
+tStepFSound {config = tc-eval ctx (t-bool value) state kont} h =
+  let parts = tsStepInj h in
+  tStepRespect parts.0 parts.1 t-step-bool
+tStepFSound {config = tc-eval ctx (t-int value) state kont} h =
+  let parts = tsStepInj h in
+  tStepRespect parts.0 parts.1 t-step-int
+tStepFSound {config = tc-eval ctx t-new state kont} h =
+  tStepBoolCaseInvElim h
+    (λ trueEq stuckEq. elim stuckEq [ ])
+    (λ falseEq stepEq.
+      let fresh = tDuplicateAllocBFalse falseEq in
+      let parts = tsStepInj stepEq in
+      tStepRespect parts.0 parts.1 (t-step-new fresh.0 fresh.1))
+tStepFSound {config = tc-eval ctx (t-var index) state kont} h = tVarFSound h
+tStepFSound {config = tc-eval ctx (t-move index) state kont} h = tMoveFSound h
+tStepFSound {config = tc-eval ctx (t-delete index) state kont} h = tDeleteFSound h
+tStepFSound {config = tc-eval ctx (t-read index) state kont} h = tReadFSound h
+tStepFSound {config = tc-eval ctx (t-let ty value body) state kont} h = elim h [ ]
+tStepFSound {config = tc-eval ctx (t-begin first second) state kont} h = elim h [ ]
+tStepFSound {config = tc-eval ctx (t-if cond thenExpr elseExpr) state kont} h =
+  elim h [ ]
+tStepFSound {config = tc-eval ctx (t-with-borrow owner body) state kont} h =
+  elim h [ ]
+tStepFSound {config = tc-done ctx value state nil} h = elim h [ ]
+tStepFSound {config = tc-done ctx value state (cons cont rest)} h = elim h [ ]
+
+abbrev m219LiveState : BState
+m219LiveState = record {
+  nextId = suc zero;
+  nextLoan = zero;
+  allocated = cons zero nil;
+  deleted = nil;
+  active = nil;
+  seen = nil;
+}
+
+abbrev m219ReadState : BState
+m219ReadState = record {
+  nextId = suc zero;
+  nextLoan = suc zero;
+  allocated = cons zero nil;
+  deleted = nil;
+  active = cons (mk-loan zero zero) nil;
+  seen = cons (mk-loan zero zero) nil;
+}
+
+tStepFUnitRefl :
+  Id TStepResult (tStepF (tc-eval nil t-unit bInitial nil))
+    (ts-step nil (tc-done nil tv-unit bInitial nil))
+unfolding tStepF
+tStepFUnitRefl = Prim.refl
+
+tStepFBadDeleteRefl :
+  Id TStepResult (tStepF (tc-eval nil (t-delete zero) bInitial nil))
+    (ts-stuck (te-unbound zero))
+unfolding tStepF tDeleteF tSlotAt tStepOptionBindErr
+tStepFBadDeleteRefl = Prim.refl
+
+tStepFIndexedVarRefl :
+  Id TStepResult
+    (tStepF (tc-eval (cons (ts-int (suc zero)) (cons (ts-bool b-true) nil))
+      (t-var (suc zero)) bInitial nil))
+    (ts-step nil
+      (tc-done (cons (ts-int (suc zero)) (cons (ts-bool b-true) nil))
+        (tv-bool b-true) bInitial nil))
+unfolding tStepF tVarF tSlotAt tStepOptionBindErr tVarSlotF
+tStepFIndexedVarRefl = Prim.refl
+
+tStepFDeleteRefl :
+  Id TStepResult
+    (tStepF (tc-eval (cons (ts-owned zero) nil) (t-delete zero) m219LiveState nil))
+    (ts-step (cons (resource-event (ev-delete zero)) nil)
+      (tc-done (cons (ts-deleted zero) nil) tv-unit
+        (record m219LiveState { deleted = cons zero nil }) nil))
+unfolding tStepF tDeleteF tSlotAt tStepOptionBindErr tDeleteSlotF tStepBoolCase
+  tLiveB tNoActiveLoanB tAndB tNotB memB memBCons eqDec tSetAt
+tStepFDeleteRefl = Prim.refl
+
+tStepFReadRefl :
+  Id TStepResult
+    (tStepF (tc-eval (cons (ts-borrowed zero zero) nil) (t-read zero) m219ReadState nil))
+    (ts-step (cons (borrow-read zero zero) nil)
+      (tc-done (cons (ts-borrowed zero zero) nil) tv-unit m219ReadState nil))
+unfolding tStepF tReadF tSlotAt tStepOptionBindErr tReadSlotF tStepBoolCase
+  tLiveB tLoanActiveB tAndB tNotB tOrB tNatEqB memB memBCons eqDec
+tStepFReadRefl = Prim.refl
