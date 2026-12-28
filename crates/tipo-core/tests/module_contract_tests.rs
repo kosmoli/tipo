@@ -1,6 +1,6 @@
 use tipo_core::{
-    bind_module_contract, check_module, module_specification_digest, parse_module,
-    parse_module_contract, ModuleContractError,
+    bind_module_contract, check_module, check_module_contract, module_specification_digest,
+    parse_module, parse_module_contract, ModuleContractError,
 };
 
 fn module_source() -> &'static str {
@@ -192,4 +192,88 @@ fn module_contract_json_round_trip() {
     let json = serde_json::to_vec(&contract).unwrap();
     let decoded: tipo_core::ModuleContract = serde_json::from_slice(&json).unwrap();
     assert_eq!(decoded, contract);
+}
+
+#[test]
+fn checks_module_with_global_function_calls() {
+    let module = parse_module(
+        "(declare id (-> Bool Bool)) (define id (lambda (x) x)) \
+         (declare call (-> Bool Bool)) (define call (lambda (x) (id x))) \
+         (call #t)",
+    )
+    .unwrap();
+    let contract = parse_module_contract(
+        "(module-contract globals \
+           (declaration id (contract id-bool (forall (x Bool) (require #t) (ensure (result) (= result x))))) \
+           (declaration call (contract call-bool (forall (x Bool) (require #t) (ensure (result) (= result x))))) \
+           (body (contract body-bool (require #t) (ensure (result) (= result #t)))))",
+    )
+    .unwrap();
+    let report = check_module_contract(&module, &contract).unwrap();
+    assert!(report.specification_satisfied());
+    assert_eq!(report.declarations.len(), 2);
+}
+
+#[test]
+fn checks_closed_non_arrow_declaration_contract() {
+    let module = parse_module("(declare answer Int) (define answer 42) (unit)").unwrap();
+    let contract = parse_module_contract(
+        "(module-contract constants \
+           (declaration answer (contract answer-int (require #t) (ensure (result) (= result 42)))) \
+           (body (contract body-unit (require #t) (ensure (result) (= result (unit))))))",
+    )
+    .unwrap();
+    assert!(check_module_contract(&module, &contract)
+        .unwrap()
+        .specification_satisfied());
+}
+
+#[test]
+fn rejects_false_declaration_require_and_ensure() {
+    let module =
+        parse_module("(declare id (-> Bool Bool)) (define id (lambda (x) x)) (id #t)").unwrap();
+    let false_require = parse_module_contract(
+        "(module-contract bad \
+           (declaration id (contract id-bool (forall (x Bool) (require (= x #t)) (ensure (result) #t)))) \
+           (body (contract body-bool (require #t) (ensure (result) #t))))",
+    )
+    .unwrap();
+    assert!(check_module_contract(&module, &false_require).is_err());
+
+    let false_ensure = parse_module_contract(
+        "(module-contract bad \
+           (declaration id (contract id-bool (forall (x Bool) (require #t) (ensure (result) (= result #f))))) \
+           (body (contract body-bool (require #t) (ensure (result) #t))))",
+    )
+    .unwrap();
+    assert!(check_module_contract(&module, &false_ensure).is_err());
+}
+
+#[test]
+fn rejects_false_body_ensure() {
+    let module =
+        parse_module("(declare id (-> Bool Bool)) (define id (lambda (x) x)) (id #t)").unwrap();
+    let contract = parse_module_contract(
+        "(module-contract bad \
+           (declaration id (contract id-bool (forall (x Bool) (require #t) (ensure (result) (= result x))))) \
+           (body (contract body-bool (require #t) (ensure (result) #f))))",
+    )
+    .unwrap();
+    assert!(check_module_contract(&module, &contract).is_err());
+}
+
+#[test]
+fn quantified_witness_calls_reset_resource_ids() {
+    let module = parse_module(
+        "(declare alloc (-> Bool Handle)) (define alloc (lambda (x) (new-handle))) (unit)",
+    )
+    .unwrap();
+    let contract = parse_module_contract(
+        "(module-contract alloc-bool \
+           (declaration alloc (contract alloc-bool (forall (x Bool) (require #t) (ensure (result) #t)))) \
+           (body (contract body-unit (require #t) (ensure (result) (= result (unit))))))",
+    )
+    .unwrap();
+    let report = check_module_contract(&module, &contract).unwrap();
+    assert!(report.specification_satisfied());
 }

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::eval::{
     check_live, current_frame, drop_value_if_owned, eval_error, lookup, result_resource,
     take_binding, EvalError, EvalOutcome, Frame, ResourceState, State, Value,
@@ -411,7 +413,17 @@ fn eval_owned(
 }
 
 pub(crate) fn run_owned_expr(expr: &OwnedExpr) -> EvalOutcome {
-    let mut state = State::default();
+    run_owned_expr_with_globals(expr, HashMap::new())
+}
+
+pub(crate) fn run_owned_expr_with_globals(
+    expr: &OwnedExpr,
+    globals: HashMap<BindingId, Value>,
+) -> EvalOutcome {
+    let mut state = State {
+        globals,
+        ..State::default()
+    };
     state.frames.push(Frame::default());
     let mut trace = Trace::default();
     let mut borrow_scopes = Vec::new();

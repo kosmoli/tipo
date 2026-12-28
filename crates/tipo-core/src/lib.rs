@@ -8,6 +8,7 @@ mod coverage;
 mod eval;
 mod eval_ownership;
 mod lower;
+mod module_contract;
 mod ownership;
 mod parser;
 pub mod proof_core;
@@ -52,12 +53,13 @@ pub use coverage::{
     check_coverage_expr, check_coverage_module, CleanupKey, CoverageError, CoverageReport,
 };
 pub use eval::{
-    apply_value, eval, eval_module, eval_owned, eval_owned_program, eval_typed, eval_typed_module,
-    live_resources, reachable_resources, runtime_value_matches_type, terminal_resources_match,
-    validate_execution, validate_runtime_value, EvalError, EvalOutcome, Frame, ResourceState,
-    RuntimeTypeError, State, Value,
+    apply_value, apply_value_with_globals, eval, eval_module, eval_owned, eval_owned_program,
+    eval_typed, eval_typed_module, live_resources, reachable_resources, runtime_value_matches_type,
+    terminal_resources_match, validate_execution, validate_runtime_value, EvalError, EvalOutcome,
+    Frame, ResourceState, RuntimeTypeError, State, Value,
 };
 pub use lower::{lower_resolved, lower_resolved_module, lower_typed, lower_typed_module};
+pub use module_contract::{check_module_contract, ModuleContractCheck, ModuleContractReport};
 pub use ownership::{
     CleanupAction, CleanupNode, CleanupPlan, CleanupReason, OwnedDecl, OwnedExpr, OwnedExprKind,
     OwnedProgram, OwnedStmt,

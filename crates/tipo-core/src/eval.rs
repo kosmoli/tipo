@@ -310,6 +310,14 @@ pub fn eval_typed(expr: &TypedExpr) -> EvalOutcome {
 }
 
 pub fn apply_value(function: &Value, argument: Value) -> EvalOutcome {
+    apply_value_with_globals(function, argument, &HashMap::new())
+}
+
+pub fn apply_value_with_globals(
+    function: &Value,
+    argument: Value,
+    globals: &HashMap<BindingId, Value>,
+) -> EvalOutcome {
     let Value::Function {
         param,
         body,
@@ -359,7 +367,7 @@ pub fn apply_value(function: &Value, argument: Value) -> EvalOutcome {
             on_non_callable: Vec::new(),
         },
     };
-    crate::eval_ownership::run_owned_expr(&application)
+    crate::eval_ownership::run_owned_expr_with_globals(&application, globals.clone())
 }
 
 pub fn eval_typed_module(module: &TypedModule) -> EvalOutcome {

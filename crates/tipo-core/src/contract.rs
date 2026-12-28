@@ -6,7 +6,7 @@ use sha2::{Digest as Sha2Digest, Sha256};
 use tipo_syntax::{parse_all, Datum, DatumKind};
 
 use crate::ast::Module;
-use crate::eval::{apply_value, eval_typed, validate_execution, Value};
+use crate::eval::{apply_value, eval_typed, validate_execution, EvalOutcome, Value};
 use crate::resolve::BindingId;
 use crate::typecheck::{Type, TypedExpr, TypedModule, TypedModuleDecl};
 
@@ -107,6 +107,9 @@ pub enum ModuleContractError {
     ContractKindMismatch {
         target: String,
     },
+    Module(crate::typecheck::TypeError),
+    Coverage(crate::coverage::CoverageError),
+    Execution(String),
 }
 
 impl fmt::Display for ModuleContractError {
@@ -133,6 +136,9 @@ impl fmt::Display for ModuleContractError {
             Self::ContractKindMismatch { target } => {
                 write!(f, "module contract kind mismatch for {target}")
             }
+            Self::Module(error) => write!(f, "module checking failed: {error}"),
+            Self::Coverage(error) => write!(f, "module coverage failed: {error}"),
+            Self::Execution(error) => write!(f, "module execution failed: {error}"),
         }
     }
 }
@@ -156,6 +162,11 @@ pub struct ContractReport {
     pub require_satisfied: bool,
     pub ensure_satisfied: bool,
     pub result: Value,
+}
+
+pub(crate) struct ContractCheck {
+    pub report: ContractReport,
+    pub outcome: EvalOutcome,
 }
 
 fn symbol(datum: &Datum) -> Result<&str, ContractError> {
@@ -656,78 +667,77 @@ fn quantified_result_type(
     Ok((**result).clone())
 }
 
-fn check_quantified_contract(
+pub(crate) fn check_contract_with_evidence(
     typed: &TypedExpr,
     contract: &Contract,
-    parameter: &QuantifiedParameter,
-) -> Result<ContractReport, ContractError> {
-    let result_type = quantified_result_type(typed, parameter)?;
-    let witnesses = quantified_witnesses(parameter.ty);
-
-    for witness in &witnesses {
-        let mut environment = HashMap::new();
-        environment.insert(parameter.name.clone(), witness.clone());
-        match eval_contract_expr(&contract.require, &environment)? {
-            Value::Bool(true) => {}
-            Value::Bool(false) => return Err(ContractError::RequireFailed),
-            other => {
-                return Err(ContractError::Type(format!(
-                    "require expects Bool, found {other:?}"
-                )))
-            }
-        }
-    }
-
-    let outcome = eval_typed(typed);
-    let function = outcome
-        .result
-        .map_err(|error| ContractError::Evaluation(error.to_string()))?;
-    if !matches!(function, Value::Function { .. }) {
-        return Err(ContractError::Type(
-            "quantified contract target did not evaluate to a function".into(),
-        ));
-    }
-
-    for witness in witnesses {
-        let call = apply_value(&function, witness.clone());
-        validate_execution(&call, &result_type).map_err(ContractError::Evaluation)?;
-        let result = call
-            .result
-            .map_err(|error| ContractError::Evaluation(error.to_string()))?;
-        let mut environment = HashMap::new();
-        environment.insert(parameter.name.clone(), witness);
-        environment.insert("result".to_string(), result);
-        match eval_contract_expr(&contract.ensure, &environment)? {
-            Value::Bool(true) => {}
-            Value::Bool(false) => return Err(ContractError::EnsureFailed),
-            other => {
-                return Err(ContractError::Type(format!(
-                    "ensure expects Bool, found {other:?}"
-                )))
-            }
-        }
-    }
-
-    Ok(ContractReport {
-        require_satisfied: true,
-        ensure_satisfied: true,
-        result: function,
-    })
-}
-
-pub fn check_contract(
-    typed: &TypedExpr,
-    contract: &Contract,
-) -> Result<ContractReport, ContractError> {
+    evaluate: impl FnOnce(&TypedExpr) -> EvalOutcome,
+    apply: impl Fn(&Value, Value, &EvalOutcome) -> EvalOutcome,
+) -> Result<ContractCheck, ContractError> {
     let mut bound_variables = HashSet::new();
     if let Some(parameter) = &contract.parameter {
         bound_variables.insert(parameter.name.clone());
     }
     validate_expr(&contract.require, false, &bound_variables)?;
     validate_expr(&contract.ensure, true, &bound_variables)?;
+
     if let Some(parameter) = &contract.parameter {
-        return check_quantified_contract(typed, contract, parameter);
+        let result_type = quantified_result_type(typed, parameter)?;
+        let witnesses = quantified_witnesses(parameter.ty);
+        for witness in &witnesses {
+            let mut environment = HashMap::new();
+            environment.insert(parameter.name.clone(), witness.clone());
+            match eval_contract_expr(&contract.require, &environment)? {
+                Value::Bool(true) => {}
+                Value::Bool(false) => return Err(ContractError::RequireFailed),
+                other => {
+                    return Err(ContractError::Type(format!(
+                        "require expects Bool, found {other:?}"
+                    )))
+                }
+            }
+        }
+
+        let outcome = evaluate(typed);
+        let function = outcome
+            .result
+            .clone()
+            .map_err(|error| ContractError::Evaluation(error.to_string()))?;
+        if !matches!(function, Value::Function { .. }) {
+            return Err(ContractError::Type(
+                "quantified contract target did not evaluate to a function".into(),
+            ));
+        }
+
+        for witness in witnesses {
+            let call = apply(&function, witness.clone(), &outcome);
+            validate_execution(&call, &result_type).map_err(ContractError::Evaluation)?;
+            let result = call
+                .result
+                .map_err(|error| ContractError::Evaluation(error.to_string()))?;
+            let mut environment = HashMap::new();
+            environment.insert(parameter.name.clone(), witness);
+            environment.insert("result".to_string(), result);
+            match eval_contract_expr(&contract.ensure, &environment)? {
+                Value::Bool(true) => {}
+                Value::Bool(false) => return Err(ContractError::EnsureFailed),
+                other => {
+                    return Err(ContractError::Type(format!(
+                        "ensure expects Bool, found {other:?}"
+                    )))
+                }
+            }
+        }
+
+        return Ok(ContractCheck {
+            report: ContractReport {
+                require_satisfied: true,
+                ensure_satisfied: true,
+                result: function,
+            },
+            outcome,
+        });
     }
+
     match eval_contract_expr(&contract.require, &HashMap::new())? {
         Value::Bool(true) => {}
         Value::Bool(false) => return Err(ContractError::RequireFailed),
@@ -737,9 +747,10 @@ pub fn check_contract(
             )))
         }
     }
-    let outcome = eval_typed(typed);
+    let outcome = evaluate(typed);
     let result = outcome
         .result
+        .clone()
         .map_err(|error| ContractError::Evaluation(error.to_string()))?;
     let mut environment = HashMap::new();
     environment.insert("result".to_string(), result.clone());
@@ -752,11 +763,24 @@ pub fn check_contract(
             )))
         }
     }
-    Ok(ContractReport {
-        require_satisfied: true,
-        ensure_satisfied: true,
-        result,
+    Ok(ContractCheck {
+        report: ContractReport {
+            require_satisfied: true,
+            ensure_satisfied: true,
+            result,
+        },
+        outcome,
     })
+}
+
+pub fn check_contract(
+    typed: &TypedExpr,
+    contract: &Contract,
+) -> Result<ContractReport, ContractError> {
+    check_contract_with_evidence(typed, contract, eval_typed, |function, argument, _| {
+        apply_value(function, argument)
+    })
+    .map(|check| check.report)
 }
 
 pub fn specification_digest(contract: &Contract) -> [u8; 32] {
