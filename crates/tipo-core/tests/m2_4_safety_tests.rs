@@ -15,6 +15,44 @@ fn contract() -> tipo_core::Contract {
 }
 
 #[test]
+fn computational_digest_is_canonical_across_map_insertion_order() {
+    use std::collections::HashMap;
+    use tipo_core::{computational_digest, ResourceId, ResourceState, State};
+
+    let mut left = State::default();
+    let mut left_ownership = HashMap::with_capacity(64);
+    left_ownership.insert(ResourceId(0), ResourceState::Deleted);
+    left_ownership.insert(ResourceId(1), ResourceState::Deleted);
+    left.ownership = left_ownership;
+    let mut left_moved = HashMap::with_capacity(64);
+    left_moved.insert(tipo_core::BindingId(0), ResourceId(0));
+    left_moved.insert(tipo_core::BindingId(1), ResourceId(1));
+    left.moved_bindings = left_moved;
+
+    let mut right = State::default();
+    let mut right_moved = HashMap::new();
+    right_moved.insert(tipo_core::BindingId(1), ResourceId(1));
+    right_moved.insert(tipo_core::BindingId(0), ResourceId(0));
+    right.moved_bindings = right_moved;
+    let mut right_ownership = HashMap::new();
+    right_ownership.insert(ResourceId(1), ResourceState::Deleted);
+    right_ownership.insert(ResourceId(0), ResourceState::Deleted);
+    right.ownership = right_ownership;
+
+    let left = tipo_core::EvalOutcome {
+        result: Ok(tipo_core::Value::Unit),
+        trace: Default::default(),
+        terminal_state: left,
+    };
+    let right = tipo_core::EvalOutcome {
+        result: Ok(tipo_core::Value::Unit),
+        trace: Default::default(),
+        terminal_state: right,
+    };
+    assert_eq!(computational_digest(&left), computational_digest(&right));
+}
+
+#[test]
 fn program_correct_derives_semantic_safety() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();

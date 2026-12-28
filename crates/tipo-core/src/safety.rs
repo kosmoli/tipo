@@ -10,10 +10,11 @@ use crate::certificate::{
 use crate::contract::{check_contract, specification_digest, Contract};
 use crate::eval::{
     eval_typed, runtime_value_matches_type, terminal_resources_match, validate_execution,
-    EvalOutcome,
+    EvalError, EvalOutcome, ResourceState, State, Value,
 };
 use crate::lower::lower_typed;
-use crate::trace::validate_trace;
+use crate::resolve::BindingId;
+use crate::trace::{validate_trace, LoanId, ResourceId, Trace};
 use crate::typecheck::TypedExpr;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,8 +51,89 @@ pub struct ErasureReport {
     pub semantic_safety: SemanticSafety,
 }
 
+#[derive(Serialize)]
+struct CanonicalFrame {
+    values: Vec<(BindingId, Value)>,
+}
+
+#[derive(Serialize)]
+struct CanonicalState {
+    globals: Vec<(BindingId, Value)>,
+    frames: Vec<CanonicalFrame>,
+    ownership: Vec<(ResourceId, ResourceState)>,
+    active_loans: Vec<(ResourceId, usize)>,
+    active_loan_ids: Vec<LoanId>,
+    moved_bindings: Vec<(BindingId, ResourceId)>,
+    next_resource_id: u64,
+    next_loan_id: u64,
+}
+
+#[derive(Serialize)]
+struct CanonicalOutcome {
+    result: Result<Value, EvalError>,
+    trace: Trace,
+    terminal_state: CanonicalState,
+}
+
+fn canonical_state(state: &State) -> CanonicalState {
+    let mut globals: Vec<_> = state
+        .globals
+        .iter()
+        .map(|(id, value)| (*id, value.clone()))
+        .collect();
+    globals.sort_by_key(|(id, _)| *id);
+    let frames = state
+        .frames
+        .iter()
+        .map(|frame| {
+            let mut values: Vec<_> = frame
+                .values
+                .iter()
+                .map(|(id, value)| (*id, value.clone()))
+                .collect();
+            values.sort_by_key(|(id, _)| *id);
+            CanonicalFrame { values }
+        })
+        .collect();
+    let mut ownership: Vec<_> = state
+        .ownership
+        .iter()
+        .map(|(id, value)| (*id, *value))
+        .collect();
+    ownership.sort_by_key(|(id, _)| *id);
+    let mut active_loans: Vec<_> = state
+        .active_loans
+        .iter()
+        .map(|(id, count)| (*id, *count))
+        .collect();
+    active_loans.sort_by_key(|(id, _)| *id);
+    let mut active_loan_ids: Vec<_> = state.active_loan_ids.iter().copied().collect();
+    active_loan_ids.sort();
+    let mut moved_bindings: Vec<_> = state
+        .moved_bindings
+        .iter()
+        .map(|(id, resource)| (*id, *resource))
+        .collect();
+    moved_bindings.sort_by_key(|(id, _)| *id);
+    CanonicalState {
+        globals,
+        frames,
+        ownership,
+        active_loans,
+        active_loan_ids,
+        moved_bindings,
+        next_resource_id: state.next_resource_id,
+        next_loan_id: state.next_loan_id,
+    }
+}
+
 pub fn computational_digest(outcome: &EvalOutcome) -> Digest {
-    let bytes = serde_json::to_vec(outcome).expect("evaluation outcome must serialize");
+    let canonical = CanonicalOutcome {
+        result: outcome.result.clone(),
+        trace: outcome.trace.clone(),
+        terminal_state: canonical_state(&outcome.terminal_state),
+    };
+    let bytes = serde_json::to_vec(&canonical).expect("evaluation outcome must serialize");
     Sha256::digest(bytes).into()
 }
 
