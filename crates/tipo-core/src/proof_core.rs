@@ -222,6 +222,8 @@ impl std::error::Error for ProofStepError {}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProofRun {
     pub events: Vec<TraceEvent>,
+    pub step_events: Vec<Vec<TraceEvent>>,
+    pub steps: Vec<ProofConfig>,
     pub config: ProofConfig,
 }
 
@@ -657,7 +659,7 @@ fn drop_resource(
         return Err(ProofStepError::ActiveLoan(resource));
     }
     let mut next = state.clone();
-    next.deleted.push(resource);
+    next.deleted.insert(0, resource);
     Ok((vec![TraceEvent::Drop(resource)], next))
 }
 
@@ -738,7 +740,7 @@ pub fn step(config: &ProofConfig) -> Result<(Vec<TraceEvent>, ProofConfig), Proo
                 }
                 let mut next = state.clone();
                 next.next_id += 1;
-                next.allocated.push(resource);
+                next.allocated.insert(0, resource);
                 Ok((
                     vec![TraceEvent::Allocate(resource)],
                     ProofConfig::Done {
@@ -848,7 +850,7 @@ pub fn step(config: &ProofConfig) -> Result<(Vec<TraceEvent>, ProofConfig), Proo
                     return Err(ProofStepError::ActiveLoan(*resource));
                 }
                 let mut next = state.clone();
-                next.deleted.push(*resource);
+                next.deleted.insert(0, *resource);
                 Ok((
                     vec![TraceEvent::Delete(*resource)],
                     ProofConfig::Done {
@@ -870,8 +872,8 @@ pub fn step(config: &ProofConfig) -> Result<(Vec<TraceEvent>, ProofConfig), Proo
                 }
                 let mut next = state.clone();
                 next.next_loan += 1;
-                next.active.push(ProofLoan { resource, loan });
-                next.seen.push(ProofLoan { resource, loan });
+                next.active.insert(0, ProofLoan { resource, loan });
+                next.seen.insert(0, ProofLoan { resource, loan });
                 let inner_outer = set_slot(ctx, *owner, ProofSlot::BorrowedOwner(resource));
                 let mut inner_ctx = Vec::with_capacity(inner_outer.len() + 1);
                 inner_ctx.push(ProofSlot::Borrowed { resource, loan });
@@ -1055,13 +1057,22 @@ pub fn step(config: &ProofConfig) -> Result<(Vec<TraceEvent>, ProofConfig), Proo
 pub fn run(config: ProofConfig) -> Result<ProofRun, ProofStepError> {
     let mut config = config;
     let mut events = Vec::new();
+    let mut step_events = Vec::new();
+    let mut steps = vec![config.clone()];
     for _ in 0..1024 {
         if matches!(&config, ProofConfig::Done { kont, .. } if kont.is_empty()) {
-            return Ok(ProofRun { events, config });
+            return Ok(ProofRun {
+                events,
+                step_events,
+                steps,
+                config,
+            });
         }
-        let (step_events, next) = step(&config)?;
-        events.extend(step_events);
+        let (step_events_for_step, next) = step(&config)?;
+        events.extend(step_events_for_step.iter().cloned());
+        step_events.push(step_events_for_step);
         config = next;
+        steps.push(config.clone());
     }
     Err(ProofStepError::StepLimit)
 }

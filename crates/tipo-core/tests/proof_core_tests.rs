@@ -171,6 +171,71 @@ fn context_consistency_rejects_a_deleted_owned_slot() {
 }
 
 #[test]
+fn run_records_complete_trace() {
+    let initial = initial_config(delete_program());
+    let executed = run(initial.clone()).unwrap();
+    assert_eq!(executed.steps.len(), executed.step_events.len() + 1);
+    assert_eq!(executed.steps.first(), Some(&initial));
+    assert_eq!(executed.steps.last(), Some(&executed.config));
+    let flattened: Vec<_> = executed.step_events.iter().flatten().cloned().collect();
+    assert_eq!(flattened, executed.events);
+}
+
+#[test]
+fn state_history_matches_antt_cons_order() {
+    let expr = ProofExpr::Let {
+        ty: ProofType::Handle,
+        value: Box::new(ProofExpr::NewHandle),
+        body: Box::new(ProofExpr::Let {
+            ty: ProofType::Handle,
+            value: Box::new(ProofExpr::NewHandle),
+            body: Box::new(ProofExpr::Delete(1)),
+        }),
+    };
+    has_type(&[], &expr, ProofType::Unit).unwrap();
+    let executed = run(initial_config(expr)).unwrap();
+    let ProofConfig::Done { state, .. } = executed.config else {
+        panic!("expected done configuration");
+    };
+    assert_eq!(state.allocated, vec![ResourceId(1), ResourceId(0)]);
+    assert_eq!(state.deleted, vec![ResourceId(1), ResourceId(0)]);
+}
+
+#[test]
+fn nested_loan_history_matches_antt_cons_order() {
+    let expr = ProofExpr::Let {
+        ty: ProofType::Handle,
+        value: Box::new(ProofExpr::NewHandle),
+        body: Box::new(ProofExpr::WithBorrow {
+            owner: 0,
+            body: Box::new(ProofExpr::WithBorrow {
+                owner: 1,
+                body: Box::new(ProofExpr::Read(0)),
+            }),
+        }),
+    };
+    has_type(&[], &expr, ProofType::Unit).unwrap();
+    let executed = run(initial_config(expr)).unwrap();
+    let ProofConfig::Done { state, .. } = executed.config else {
+        panic!("expected done configuration");
+    };
+    assert!(state.active.is_empty());
+    assert_eq!(
+        state.seen,
+        vec![
+            ProofLoan {
+                resource: ResourceId(0),
+                loan: LoanId(1),
+            },
+            ProofLoan {
+                resource: ResourceId(0),
+                loan: LoanId(0),
+            },
+        ]
+    );
+}
+
+#[test]
 fn delete_with_active_loan_is_rejected() {
     let mut state = ProofState::initial();
     state.allocated.push(ResourceId(0));
