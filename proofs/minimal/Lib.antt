@@ -2831,11 +2831,12 @@ data TDifferent : Nat → TValue → Type 0 where
     (NatEq other id → ⊥) → TDifferent id (tv-handle other)
 
 data TLetClean : TSlot → TValue → BState → List BEvent → BState → Type 0 where
-  t-let-clean-unit : {s : BState} → TLetClean ts-unit tv-unit s nil s
-  t-let-clean-bool : {value : BBool} {s : BState} →
-    TLetClean (ts-bool value) (tv-bool value) s nil s
-  t-let-clean-int : {value : Nat} {s : BState} →
-    TLetClean (ts-int value) (tv-int value) s nil s
+  t-let-clean-unit : {value : TValue} {s : BState} →
+    TLetClean ts-unit value s nil s
+  t-let-clean-bool : {value : TValue} {literal : BBool} {s : BState} →
+    TLetClean (ts-bool literal) value s nil s
+  t-let-clean-int : {value : TValue} {literal : Nat} {s : BState} →
+    TLetClean (ts-int literal) value s nil s
   t-let-clean-moved : {id : Nat} {value : TValue} {s : BState} →
     TLetClean (ts-moved id) value s nil s
   t-let-clean-deleted : {id : Nat} {value : TValue} {s : BState} →

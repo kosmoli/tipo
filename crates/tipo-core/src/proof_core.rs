@@ -246,7 +246,7 @@ fn set_slot(ctx: &[ProofSlot], index: usize, slot: ProofSlot) -> Vec<ProofSlot> 
     updated
 }
 
-fn slot_binding(slot: &ProofSlot) -> ProofBinding {
+pub(crate) fn slot_binding(slot: &ProofSlot) -> ProofBinding {
     match slot {
         ProofSlot::Unit => ProofBinding::Unit,
         ProofSlot::Bool(_) => ProofBinding::Bool,
@@ -259,11 +259,11 @@ fn slot_binding(slot: &ProofSlot) -> ProofBinding {
     }
 }
 
-fn runtime_bindings(ctx: &[ProofSlot]) -> Vec<ProofBinding> {
+pub(crate) fn runtime_bindings(ctx: &[ProofSlot]) -> Vec<ProofBinding> {
     ctx.iter().map(slot_binding).collect()
 }
 
-fn binding_type(binding: ProofBinding) -> ProofType {
+pub(crate) fn binding_type(binding: ProofBinding) -> ProofType {
     match binding {
         ProofBinding::Unit => ProofType::Unit,
         ProofBinding::Bool => ProofType::Bool,
@@ -276,7 +276,7 @@ fn binding_type(binding: ProofBinding) -> ProofType {
     }
 }
 
-fn let_binding(ty: ProofType) -> Result<ProofBinding, ProofTypeError> {
+pub(crate) fn let_binding(ty: ProofType) -> Result<ProofBinding, ProofTypeError> {
     match ty {
         ProofType::Unit => Ok(ProofBinding::Unit),
         ProofType::Bool => Ok(ProofBinding::Bool),
@@ -286,11 +286,14 @@ fn let_binding(ty: ProofType) -> Result<ProofBinding, ProofTypeError> {
     }
 }
 
-fn ownable(binding: ProofBinding) -> bool {
+pub(crate) fn ownable(binding: ProofBinding) -> bool {
     matches!(binding, ProofBinding::Owned | ProofBinding::BorrowedOwner)
 }
 
-fn infer(bindings: &[ProofBinding], expr: &ProofExpr) -> Result<ProofType, ProofTypeError> {
+pub(crate) fn infer(
+    bindings: &[ProofBinding],
+    expr: &ProofExpr,
+) -> Result<ProofType, ProofTypeError> {
     match expr {
         ProofExpr::Unit => Ok(ProofType::Unit),
         ProofExpr::Bool(_) => Ok(ProofType::Bool),
@@ -392,7 +395,7 @@ pub fn has_type(
     }
 }
 
-fn value_type(value: &ProofValue) -> ProofType {
+pub(crate) fn value_type(value: &ProofValue) -> ProofType {
     match value {
         ProofValue::Unit => ProofType::Unit,
         ProofValue::Bool(_) => ProofType::Bool,
@@ -490,7 +493,10 @@ fn cont_has_type(
     }
 }
 
-fn cont_result_type(cont: &ProofCont, input: ProofType) -> Result<ProofType, ProofTypeError> {
+pub(crate) fn cont_result_type(
+    cont: &ProofCont,
+    input: ProofType,
+) -> Result<ProofType, ProofTypeError> {
     match cont {
         ProofCont::Let { ctx, ty, body } => {
             if input != *ty {
@@ -679,9 +685,9 @@ fn let_clean(
     state: &ProofState,
 ) -> Result<(Vec<TraceEvent>, ProofState), ProofStepError> {
     match (slot, value) {
-        (ProofSlot::Unit, ProofValue::Unit)
-        | (ProofSlot::Bool(_), ProofValue::Bool(_))
-        | (ProofSlot::Int(_), ProofValue::Int(_))
+        (ProofSlot::Unit, _)
+        | (ProofSlot::Bool(_), _)
+        | (ProofSlot::Int(_), _)
         | (ProofSlot::Moved(_), _)
         | (ProofSlot::Deleted(_), _)
         | (ProofSlot::BorrowedOwner(_), _) => Ok((Vec::new(), state.clone())),
