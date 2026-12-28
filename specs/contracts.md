@@ -1,6 +1,6 @@
-# M2.3 closed-expression contracts
+# M2.16 contracts
 
-## Syntax
+## Closed-expression syntax
 
 ```scheme
 (contract name
@@ -8,45 +8,69 @@
   (ensure (result) boolean-expression))
 ```
 
-M2.3 supports closed expressions only. `require` runs in an empty environment;
-`ensure` may reference `result`. Function-parameter contracts are deferred.
+The closed form is unchanged. `require` runs in an empty environment; `ensure`
+may reference `result`.
 
-Contract expressions support integer/boolean/unit literals, `result`,
-equality, integer ordering, `not`, `and`, and `or`. Unknown operators, wrong
-arity, unbound variables, and `result` in `require` are rejected.
+## Finite quantified function syntax
+
+```scheme
+(contract name
+  (forall (x Bool|Unit)
+    (require boolean-expression)
+    (ensure (result) boolean-expression)))
+```
+
+The binder is in scope in both clauses. Exactly one unary `Bool` or `Unit`
+parameter is supported; `Int`, `Handle`, `Ref`, function-valued parameters, and
+multi-parameter functions are rejected. `result` remains ensure-only and is a
+reserved binder name.
+
+Contract expressions support integer/boolean/unit literals, variables,
+`result`, equality, integer ordering, `not`, `and`, and `or`. Unknown operators,
+wrong arity, unbound variables, and `result` in `require` are rejected.
 
 ## Satisfaction
 
-`check_contract` performs:
+Closed checking keeps the M2.3 order: validate, evaluate `require`, evaluate the
+authoritative program, then evaluate `ensure` with `result`.
 
-1. contract validation;
-2. `require` evaluation, which must produce `#t`;
-3. authoritative Typed Core evaluation;
-4. `ensure` evaluation with `result`, which must produce `#t`.
+Quantified checking validates the unary arrow signature, evaluates `require`
+for every finite witness, evaluates the function once, then applies it to every
+witness in isolated evaluator state. Each call is execution-validated against
+the declared result type before `ensure` is evaluated with the witness and call
+result. Canonical witness order is `#f`, `#t` for `Bool`, and `(unit)` for `Unit`.
 
-This is executable satisfaction for a closed expression, not a universal proof
-over function inputs.
+This is exhaustive universal satisfaction over the declared finite domain, not
+sampling and not a claim about infinite `Int` inputs.
 
 ## Certificate integration
 
 The certificate stores `specification_name` and `specification_digest`.
-`Satisfies` is a required proof obligation. The checker recomputes the digest
-from the external contract, verifies name and digest equality, and evaluates
-the contract after derivation and execution checks.
+`Satisfies` is a required proof obligation. Closed contracts retain their exact
+legacy JSON and digest. Quantified contracts commit to binder name/type and both
+clauses through the optional serialized `parameter` field.
 
-A successful M2.3 report sets `specification_satisfied=true`.
+Quantified function certificates use the existing certificate schema and
+`Satisfies` obligation. Function-value evaluation is paired with per-witness
+execution validation instead of treating the function value itself as a scalar
+runtime result.
 
 ## CLI
 
 ```sh
 tipo certify program.scm contract.scm
 tipo verify program.scm certificate.json contract.scm
+tipo certify-function module.scm contract.scm
+tipo verify-function module.scm certificate.json contract.scm
+tipo verify-function-erasure module.scm certificate.json contract.scm
 tipo forge program.scm contract.scm --kind omit-drop
 ```
 
 ## Proof boundary
 
-Contract parsing and satisfaction are executable and mutation-tested, not
-proved in AnTT. The checker does not yet support quantified function contracts,
-module-level contract attachment, or specification languages beyond the closed
-expression fragment.
+AnTT proves finite-domain quantified-contract artifact semantics:
+`FiniteValueOf`/`AllFinite` completeness, `FunctionRunSafety`, and
+`functionContractSemanticSafety`. The Rust parser, witness enumerator, function
+evaluator, contract checker, and certificate pipeline remain tested, not proved.
+Module-level contract attachment, infinite-domain quantification, recursion,
+and richer specification languages remain deferred.

@@ -1,6 +1,6 @@
-# M2.15 trust model
+# M2.16 trust model
 
-Trusted in M2.15:
+Trusted in M2.16:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -19,6 +19,7 @@ Implemented but not formally trusted:
 - Ownership IR lowering and cleanup coverage checking;
 - the independent derivation checker and SHA-256 digest commitments;
 - closed-expression contract parsing and satisfaction checking;
+- finite quantified function-contract parsing, witness enumeration, and checking;
 - `ProgramCorrect` evidence and `SemanticSafety` projection;
 - proof-erasure re-execution and commitment comparison;
 - the isolated AnTT facade, pinned checker identity, and receipt comparison;
@@ -34,14 +35,16 @@ The AnTT development also proves the M2.14 typed expression machine:
 type preservation, progress, general no-use-after-free and borrow safety, and
 closed-run loan balance for the pure resource fragment. M2.15 proves the
 proof-core artifact schema and `proofCoreRunSafe` for canonical run
-certificates.
+certificates. M2.16 proves finite-domain quantified-contract artifact semantics
+through `finiteComplete`, `functionRunSafety`, and
+`functionContractSemanticSafety`.
 
 Not yet trusted or implemented:
 
 - correctness of the Rust checker/evaluator with respect to the AnTT
   specification;
 - source-to-IR correctness for the full language;
-- quantified function contracts;
+- infinite-domain quantified function contracts;
 - module-level contract attachment and module certificates;
 - a proof that the Rust derivation checker implements the AnTT contract;
 - macro expander;
@@ -54,11 +57,13 @@ The AnTT development proves the abstract allocation/free machine, total raw
 execution, state invariants, the minimal expression-lowering contract,
 `CoveredLower + RawRuns -> SemanticSafety`, and the M2.14 typed expression
 machine. M2.15 adds `ProofCoreCommitment`, `CommittedProofCoreSafety`, and
-`proofCoreRunSafe` for canonical proof-core run certificates. The M2.13
+`proofCoreRunSafe` for canonical proof-core run certificates. M2.16 adds
+`FiniteValueOf`, `AllFinite`, `FunctionContract`, `FunctionRunSafe`, and
+`ContractSemanticSafety` for finite quantified function contracts. The M2.13
 derivation, contract, erasure, AnTT facade, receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,
 accounting-preservation, and raw-execution checks are executable and tested,
 but not proved. The Rust `proof_core` mirror, run recorder, and canonical
 certificate generator are also tested, not proved. These checks do not cover
-full-language correspondence, quantified function contracts, module
-certificates, C backend artifacts, or generated executables.
+full-language correspondence, infinite-domain contracts, module certificates,
+C backend artifacts, or generated executables.

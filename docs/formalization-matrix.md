@@ -1,4 +1,4 @@
-# M2.15 formalization matrix
+# M2.16 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -19,6 +19,9 @@
 | Certificate JSON round-trip | Tested | Serialized certificates verify identically after decoding |
 | Closed-expression contract parsing | Tested | Valid contracts accepted; malformed, unknown, unbound, and require-result forms rejected |
 | Closed-expression satisfaction | Tested | `require`/`ensure` evaluation and certificate `Satisfies` obligation |
+| Finite quantified contract parsing | Tested | Bool/Unit binder scope, arity/type rejection, reserved result, and legacy JSON/digest compatibility |
+| Finite quantified satisfaction | Tested | Exhaustive Bool/Unit witnesses, isolated function calls, execution validation, and certificate/erasure round trip |
+| Finite quantified contract artifacts | Proved + tested | AnTT `finiteComplete`, `functionRunSafety`, and `functionContractSemanticSafety`; concrete Bool/Unit witnesses |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
@@ -46,8 +49,8 @@
 | Proof-core run artifact relation | Proved + tested | AnTT `CommittedProofCoreSafety` / `proofCoreRunSafe`; canonical typing/step certificates checked by real AnTT |
 | Rust proof-core certificate generator | Tested | Byte-identical regeneration, tamper rejection, CLI round trip, and real-checker admission |
 | Checker/evaluator correctness | Deferred | Requires a separate correctness relation |
-| Quantified function contracts | Deferred | Requires specification quantification and proof rules |
-| Module contract attachment | Deferred | Current contract CLI covers closed expressions only |
+| Infinite-domain quantified function contracts | Deferred | Int/Handle/Ref quantification requires a proof or decision procedure |
+| Module contract attachment | Deferred | Function contracts cover one declaration; module-level attachment remains separate |
 | C backend proof erasure | Deferred | No C backend artifact exists yet |
 | Borrow raw executability | Proved + tested | Total `BRawStep`/`BRawEval`; `bSafeTraceExecutes` and `borrowLowerExecutes` |
 | General borrow-lowering accounting preservation | Proved + tested | `BAccountedComplete` equivalence and `borrowLowerAccounted` |
@@ -60,10 +63,11 @@ expression-lowering contract, the abstract
 machine. M2.14 adds type preservation, progress, general trace safety, and
 closed-run loan balance for the pure resource fragment. M2.15 proves the
 proof-core artifact schema and soundness projection for canonical run
-certificates. The Rust `proof_core` mirror, recorder, and generator are tested,
-not proved. M2.13 adds canonical nested resource
+certificates. M2.16 proves finite-domain quantified-contract artifact semantics.
+The Rust `proof_core` mirror, recorder, and generator are tested, not proved.
+M2.13 adds canonical nested resource
 correspondence, borrow-trace safety, structural borrow lowering, borrow result
 liveness, general accounting preservation, and total raw borrow execution, but
 does not prove the Rust resolver, checker, Ownership IR lowering, coverage
 checker, derivation checker, contract checker, erasure checker, external facade,
-full-language correspondence, quantified function contracts, or backend.
+full-language correspondence, infinite-domain contracts, or backend.

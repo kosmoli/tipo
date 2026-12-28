@@ -1,4 +1,4 @@
-# M2.15 AnTT proof
+# M2.16 AnTT proof
 
 `Lib.antt` proves:
 
@@ -77,10 +77,14 @@ The file also contains machine-checked non-vacuity probes:
 - `tClosedRunSafe`: closed runs have no active loans at termination.
 - `ProofCoreCommitment` / `CommittedProofCoreSafety` / `proofCoreRunSafe`:
   canonical proof-core run certificates and their soundness projection.
+- `FiniteValueOf` / `AllFinite` / `finiteComplete`: exhaustive Bool/Unit
+  quantification.
+- `FunctionContract` / `FunctionRunSafe` / `functionContractSemanticSafety`:
+  finite quantified function-contract artifacts.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.15 facade checks this file in a fresh temporary project and returns a receipt
-for the requested theorem. M2.15 can generate canonical
+M2.16 facade checks this file in a fresh temporary project and returns a receipt
+for the requested theorem. M2.16 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
 `tipoBorrowLowerSemanticSafety` proofs for structural borrow lowering with
@@ -92,10 +96,13 @@ borrow-lowering accounting preservation, total raw borrow execution, and the
 M2.14 typed expression machine. The Rust `proof_core` mirror and its canonical
 certificate generator are tested, not proved. M2.15 proves the artifact schema:
 accepted certificates establish initial/final typing, a concrete `TSteps` run,
-trace safety, and terminal loan balance for the encoded run. These
-checks do not prove the Rust resolver, checker, Ownership IR lowering, coverage
-checker, derivation checker, contract checker, proof-erasure checker, external
-facade, full-language correspondence, macro expander, or C backend.
+trace safety, and terminal loan balance for the encoded run. These checks do not
+prove the Rust resolver, checker, Ownership IR lowering, coverage checker,
+derivation checker, contract checker, proof-erasure checker, external facade,
+full-language correspondence, macro expander, or C backend.
+M2.16 proves finite-domain quantified-contract artifact semantics; the Rust
+contract parser, witness enumerator, function evaluator, and certificate
+pipeline remain tested.
 
 Machine-check command:
 
@@ -108,5 +115,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 458 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 493 declaration(s) admitted, 0 rejected, 0 with holes
 ```

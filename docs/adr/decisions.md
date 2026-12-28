@@ -94,3 +94,6 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-088 | M2.15 uses proof-carrying run certificates: Rust emits concrete typing/step derivations and AnTT proves the encoded artifact safe. |
 | ADR-089 | Proof-core commitments bind expression, result type, events, final value, and final state with an explicit index-equality witness. |
 | ADR-090 | Rust proof-core history vectors use cons order to match AnTT allocated/deleted/active/seen updates. |
+| ADR-091 | Quantified function contracts v1 quantify only over finite Bool/Unit domains and exhaustively enumerate every witness. |
+| ADR-092 | Function contracts remain separate from module certificates; the CLI accepts exactly one module declaration. |
+| ADR-093 | Finite quantified-contract artifacts are proved in AnTT while the Rust parser, evaluator, checker, and certificate pipeline remain tested. |

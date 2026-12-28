@@ -1,4 +1,4 @@
-# M2.15 proof interface
+# M2.16 proof interface
 
 ## Top-level checker interface
 
@@ -93,6 +93,35 @@ source and proves the encoded run safe. `emit-proof-core-proof` and
 `check-proof-core` provide the CLI boundary. The artifact relation is proved;
 the Rust generator, recorder, and interpreter remain tested.
 
+## M2.16 finite quantified contract interface
+
+`specs/quantified-contracts.md` defines exhaustive unary `Bool`/`Unit`
+function contracts. AnTT provides `FiniteValueOf`, `AllFinite`,
+`finiteComplete`, `FunctionContract`, `FunctionRun`, `FunctionSatisfies`,
+`FunctionRunSafe`, and `ContractSemanticSafety`.
+
+```text
+AllFinite ty predicate ->
+FiniteValueOf ty value ->
+predicate value
+
+FunctionRun body argumentType resultType binding argument s events value sf ctx ->
+TStateWellFormed s ->
+NoActiveLoans s.active ->
+FunctionRunSafe body argumentType resultType binding argument s events value sf
+
+FunctionSatisfies ... ->
+FiniteValueOf argumentType argument ->
+contractPre contract argument ->
+FunctionRun ... ->
+TStateWellFormed s ->
+NoActiveLoans s.active ->
+ContractSemanticSafety ...
+```
+
+The artifact semantics is proved. The Rust parser, finite witness enumerator,
+function evaluator, contract checker, and certificate pipeline remain tested.
+
 ## M0.2 theorem
 
 ```text
@@ -145,7 +174,8 @@ schema, rejection order, CLI, and current `Satisfies` limitation.
 The checker accepts the obligation set `WellTyped`, `OwnershipSafe`,
 `BorrowSafe`, `EffectSafe`, `LoweringCovered`, and `Satisfies`. A successful
 report binds the external contract and sets `specification_satisfied=true` for
-the closed-expression fragment. See `specs/contracts.md`.
+closed expressions and exhaustive finite `Bool`/`Unit` function domains. See
+`specs/contracts.md`.
 
 The abstract theorem `programCorrectSemanticSafety` connects `CoveredLower`
 and `RawRuns` to `SemanticSafety`, which carries no-duplicate-free evidence,
@@ -159,7 +189,8 @@ the abstract `ProgramCorrect -> SemanticSafety` connection and executable proof
 erasure. M2.14 proves type preservation, progress, general trace safety, and
 closed-run loan balance for its pure resource fragment. M2.15 adds the
 proof-core artifact schema and soundness projection for canonical run
-certificates, but does not prove the Rust generator, recorder, interpreter,
-derivation checker, quantified function contracts, module certificates, C
-backend erasure, the macro expander, code generation, the external AnTT
-facade, or full-language canonical correspondence.
+certificates. M2.16 adds finite-domain quantified-contract artifact semantics.
+None of these results prove the Rust generator, recorder, interpreter,
+derivation checker, contract checker, module certificates, C backend erasure,
+the macro expander, code generation, the external AnTT facade, or full-language
+canonical correspondence.

@@ -1,4 +1,4 @@
-# M2.15 toolchain and reproducibility
+# M2.16 toolchain and reproducibility
 
 ## Pinned inputs
 
@@ -10,7 +10,7 @@
 
 ## Build
 
-The M2.15 checker was built with:
+The M2.16 checker was built with:
 
 ```sh
 CARGO_PROFILE_RELEASE_LTO=false \
@@ -26,7 +26,7 @@ the `antt` binary showed `-C overflow-checks=on`.
 Put `antt` on `PATH`, or set `ANTT_BIN` explicitly:
 
 ```sh
-ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_15.sh
+ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_16.sh
 ```
 
 The pinned Rattle/AnTT checkout and release binary are kept outside scratch
@@ -39,6 +39,9 @@ antt check --no-cache Lib.antt
 antt type --no-cache Lib.antt well_typed_raw_sound
 antt type --no-cache Lib.antt tClosedRunSafe
 antt type --no-cache Lib.antt proofCoreRunSafe
+antt type --no-cache Lib.antt finiteComplete
+antt type --no-cache Lib.antt functionRunSafety
+antt type --no-cache Lib.antt functionContractSemanticSafety
 antt type --no-cache Lib.antt duplicateDeleteNotSafe
 ```
 
