@@ -5830,3 +5830,18 @@ tStepFReadRefl :
 unfolding tStepF tReadF tSlotAt tStepOptionBindErr tReadSlotF tStepBoolCase
   tLiveB tLoanActiveB tAndB tNotB tOrB tNatEqB memB memBCons eqDec
 tStepFReadRefl = Prim.refl
+
+tipoProofCoreCheckerEvaluatorSound :
+  {ctx : List TBinding} {expr : TExpr} {ty : TType}
+  {config : TConfig} {events : List BEvent} {next : TConfig} →
+  Id (TOption TType) (tInfer ctx expr) (to-some ty) →
+  Id TStepResult (tStepF config) (ts-step events next) →
+  THasType ctx expr ty × TStep config events next
+tipoProofCoreCheckerEvaluatorSound inferEq stepEq =
+  (tInferSound inferEq, tStepFSound stepEq)
+
+tipoProofCoreUnitCorrect :
+  THasType nil t-unit tt-unit ×
+    TStep (tc-eval nil t-unit bInitial nil) nil (tc-done nil tv-unit bInitial nil)
+tipoProofCoreUnitCorrect =
+  tipoProofCoreCheckerEvaluatorSound tInferUnitRefl tStepFUnitRefl
