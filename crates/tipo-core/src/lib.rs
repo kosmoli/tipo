@@ -8,6 +8,7 @@ mod coverage;
 mod eval;
 mod eval_ownership;
 mod lower;
+mod module_certificate;
 mod module_contract;
 mod ownership;
 mod parser;
@@ -59,6 +60,13 @@ pub use eval::{
     Frame, ResourceState, RuntimeTypeError, State, Value,
 };
 pub use lower::{lower_resolved, lower_resolved_module, lower_typed, lower_typed_module};
+pub use module_certificate::{
+    check_module_certificate, derive_module_semantic_safety, digest_named_typed_module,
+    digest_ownership_module, erase_module_correct, generate_module_certificate,
+    verify_module_erasure, ErasedModule, ModuleCertificate, ModuleCertificateError,
+    ModuleCertificateReport, ModuleCorrect, ModuleErasureReport, MODULE_CERTIFICATE_THEOREM,
+    MODULE_CERTIFICATE_VERSION,
+};
 pub use module_contract::{check_module_contract, ModuleContractCheck, ModuleContractReport};
 pub use ownership::{
     CleanupAction, CleanupNode, CleanupPlan, CleanupReason, OwnedDecl, OwnedExpr, OwnedExprKind,
