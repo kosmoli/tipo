@@ -1,4 +1,4 @@
-# M2.14 formalization matrix
+# M2.15 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -43,6 +43,8 @@
 | General borrow safety | Proved | AnTT `tStepsTraceSafe`; `tClosedRunSafe` adds `NoActiveLoans final.active` |
 | PureDrop has no external effect | Proved for pure resource subset | M2.14 event alphabet contains only resource/borrow events; external effects are deferred |
 | Rust proof-core mirror | Tested | `proof_core_tests` covers typing, stepping, scope drops, moves, conditionals, nested borrows, and trace safety |
+| Proof-core run artifact relation | Proved + tested | AnTT `CommittedProofCoreSafety` / `proofCoreRunSafe`; canonical typing/step certificates checked by real AnTT |
+| Rust proof-core certificate generator | Tested | Byte-identical regeneration, tamper rejection, CLI round trip, and real-checker admission |
 | Checker/evaluator correctness | Deferred | Requires a separate correctness relation |
 | Quantified function contracts | Deferred | Requires specification quantification and proof rules |
 | Module contract attachment | Deferred | Current contract CLI covers closed expressions only |
@@ -56,8 +58,10 @@ The AnTT development proves an abstract operation machine, a minimal
 expression-lowering contract, the abstract
 `ProgramCorrect -> SemanticSafety` connection, and the M2.14 typed expression
 machine. M2.14 adds type preservation, progress, general trace safety, and
-closed-run loan balance for the pure resource fragment. The Rust `proof_core`
-mirror is tested, not proved. M2.13 adds canonical nested resource
+closed-run loan balance for the pure resource fragment. M2.15 proves the
+proof-core artifact schema and soundness projection for canonical run
+certificates. The Rust `proof_core` mirror, recorder, and generator are tested,
+not proved. M2.13 adds canonical nested resource
 correspondence, borrow-trace safety, structural borrow lowering, borrow result
 liveness, general accounting preservation, and total raw borrow execution, but
 does not prove the Rust resolver, checker, Ownership IR lowering, coverage

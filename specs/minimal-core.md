@@ -74,3 +74,12 @@ ill-typed until the borrow returns. The small-step machine carries explicit
 continuations and emits the existing resource/borrow events. AnTT proves type
 preservation, progress, trace safety, and closed-run loan balance. The Rust
 `proof_core` module is a tested mirror only.
+
+## M2.15 proof-core certificates
+
+`specs/proof-core-correspondence.md` defines a canonical proof-carrying run
+format. Rust records the initial configuration, every intermediate
+configuration, and per-step events; the correspondence module emits concrete
+`TConfigHasType` and `TSteps` derivations. AnTT checks the generated source and
+proves initial/final typing, trace safety, and terminal loan balance for the
+encoded run. The Rust generator and interpreter remain tested, not proved.

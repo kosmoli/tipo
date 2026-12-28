@@ -1,4 +1,4 @@
-# M2.14 AnTT proof
+# M2.15 AnTT proof
 
 `Lib.antt` proves:
 
@@ -75,10 +75,12 @@ The file also contains machine-checked non-vacuity probes:
 - `tStepTraceSafe` / `tStepsTraceSafe`: general no-use-after-free and borrow
   safety for the pure resource fragment.
 - `tClosedRunSafe`: closed runs have no active loans at termination.
+- `ProofCoreCommitment` / `CommittedProofCoreSafety` / `proofCoreRunSafe`:
+  canonical proof-core run certificates and their soundness projection.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.14 facade checks this file in a fresh temporary project and returns a receipt
-for the requested theorem. M2.14 can generate canonical
+M2.15 facade checks this file in a fresh temporary project and returns a receipt
+for the requested theorem. M2.15 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
 `tipoBorrowLowerSemanticSafety` proofs for structural borrow lowering with
@@ -87,10 +89,13 @@ development proves a minimal expression-lowering contract, the abstract
 `ProgramCorrect -> SemanticSafety` connection, trace-level borrow safety,
 structural borrow-lowering trace safety, borrow result liveness, general
 borrow-lowering accounting preservation, total raw borrow execution, and the
-M2.14 typed expression machine, but it does not prove the Rust checker, Ownership
-IR lowering, coverage checker, derivation checker, contract checker,
-proof-erasure checker, external facade, Rust proof-core mirror, full-language
-correspondence, macro expander, or C backend.
+M2.14 typed expression machine. The Rust `proof_core` mirror and its canonical
+certificate generator are tested, not proved. M2.15 proves the artifact schema:
+accepted certificates establish initial/final typing, a concrete `TSteps` run,
+trace safety, and terminal loan balance for the encoded run. These
+checks do not prove the Rust resolver, checker, Ownership IR lowering, coverage
+checker, derivation checker, contract checker, proof-erasure checker, external
+facade, full-language correspondence, macro expander, or C backend.
 
 Machine-check command:
 
@@ -103,5 +108,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 446 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 458 declaration(s) admitted, 0 rejected, 0 with holes
 ```

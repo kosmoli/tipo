@@ -1,4 +1,4 @@
-# M2.14 proof interface
+# M2.15 proof interface
 
 ## Top-level checker interface
 
@@ -81,8 +81,17 @@ BorrowTraceSafeFrom config.state events next.state
 ```
 
 `tClosedRunSafe` adds `NoActiveLoans final.active` for closed runs. The Rust
-`proof_core` module mirrors the definitions and is tested, but no Rust/AnTT
-correctness relation is claimed.
+`proof_core` module mirrors the definitions and is tested, but no direct
+Rust/AnTT correctness relation is claimed.
+
+## M2.15 proof-core certificate interface
+
+`specs/proof-core-correspondence.md` defines `ProofCoreCommitment`,
+`CommittedProofCoreSafety`, and `proofCoreRunSafe`. A canonical Rust certificate
+contains concrete initial typing and step derivations; AnTT checks the emitted
+source and proves the encoded run safe. `emit-proof-core-proof` and
+`check-proof-core` provide the CLI boundary. The artifact relation is proved;
+the Rust generator, recorder, and interpreter remain tested.
 
 ## M0.2 theorem
 
@@ -148,7 +157,9 @@ The AnTT development proves an abstract allocation/free machine, the minimal
 expression-lowering contract, and the M2.14 typed expression machine. M2.4 adds
 the abstract `ProgramCorrect -> SemanticSafety` connection and executable proof
 erasure. M2.14 proves type preservation, progress, general trace safety, and
-closed-run loan balance for its pure resource fragment, but does not prove the
-Rust derivation checker, the Rust proof-core mirror, quantified function
-contracts, module certificates, C backend erasure, the macro expander, code
-generation, the external AnTT facade, or full-language canonical correspondence.
+closed-run loan balance for its pure resource fragment. M2.15 adds the
+proof-core artifact schema and soundness projection for canonical run
+certificates, but does not prove the Rust generator, recorder, interpreter,
+derivation checker, quantified function contracts, module certificates, C
+backend erasure, the macro expander, code generation, the external AnTT
+facade, or full-language canonical correspondence.

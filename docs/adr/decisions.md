@@ -91,3 +91,6 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-085 | M2.14 uses a separate typed expression machine for the pure resource fragment; functions, modules, and effects remain deferred. |
 | ADR-086 | Entering a borrow marks the owner as BorrowedOwner, preventing move/delete while allowing nested borrows of the same resource. |
 | ADR-087 | The Rust proof_core module is a tested mirror of the M2.14 AnTT definitions, not a proved correctness relation. |
+| ADR-088 | M2.15 uses proof-carrying run certificates: Rust emits concrete typing/step derivations and AnTT proves the encoded artifact safe. |
+| ADR-089 | Proof-core commitments bind expression, result type, events, final value, and final state with an explicit index-equality witness. |
+| ADR-090 | Rust proof-core history vectors use cons order to match AnTT allocated/deleted/active/seen updates. |

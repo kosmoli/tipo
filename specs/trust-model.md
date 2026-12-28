@@ -1,6 +1,6 @@
-# M2.14 trust model
+# M2.15 trust model
 
-Trusted in M2.14:
+Trusted in M2.15:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -25,13 +25,16 @@ Implemented but not formally trusted:
 - structural AnTT receipt binding to program/spec/IR commitments;
 - canonical correspondence generation for the nested resource fragment;
 - the Rust `proof_core` mirror of the M2.14 typed expression machine;
+- the Rust proof-core run recorder and canonical certificate generator;
 - borrow-trace safety predicates and canonical trace generation;
 - structural borrow-aware lowering to safe traces;
 - borrow result liveness and concrete terminal accounting evidence;
 
 The AnTT development also proves the M2.14 typed expression machine:
 type preservation, progress, general no-use-after-free and borrow safety, and
-closed-run loan balance for the pure resource fragment.
+closed-run loan balance for the pure resource fragment. M2.15 proves the
+proof-core artifact schema and `proofCoreRunSafe` for canonical run
+certificates.
 
 Not yet trusted or implemented:
 
@@ -50,9 +53,12 @@ Not yet trusted or implemented:
 The AnTT development proves the abstract allocation/free machine, total raw
 execution, state invariants, the minimal expression-lowering contract,
 `CoveredLower + RawRuns -> SemanticSafety`, and the M2.14 typed expression
-machine. The M2.13 derivation, contract, erasure, AnTT facade, receipt-binding,
+machine. M2.15 adds `ProofCoreCommitment`, `CommittedProofCoreSafety`, and
+`proofCoreRunSafe` for canonical proof-core run certificates. The M2.13
+derivation, contract, erasure, AnTT facade, receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,
 accounting-preservation, and raw-execution checks are executable and tested,
-but not proved. The Rust `proof_core` mirror is also tested, not proved. These
-checks do not cover full-language correspondence, quantified function
-contracts, module certificates, C backend artifacts, or generated executables.
+but not proved. The Rust `proof_core` mirror, run recorder, and canonical
+certificate generator are also tested, not proved. These checks do not cover
+full-language correspondence, quantified function contracts, module
+certificates, C backend artifacts, or generated executables.
