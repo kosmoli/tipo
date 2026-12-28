@@ -39,8 +39,10 @@ pub use certificate::{
     ProofObligation, CERTIFICATE_THEOREM, CERTIFICATE_VERSION,
 };
 pub use contract::{
-    check_contract, parse_contract, specification_digest, Contract, ContractError, ContractExpr,
-    ContractReport, QuantifiedParameter, QuantifiedParameterType,
+    bind_module_contract, check_contract, module_specification_digest, parse_contract,
+    parse_module_contract, specification_digest, BoundModuleContract, BoundModuleDeclaration,
+    Contract, ContractError, ContractExpr, ContractReport, ModuleContract,
+    ModuleContractDeclaration, ModuleContractError, QuantifiedParameter, QuantifiedParameterType,
 };
 pub use correspondence::{
     check_correspondence_source, correspondence_source_digest, emit_correspondence_proof,

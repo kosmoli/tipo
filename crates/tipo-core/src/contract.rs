@@ -1,14 +1,16 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest as Sha2Digest, Sha256};
 use tipo_syntax::{parse_all, Datum, DatumKind};
 
+use crate::ast::Module;
 use crate::eval::{apply_value, eval_typed, validate_execution, Value};
-use crate::typecheck::{Type, TypedExpr};
+use crate::resolve::BindingId;
+use crate::typecheck::{Type, TypedExpr, TypedModule, TypedModuleDecl};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ContractExpr {
     Int(i64),
     Bool(bool),
@@ -25,20 +27,20 @@ pub enum ContractExpr {
     Or(Vec<ContractExpr>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum QuantifiedParameterType {
     Bool,
     Unit,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuantifiedParameter {
     pub name: String,
     pub ty: QuantifiedParameterType,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Contract {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -71,6 +73,83 @@ impl fmt::Display for ContractError {
 }
 
 impl std::error::Error for ContractError {}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleContractDeclaration {
+    pub target: String,
+    pub contract: Contract,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleContract {
+    pub name: String,
+    pub declarations: Vec<ModuleContractDeclaration>,
+    pub body: Contract,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ModuleContractError {
+    Parse(String),
+    Contract(ContractError),
+    DuplicateTarget(String),
+    DuplicateBody,
+    CountMismatch {
+        expected: usize,
+        found: usize,
+    },
+    NameMismatch {
+        index: usize,
+        expected: String,
+        found: String,
+    },
+    ContractKindMismatch {
+        target: String,
+    },
+}
+
+impl fmt::Display for ModuleContractError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Parse(message) => write!(f, "module contract parse error: {message}"),
+            Self::Contract(error) => write!(f, "module contract error: {error}"),
+            Self::DuplicateTarget(target) => write!(f, "duplicate module contract target {target}"),
+            Self::DuplicateBody => write!(f, "duplicate module body contract"),
+            Self::CountMismatch { expected, found } => {
+                write!(
+                    f,
+                    "module contract count mismatch: expected {expected}, found {found}"
+                )
+            }
+            Self::NameMismatch {
+                index,
+                expected,
+                found,
+            } => write!(
+                f,
+                "module contract target mismatch at {index}: expected {expected}, found {found}"
+            ),
+            Self::ContractKindMismatch { target } => {
+                write!(f, "module contract kind mismatch for {target}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ModuleContractError {}
+
+pub struct BoundModuleDeclaration<'a> {
+    pub index: usize,
+    pub binder: BindingId,
+    pub typed: &'a TypedModuleDecl,
+    pub contract: &'a Contract,
+}
+
+pub struct BoundModuleContract<'a> {
+    pub declarations: Vec<BoundModuleDeclaration<'a>>,
+    pub body: &'a Contract,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ContractReport {
@@ -209,7 +288,11 @@ pub fn parse_contract(input: &str) -> Result<Contract, ContractError> {
             datums.len()
         )));
     }
-    let items = list(&datums[0])?;
+    parse_contract_datum(&datums[0])
+}
+
+pub(crate) fn parse_contract_datum(datum: &Datum) -> Result<Contract, ContractError> {
+    let items = list(datum)?;
     if items.is_empty() || symbol(&items[0])? != "contract" {
         return Err(ContractError::Parse("expected contract form".into()));
     }
@@ -282,6 +365,151 @@ pub fn parse_contract(input: &str) -> Result<Contract, ContractError> {
             "expected (contract name (require ...) (ensure (result) ...))".into(),
         )),
     }
+}
+
+pub fn parse_module_contract(input: &str) -> Result<ModuleContract, ModuleContractError> {
+    let datums = parse_all(input).map_err(|error| ModuleContractError::Parse(error.to_string()))?;
+    if datums.len() != 1 {
+        return Err(ModuleContractError::Parse(format!(
+            "expected one module contract, found {}",
+            datums.len()
+        )));
+    }
+    let items = list(&datums[0]).map_err(ModuleContractError::Contract)?;
+    if items.len() < 2
+        || symbol(&items[0]).map_err(ModuleContractError::Contract)? != "module-contract"
+    {
+        return Err(ModuleContractError::Parse(
+            "expected (module-contract name attachment+)".into(),
+        ));
+    }
+    let name = symbol(&items[1])
+        .map_err(ModuleContractError::Contract)?
+        .to_string();
+    let mut declarations = Vec::new();
+    let mut targets = HashSet::new();
+    let mut body = None;
+    for attachment in &items[2..] {
+        let clause = list(attachment).map_err(ModuleContractError::Contract)?;
+        let head = clause
+            .first()
+            .ok_or_else(|| ModuleContractError::Parse("empty module contract clause".into()))?;
+        match symbol(head).map_err(ModuleContractError::Contract)? {
+            "declaration" => {
+                if clause.len() != 3 {
+                    return Err(ModuleContractError::Parse(
+                        "declaration requires a target and contract".into(),
+                    ));
+                }
+                let target = symbol(&clause[1])
+                    .map_err(ModuleContractError::Contract)?
+                    .to_string();
+                if !targets.insert(target.clone()) {
+                    return Err(ModuleContractError::DuplicateTarget(target));
+                }
+                let contract =
+                    parse_contract_datum(&clause[2]).map_err(ModuleContractError::Contract)?;
+                declarations.push(ModuleContractDeclaration { target, contract });
+            }
+            "body" => {
+                if clause.len() != 2 {
+                    return Err(ModuleContractError::Parse(
+                        "body requires exactly one contract".into(),
+                    ));
+                }
+                if body.is_some() {
+                    return Err(ModuleContractError::DuplicateBody);
+                }
+                body =
+                    Some(parse_contract_datum(&clause[1]).map_err(ModuleContractError::Contract)?);
+            }
+            other => {
+                return Err(ModuleContractError::Parse(format!(
+                    "unknown module contract clause {other}"
+                )))
+            }
+        }
+    }
+    if declarations.is_empty() {
+        return Err(ModuleContractError::Parse(
+            "module contract requires at least one declaration".into(),
+        ));
+    }
+    let body = body.ok_or_else(|| {
+        ModuleContractError::Parse("module contract requires one body contract".into())
+    })?;
+    Ok(ModuleContract {
+        name,
+        declarations,
+        body,
+    })
+}
+
+pub fn module_specification_digest(contract: &ModuleContract) -> [u8; 32] {
+    let bytes = serde_json::to_vec(contract).expect("module contract must serialize");
+    let mut hasher = Sha256::new();
+    hasher.update(b"tipo-module-contract-v1\0");
+    hasher.update(bytes);
+    hasher.finalize().into()
+}
+
+pub fn bind_module_contract<'a>(
+    module: &Module,
+    typed: &'a TypedModule,
+    contract: &'a ModuleContract,
+) -> Result<BoundModuleContract<'a>, ModuleContractError> {
+    if module.declarations.len() != typed.declarations.len() {
+        return Err(ModuleContractError::CountMismatch {
+            expected: module.declarations.len(),
+            found: typed.declarations.len(),
+        });
+    }
+    if contract.declarations.len() != module.declarations.len() {
+        return Err(ModuleContractError::CountMismatch {
+            expected: module.declarations.len(),
+            found: contract.declarations.len(),
+        });
+    }
+    if contract.body.parameter.is_some() {
+        return Err(ModuleContractError::ContractKindMismatch {
+            target: "body".into(),
+        });
+    }
+    let mut declarations = Vec::new();
+    for (index, (source, attachment)) in module
+        .declarations
+        .iter()
+        .zip(&contract.declarations)
+        .enumerate()
+    {
+        if source.name != attachment.target {
+            return Err(ModuleContractError::NameMismatch {
+                index,
+                expected: source.name.clone(),
+                found: attachment.target.clone(),
+            });
+        }
+        let typed_decl = &typed.declarations[index];
+        let kind_matches = match typed_decl.ty {
+            Type::Arrow { .. } => attachment.contract.parameter.is_some(),
+            _ => attachment.contract.parameter.is_none(),
+        };
+        if !kind_matches {
+            return Err(ModuleContractError::ContractKindMismatch {
+                target: source.name.clone(),
+            });
+        }
+        declarations.push(BoundModuleDeclaration {
+            index,
+            binder: typed_decl.binder,
+            typed: typed_decl,
+            contract: &attachment.contract,
+        });
+    }
+    Ok(BoundModuleContract {
+        declarations,
+        body: &contract.body,
+    })
 }
 
 fn values_equal(left: &Value, right: &Value) -> bool {
