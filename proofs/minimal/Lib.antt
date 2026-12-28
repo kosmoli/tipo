@@ -6525,6 +6525,176 @@ tLetBindingFComplete t-let-binding-bool = Prim.refl
 tLetBindingFComplete t-let-binding-int = Prim.refl
 tLetBindingFComplete t-let-binding-handle = Prim.refl
 
+tOptionNextRespect :
+  {A : Type 0} (next : A → TOption TType) {first second : A} →
+  Id A first second → Id (TOption TType) (next first) (next second)
+tOptionNextRespect next Prim.refl = Prim.refl
+
+tOptionBindSomeRespect :
+  {A : Type 0} {option : TOption A} {next : A → TOption TType}
+  {value : A} {ty : TType} →
+  Id (TOption A) option (to-some value) →
+  Id (TOption TType) (next value) (to-some ty) →
+  Id (TOption TType) (tOptionBind option next) (to-some ty)
+unfolding tOptionBind
+tOptionBindSomeRespect {option = to-none} h resultEq = elim h [ ]
+tOptionBindSomeRespect {option = to-some item} {next = next} {value = value} {ty = ty}
+  h resultEq =
+  idTrans (tOptionNextRespect next (toSomeInj h)) resultEq
+
+tTypeBoolCaseRespect :
+  {condition condition' : BBool}
+  {onTrue onTrue' onFalse onFalse' : TOption TType} →
+  Id BBool condition condition' →
+  Id (TOption TType) onTrue onTrue' →
+  Id (TOption TType) onFalse onFalse' →
+  Id (TOption TType)
+    (tTypeBoolCase condition onTrue onFalse)
+    (tTypeBoolCase condition' onTrue' onFalse')
+tTypeBoolCaseRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+tBindingAtComplete :
+  {index : Nat} {ctx : List TBinding} {binding : TBinding} →
+  TAt TBinding index ctx binding →
+  Id (TOption TBinding) (tBindingAt index ctx) (to-some binding)
+unfolding tBindingAt
+tBindingAtComplete {index = zero} {ctx = cons binding rest} t-at-zero = Prim.refl
+tBindingAtComplete {index = suc index} {ctx = cons binding rest} (t-at-suc at) =
+  tBindingAtComplete at
+tBindingAtComplete {ctx = nil} at = elim at [ ]
+
+tReadableBComplete :
+  {binding : TBinding} →
+  TReadableBinding binding → Id BBool (tReadableB binding) b-true
+unfolding tReadableB
+tReadableBComplete t-readable-unit = Prim.refl
+tReadableBComplete t-readable-bool = Prim.refl
+tReadableBComplete t-readable-int = Prim.refl
+
+tOwnableBComplete :
+  {binding : TBinding} →
+  TOwnableBinding binding → Id BBool (tOwnableB binding) b-true
+unfolding tOwnableB
+tOwnableBComplete t-ownable-owned = Prim.refl
+tOwnableBComplete t-ownable-borrowed-owner = Prim.refl
+
+tOwnedBComplete : Id BBool (tOwnedB tb-owned) b-true
+unfolding tOwnedB
+tOwnedBComplete = Prim.refl
+
+tBorrowedBComplete : Id BBool (tBorrowedB tb-borrowed) b-true
+unfolding tBorrowedB
+tBorrowedBComplete = Prim.refl
+
+tTypeEqBFalseOfNotRef :
+  {ty : TType} →
+  TNoEscape ty → Id BBool (tTypeEqB ty tt-ref) b-false
+unfolding tTypeEqB
+tTypeEqBFalseOfNotRef {ty = tt-unit} h = Prim.refl
+tTypeEqBFalseOfNotRef {ty = tt-bool} h = Prim.refl
+tTypeEqBFalseOfNotRef {ty = tt-int} h = Prim.refl
+tTypeEqBFalseOfNotRef {ty = tt-handle} h = Prim.refl
+tTypeEqBFalseOfNotRef {ty = tt-ref} h = elim h [ ]
+
+tInferComplete :
+  {ctx : List TBinding} {expr : TExpr} {ty : TType} →
+  THasType ctx expr ty →
+  Id (TOption TType) (tInfer ctx expr) (to-some ty)
+unfolding tInfer tOptionBind tTypeBoolCase
+tInferComplete th-unit = Prim.refl
+tInferComplete th-bool = Prim.refl
+tInferComplete th-int = Prim.refl
+tInferComplete th-new = Prim.refl
+tInferComplete (th-var at readable) =
+  tOptionBindSomeRespect (tBindingAtComplete at)
+    (tTypeBoolCaseRespect (tReadableBComplete readable) Prim.refl Prim.refl)
+tInferComplete (th-let valueTyped letBinding bodyTyped) =
+  tOptionBindSomeRespect (tInferComplete valueTyped)
+    (tTypeBoolCaseRespect tTypeEqBRefl
+      (tOptionBindSomeRespect (tLetBindingFComplete letBinding)
+        (tInferComplete bodyTyped))
+      Prim.refl)
+tInferComplete (th-begin firstTyped secondTyped) =
+  tOptionBindSomeRespect (tInferComplete firstTyped) (tInferComplete secondTyped)
+tInferComplete (th-if condTyped thenTyped elseTyped) =
+  tOptionBindSomeRespect (tInferComplete condTyped)
+    (tTypeBoolCaseRespect tTypeEqBRefl
+      (tOptionBindSomeRespect (tInferComplete thenTyped)
+        (tOptionBindSomeRespect (tInferComplete elseTyped)
+          (tTypeBoolCaseRespect tTypeEqBRefl Prim.refl Prim.refl)))
+      Prim.refl)
+tInferComplete (th-move at) =
+  tOptionBindSomeRespect (tBindingAtComplete at)
+    (tTypeBoolCaseRespect tOwnedBComplete Prim.refl Prim.refl)
+tInferComplete (th-delete at) =
+  tOptionBindSomeRespect (tBindingAtComplete at)
+    (tTypeBoolCaseRespect tOwnedBComplete Prim.refl Prim.refl)
+tInferComplete (th-with-borrow at ownable bodyTyped noEscape) =
+  tOptionBindSomeRespect (tBindingAtComplete at)
+    (tTypeBoolCaseRespect (tOwnableBComplete ownable)
+      (tOptionBindSomeRespect (tInferComplete bodyTyped)
+        (tTypeBoolCaseRespect (tTypeEqBFalseOfNotRef noEscape)
+          Prim.refl Prim.refl))
+      Prim.refl)
+tInferComplete (th-read at) =
+  tOptionBindSomeRespect (tBindingAtComplete at)
+    (tTypeBoolCaseRespect tBorrowedBComplete Prim.refl Prim.refl)
+
+tInferNoneRejects :
+  {ctx : List TBinding} {expr : TExpr} {ty : TType} →
+  THasType ctx expr ty →
+  Id (TOption TType) (tInfer ctx expr) to-none → ⊥
+tInferNoneRejects typed noneEq =
+  elim (idTrans (idSym (tInferComplete typed)) noneEq) [ ]
+
+tInferCompleteIndexedVar :
+  Id (TOption TType) (tInfer (cons tb-int (cons tb-bool nil)) (t-var (suc zero)))
+    (to-some tt-bool)
+unfolding tbType
+tInferCompleteIndexedVar =
+  tInferComplete (th-var (t-at-suc t-at-zero) t-readable-bool)
+
+tInferCompleteLet :
+  Id (TOption TType)
+    (tInfer nil (t-let tt-int (t-int (suc zero)) (t-var zero)))
+    (to-some tt-int)
+unfolding tbType
+tInferCompleteLet =
+  tInferComplete
+    (th-let th-int t-let-binding-int (th-var t-at-zero t-readable-int))
+
+tInferCompleteIf :
+  Id (TOption TType)
+    (tInfer nil (t-if (t-bool b-true) (t-int (suc zero)) (t-int (suc (suc zero)))))
+    (to-some tt-int)
+tInferCompleteIf =
+  tInferComplete (th-if th-bool th-int th-int)
+
+tInferCompleteIndexedMove :
+  Id (TOption TType) (tInfer (cons tb-unit (cons tb-owned nil)) (t-move (suc zero)))
+    (to-some tt-handle)
+tInferCompleteIndexedMove =
+  tInferComplete (th-move (t-at-suc t-at-zero))
+
+tInferCompleteBorrowOwnerOne :
+  Id (TOption TType)
+    (tInfer (cons tb-borrowed (cons tb-owned nil))
+      (t-with-borrow (suc zero) (t-read zero)))
+    (to-some tt-unit)
+tInferCompleteBorrowOwnerOne =
+  tInferComplete
+    (th-with-borrow (t-at-suc t-at-zero) t-ownable-owned
+      (th-read t-at-zero) t-no-escape-unit)
+
+tInferCompleteRead :
+  Id (TOption TType) (tInfer (cons tb-borrowed nil) (t-read zero))
+    (to-some tt-unit)
+tInferCompleteRead = tInferComplete (th-read t-at-zero)
+
+tInferNoneRejectsBadDelete :
+  THasType nil (t-delete zero) tt-unit → ⊥
+tInferNoneRejectsBadDelete typed = tInferNoneRejects typed tInferBadDeleteRefl
+
 tDropResourceFComplete :
   {id : Nat} {state : BState} {next : List BEvent → BState → TStepResult} →
   BLive id state → NoActiveLoan id state.active →
