@@ -5898,6 +5898,11 @@ tsStuckInj :
   Id TStepResult (ts-stuck first) (ts-stuck second) → Id TStepError first second
 tsStuckInj Prim.refl = Prim.refl
 
+tsStuckRespect :
+  {first second : TStepError} →
+  Id TStepError first second → Id TStepResult (ts-stuck first) (ts-stuck second)
+tsStuckRespect Prim.refl = Prim.refl
+
 tStepFailsRespect :
   {config : TConfig} {first second : TStepError} →
   Id TStepError first second → TStepFails config first → TStepFails config second
@@ -5930,6 +5935,14 @@ tStepOptionBindStuckInvElim {option = to-none} h onNone onSome =
 tStepOptionBindStuckInvElim {option = to-some value} h onNone onSome =
   onSome value Prim.refl h
 
+tStepOptionBindErrNone :
+  {A : Type 0} {error : TStepError} {option : TOption A} {next : A → TStepResult} →
+  Id (TOption A) option to-none →
+  Id TStepResult (tStepOptionBindErr error option next) (ts-stuck error)
+unfolding tStepOptionBindErr
+tStepOptionBindErrNone {option = to-none} h = Prim.refl
+tStepOptionBindErrNone {option = to-some value} h = elim h [ ]
+
 tNatEqBSuc :
   {first second : Nat} → NatEq first second → NatEq (suc first) (suc second)
 tNatEqBSuc eq-refl = eq-refl
@@ -5943,6 +5956,12 @@ tNatEqBTrue {first = zero} {second = suc second} h = elim h [ ]
 tNatEqBTrue {first = suc first} {second = zero} h = elim h [ ]
 tNatEqBTrue {first = suc first} {second = suc second} h =
   tNatEqBSuc (tNatEqBTrue h)
+
+tNatEqBRefl :
+  {value : Nat} → Id BBool (tNatEqB value value) b-true
+unfolding tNatEqB
+tNatEqBRefl {value = zero} = Prim.refl
+tNatEqBRefl {value = suc value} = tNatEqBRefl {value = value}
 
 tMemLoanResourceHeadOfEq :
   {id resource loan : Nat} {rest : List Loan} →
@@ -5979,7 +5998,41 @@ tAndBFalseElim {C = C} {first = b-true} {second = b-true} h onFirst onSecond =
   elim h [ ]
 tAndBFalseElim {C = C} {first = b-true} {second = b-false} h onFirst onSecond =
   onSecond h
-tAndBFalseElim {C = C} {first = b-false} h onFirst onSecond = onFirst Prim.refl
+tAndBFalseElim {first = b-false} h onFirst onSecond = onFirst Prim.refl
+
+tAndBFalseLeft :
+  {first second : BBool} →
+  Id BBool first b-false → Id BBool (tAndB first second) b-false
+unfolding tAndB
+tAndBFalseLeft {first = b-true} h = elim h [ ]
+tAndBFalseLeft {first = b-false} h = Prim.refl
+
+tAndBFalseRight :
+  {first second : BBool} →
+  Id BBool second b-false → Id BBool (tAndB first second) b-false
+unfolding tAndB
+tAndBFalseRight {first = b-true} {second = second} h = h
+tAndBFalseRight {first = b-false} h = Prim.refl
+
+tOrBTrueLeft :
+  {first second : BBool} →
+  Id BBool first b-true → Id BBool (tOrB first second) b-true
+unfolding tOrB
+tOrBTrueLeft {first = b-true} h = Prim.refl
+tOrBTrueLeft {first = b-false} h = elim h [ ]
+
+tOrBTrueRight :
+  {first second : BBool} →
+  Id BBool second b-true → Id BBool (tOrB first second) b-true
+unfolding tOrB
+tOrBTrueRight {first = b-true} h = Prim.refl
+tOrBTrueRight {first = b-false} {second = second} h = h
+
+tNotBFalseEq :
+  {value : BBool} → Id BBool value b-true → Id BBool (tNotB value) b-false
+unfolding tNotB
+tNotBFalseEq {value = b-true} h = Prim.refl
+tNotBFalseEq {value = b-false} h = elim h [ ]
 
 tOrBFalse :
   {first second : BBool} →
@@ -6096,6 +6149,15 @@ tNoActiveLoanBFalseSound {id} {loans = cons (mk-loan resource loan) rest} h =
     (λ tailFalse.
       mem-loan-resource-tail (tNoActiveLoanBFalseSound tailFalse))
 
+tNoActiveLoanBFalseOfMemLoanResource :
+  {id : Nat} {loans : List Loan} →
+  MemLoanResource id loans → Id BBool (tNoActiveLoanB id loans) b-false
+unfolding tNoActiveLoanB tAndB
+tNoActiveLoanBFalseOfMemLoanResource mem-loan-resource-head =
+  tAndBFalseLeft (tNotBFalseEq tNatEqBRefl)
+tNoActiveLoanBFalseOfMemLoanResource (mem-loan-resource-tail mem) =
+  tAndBFalseRight (tNoActiveLoanBFalseOfMemLoanResource mem)
+
 tOrBTrueElim :
   {C : Type 0} {first second : BBool} →
   Id BBool (tOrB first second) b-true →
@@ -6115,6 +6177,18 @@ tDuplicateAllocBTrueSound {id = id} {state = state} h =
   tOrBTrueElim h
     (λ allocated. b-left (tMemBTrueSound allocated))
     (λ deleted. b-right (tMemBTrueSound deleted))
+
+tDuplicateAllocBTrueOfDuplicateResource :
+  {id : Nat} {state : BState} →
+  TDuplicateResource id state →
+  Id BBool (tDuplicateAllocB id state) b-true
+unfolding tDuplicateAllocB
+tDuplicateAllocBTrueOfDuplicateResource
+  (t-duplicate-resource-allocated mem) =
+  tOrBTrueLeft (memBTrue mem)
+tDuplicateAllocBTrueOfDuplicateResource
+  (t-duplicate-resource-deleted mem) =
+  tOrBTrueRight (memBTrue mem)
 
 tLoanActiveBSound :
   {id : Nat} {loans : List Loan} →
@@ -6464,6 +6538,15 @@ tSlotsEqBFalseOfNe :
   (Id (List TSlot) first second → ⊥) →
   Id BBool (tSlotsEqB first second) b-true → ⊥
 tSlotsEqBFalseOfNe neq h = elim (neq (tSlotsEqBSound h)) [ ]
+
+tSlotsEqBFalseOfNeEq :
+  {first second : List TSlot} →
+  (Id (List TSlot) first second → ⊥) →
+  Id BBool (tSlotsEqB first second) b-false
+tSlotsEqBFalseOfNeEq {first = first} {second = second} neq =
+  tBBoolCase (tSlotsEqB first second)
+    (λ trueEq. elim (neq (tSlotsEqBSound trueEq)) [ ])
+    (λ falseEq. falseEq)
 
 tSlotsEqBTrueFalse :
   {first second : List TSlot} →
@@ -6936,11 +7019,14 @@ tDeadResourceOfLiveBFalse {id = id} {state = state} h =
     (λ notDeletedFalse.
       t-dead-deleted (tMemBTrueSound (tNotBFalse notDeletedFalse)))
 
-tNatEqBRefl :
-  {value : Nat} → Id BBool (tNatEqB value value) b-true
-unfolding tNatEqB
-tNatEqBRefl {value = zero} = Prim.refl
-tNatEqBRefl {value = suc value} = tNatEqBRefl {value = value}
+tLiveBFalseOfDeadResource :
+  {id : Nat} {state : BState} →
+  TDeadResource id state → Id BBool (tLiveB id state) b-false
+unfolding tLiveB
+tLiveBFalseOfDeadResource (t-dead-unallocated notAllocated) =
+  tAndBFalseLeft (memBFalse notAllocated)
+tLiveBFalseOfDeadResource (t-dead-deleted deleted) =
+  tAndBFalseRight (tNotBFalseEq (memBTrue deleted))
 
 tNatEqBFalseOfNe :
   {first second : Nat} → (NatEq first second → ⊥) →
@@ -6966,6 +7052,11 @@ tNatEqBTrueOfEq :
   Id BBool (tNatEqB first second) b-true
 unfolding tNatEqB
 tNatEqBTrueOfEq {first = first} eq-refl = tNatEqBRefl {value = first}
+
+tNatEqBTrueOfId :
+  {first second : Nat} →
+  Id Nat first second → Id BBool (tNatEqB first second) b-true
+tNatEqBTrueOfId Prim.refl = tNatEqBRefl
 
 tLoanActiveBConsEq :
   {id other : Nat} {rest : List Loan} →
@@ -7347,6 +7438,16 @@ tNextRespect :
   Id A first second → Id TStepResult (next first) (next second)
 tNextRespect next Prim.refl = Prim.refl
 
+tStepOptionBindErrSome :
+  {A : Type 0} {error : TStepError} {option : TOption A} {next : A → TStepResult}
+  {value : A} →
+  Id (TOption A) option (to-some value) →
+  Id TStepResult (tStepOptionBindErr error option next) (next value)
+unfolding tStepOptionBindErr
+tStepOptionBindErrSome {option = to-none} h = elim h [ ]
+tStepOptionBindErrSome {option = to-some item} {next = next} h =
+  tNextRespect next (toSomeInj h)
+
 tStepOptionBindSomeRespect :
   {A : Type 0} {error : TStepError} {option : TOption A}
   {next : A → TStepResult} {value : A} {result : TStepResult} →
@@ -7609,6 +7710,41 @@ tBorrowReturnGuardFalseSound {resource} {loan} {expectedResource}
             (λ slotsEq.
               tSlotsEqBTrueFalse (tSlotsEqBTrueOfEq slotsEq) slotsFalse))
         idsFalseSound)
+
+tBorrowReturnGuardFalseOfShape :
+  {resource loan expectedResource expectedLoan : Nat}
+  {actualInner innerOuter : List TSlot} →
+  TInvalidBorrowReturnShape resource loan actualInner innerOuter
+    expectedResource expectedLoan →
+  Id BBool
+    (tAndB (tAndB (tNatEqB resource expectedResource) (tNatEqB loan expectedLoan))
+      (tSlotsEqB actualInner innerOuter))
+    b-false
+tBorrowReturnGuardFalseOfShape
+  (t-invalid-borrow-return-resource neq) =
+  tAndBFalseLeft (tAndBFalseLeft (tNatEqBFalseOfNe neq))
+tBorrowReturnGuardFalseOfShape
+  (t-invalid-borrow-return-loan resourceEq neq) =
+  tAndBFalseLeft
+    (tAndBFalseRight (tNatEqBFalseOfNe neq))
+tBorrowReturnGuardFalseOfShape
+  (t-invalid-borrow-return-inner resourceEq loanEq neq) =
+  tAndBFalseRight (tSlotsEqBFalseOfNeEq neq)
+
+tBorrowReturnGuardTrueOfEqualities :
+  {resource loan expectedResource expectedLoan : Nat}
+  {actualInner innerOuter : List TSlot} →
+  Id Nat resource expectedResource → Id Nat loan expectedLoan →
+  Id (List TSlot) actualInner innerOuter →
+  Id BBool
+    (tAndB (tAndB (tNatEqB resource expectedResource) (tNatEqB loan expectedLoan))
+      (tSlotsEqB actualInner innerOuter))
+    b-true
+unfolding tAndB
+tBorrowReturnGuardTrueOfEqualities resourceEq loanEq slotsEq =
+  tAndBRespect
+    (tAndBRespect (tNatEqBTrueOfId resourceEq) (tNatEqBTrueOfId loanEq))
+    (tSlotsEqBTrueOfEq slotsEq)
 
 tBorrowReturnSameComplete :
   {outer innerOuter : List TSlot} {resource loan : Nat} {value : TValue}
@@ -8160,6 +8296,433 @@ tStepFComplete t-step-return-if-true wellFormed = Prim.refl
 tStepFComplete t-step-return-if-false wellFormed = Prim.refl
 tStepFComplete (t-step-return-borrow active) wellFormed =
   tBorrowReturnSameComplete active
+
+tVarExpectedMoveSlotFStuckComplete :
+  {slot : TSlot} {ctx : List TSlot} {state : BState} {kont : List TCont} →
+  TExpectedMoveSlot slot →
+  Id TStepResult (tVarSlotF slot ctx state kont) (ts-stuck (te-expected-move zero))
+unfolding tVarSlotF
+tVarExpectedMoveSlotFStuckComplete t-expected-move-owned = Prim.refl
+tVarExpectedMoveSlotFStuckComplete t-expected-move-borrowed-owner = Prim.refl
+tVarExpectedMoveSlotFStuckComplete t-expected-move-moved = Prim.refl
+tVarExpectedMoveSlotFStuckComplete t-expected-move-deleted = Prim.refl
+
+tVarExpectedBorrowSlotFStuckComplete :
+  {resource loan : Nat} {ctx : List TSlot} {state : BState} {kont : List TCont} →
+  Id TStepResult (tVarSlotF (ts-borrowed resource loan) ctx state kont)
+    (ts-stuck (te-expected-borrow zero))
+unfolding tVarSlotF
+tVarExpectedBorrowSlotFStuckComplete = Prim.refl
+
+tNotOwnedMoveSlotFStuckComplete :
+  {index : Nat} {slot : TSlot} {ctx : List TSlot} {state : BState}
+  {kont : List TCont} →
+  TNotOwnedSlot slot →
+  Id TStepResult (tMoveSlotF index slot ctx state kont)
+    (ts-stuck (te-expected-owned index))
+unfolding tMoveSlotF
+tNotOwnedMoveSlotFStuckComplete t-not-owned-unit = Prim.refl
+tNotOwnedMoveSlotFStuckComplete t-not-owned-bool = Prim.refl
+tNotOwnedMoveSlotFStuckComplete t-not-owned-int = Prim.refl
+tNotOwnedMoveSlotFStuckComplete t-not-owned-borrowed-owner = Prim.refl
+tNotOwnedMoveSlotFStuckComplete t-not-owned-moved = Prim.refl
+tNotOwnedMoveSlotFStuckComplete t-not-owned-deleted = Prim.refl
+tNotOwnedMoveSlotFStuckComplete t-not-owned-borrowed = Prim.refl
+
+tNotOwnedDeleteSlotFStuckComplete :
+  {index : Nat} {slot : TSlot} {ctx : List TSlot} {state : BState}
+  {kont : List TCont} →
+  TNotOwnedSlot slot →
+  Id TStepResult (tDeleteSlotF index slot ctx state kont)
+    (ts-stuck (te-expected-owned index))
+unfolding tDeleteSlotF
+tNotOwnedDeleteSlotFStuckComplete t-not-owned-unit = Prim.refl
+tNotOwnedDeleteSlotFStuckComplete t-not-owned-bool = Prim.refl
+tNotOwnedDeleteSlotFStuckComplete t-not-owned-int = Prim.refl
+tNotOwnedDeleteSlotFStuckComplete t-not-owned-borrowed-owner = Prim.refl
+tNotOwnedDeleteSlotFStuckComplete t-not-owned-moved = Prim.refl
+tNotOwnedDeleteSlotFStuckComplete t-not-owned-deleted = Prim.refl
+tNotOwnedDeleteSlotFStuckComplete t-not-owned-borrowed = Prim.refl
+
+tNotBorrowedReadSlotFStuckComplete :
+  {index : Nat} {slot : TSlot} {ctx : List TSlot} {state : BState}
+  {kont : List TCont} →
+  TNotBorrowedSlot slot →
+  Id TStepResult (tReadSlotF index slot ctx state kont)
+    (ts-stuck (te-expected-borrow index))
+unfolding tReadSlotF
+tNotBorrowedReadSlotFStuckComplete t-not-borrowed-unit = Prim.refl
+tNotBorrowedReadSlotFStuckComplete t-not-borrowed-bool = Prim.refl
+tNotBorrowedReadSlotFStuckComplete t-not-borrowed-int = Prim.refl
+tNotBorrowedReadSlotFStuckComplete t-not-borrowed-owned = Prim.refl
+tNotBorrowedReadSlotFStuckComplete t-not-borrowed-borrowed-owner = Prim.refl
+tNotBorrowedReadSlotFStuckComplete t-not-borrowed-moved = Prim.refl
+tNotBorrowedReadSlotFStuckComplete t-not-borrowed-deleted = Prim.refl
+
+tNotOwnableBorrowSlotFStuckComplete :
+  {owner : Nat} {slot : TSlot} {ctx : List TSlot} {body : TExpr}
+  {state : BState} {kont : List TCont} →
+  TNotOwnableSlot slot →
+  Id TStepResult (tBorrowSlotF owner slot ctx body state kont)
+    (ts-stuck (te-expected-owned owner))
+unfolding tBorrowSlotF
+tNotOwnableBorrowSlotFStuckComplete t-not-ownable-unit = Prim.refl
+tNotOwnableBorrowSlotFStuckComplete t-not-ownable-bool = Prim.refl
+tNotOwnableBorrowSlotFStuckComplete t-not-ownable-int = Prim.refl
+tNotOwnableBorrowSlotFStuckComplete t-not-ownable-moved = Prim.refl
+tNotOwnableBorrowSlotFStuckComplete t-not-ownable-deleted = Prim.refl
+tNotOwnableBorrowSlotFStuckComplete t-not-ownable-borrowed = Prim.refl
+
+tMoveDeadSlotFStuckComplete :
+  {index id : Nat} {ctx : List TSlot} {state : BState} {kont : List TCont} →
+  TDeadResource id state →
+  Id TStepResult (tMoveSlotF index (ts-owned id) ctx state kont)
+    (ts-stuck (te-dead-resource id))
+unfolding tMoveSlotF tStepBoolCase
+tMoveDeadSlotFStuckComplete dead =
+  tStepBoolCaseRespect (tLiveBFalseOfDeadResource dead) Prim.refl Prim.refl
+
+tDeleteDeadSlotFStuckComplete :
+  {index id : Nat} {ctx : List TSlot} {state : BState} {kont : List TCont} →
+  TDeadResource id state →
+  Id TStepResult (tDeleteSlotF index (ts-owned id) ctx state kont)
+    (ts-stuck (te-dead-resource id))
+unfolding tDeleteSlotF tStepBoolCase
+tDeleteDeadSlotFStuckComplete dead =
+  tStepBoolCaseRespect (tLiveBFalseOfDeadResource dead) Prim.refl Prim.refl
+
+tDeleteActiveSlotFStuckComplete :
+  {index id : Nat} {ctx : List TSlot} {state : BState} {kont : List TCont} →
+  BLive id state → TActiveResourceLoan id state →
+  Id TStepResult (tDeleteSlotF index (ts-owned id) ctx state kont)
+    (ts-stuck (te-active-loan id))
+unfolding tDeleteSlotF tStepBoolCase
+tDeleteActiveSlotFStuckComplete live active =
+  tStepBoolCaseRespect (tLiveBTrue live)
+    (tStepBoolCaseRespect (tNoActiveLoanBFalseOfMemLoanResource active)
+      Prim.refl Prim.refl)
+    Prim.refl
+
+tReadDeadSlotFStuckComplete :
+  {index resource loan : Nat} {ctx : List TSlot} {state : BState}
+  {kont : List TCont} →
+  TDeadResource resource state →
+  Id TStepResult (tReadSlotF index (ts-borrowed resource loan) ctx state kont)
+    (ts-stuck (te-dead-resource resource))
+unfolding tReadSlotF tStepBoolCase
+tReadDeadSlotFStuckComplete dead =
+  tStepBoolCaseRespect (tLiveBFalseOfDeadResource dead) Prim.refl Prim.refl
+
+tReadUnknownSlotFStuckComplete :
+  {index resource loan : Nat} {ctx : List TSlot} {state : BState}
+  {kont : List TCont} →
+  BLive resource state → TMissingLoan loan state →
+  Id TStepResult (tReadSlotF index (ts-borrowed resource loan) ctx state kont)
+    (ts-stuck (te-unknown-loan loan))
+unfolding tReadSlotF tStepBoolCase
+tReadUnknownSlotFStuckComplete live missing =
+  tStepBoolCaseRespect (tLiveBTrue live)
+    (tStepBoolCaseRespect (tLoanActiveBFalse missing) Prim.refl Prim.refl)
+    Prim.refl
+
+tBorrowDeadStartFStuckComplete :
+  {owner resource : Nat} {ctx : List TSlot} {body : TExpr}
+  {state : BState} {kont : List TCont} →
+  TDeadResource resource state →
+  Id TStepResult (tBorrowStartF owner resource ctx body state kont)
+    (ts-stuck (te-dead-resource resource))
+unfolding tBorrowStartF tStepBoolCase
+tBorrowDeadStartFStuckComplete dead =
+  tStepBoolCaseRespect (tLiveBFalseOfDeadResource dead) Prim.refl Prim.refl
+
+tBorrowDuplicateStartFStuckComplete :
+  {owner resource : Nat} {ctx : List TSlot} {body : TExpr}
+  {state : BState} {kont : List TCont} →
+  BLive resource state → TDuplicateLoan state.nextLoan state →
+  Id TStepResult (tBorrowStartF owner resource ctx body state kont)
+    (ts-stuck (te-duplicate-loan state.nextLoan))
+unfolding tBorrowStartF tDuplicateLoanB tStepBoolCase
+tBorrowDuplicateStartFStuckComplete live duplicate =
+  tStepBoolCaseRespect (tLiveBTrue live)
+    (tStepBoolCaseRespect (tLoanActiveBTrue duplicate) Prim.refl Prim.refl)
+    Prim.refl
+
+tBorrowDeadSlotFStuckComplete :
+  {owner : Nat} {slot : TSlot} {resource : Nat} {ctx : List TSlot}
+  {body : TExpr} {state : BState} {kont : List TCont} →
+  TOwnableSlotResource slot resource → TDeadResource resource state →
+  Id TStepResult (tBorrowSlotF owner slot ctx body state kont)
+    (ts-stuck (te-dead-resource resource))
+unfolding tBorrowSlotF
+tBorrowDeadSlotFStuckComplete t-ownable-slot-owned dead =
+  tBorrowDeadStartFStuckComplete dead
+tBorrowDeadSlotFStuckComplete t-ownable-slot-borrowed-owner dead =
+  tBorrowDeadStartFStuckComplete dead
+
+tBorrowDuplicateSlotFStuckComplete :
+  {owner : Nat} {slot : TSlot} {resource : Nat} {ctx : List TSlot}
+  {body : TExpr} {state : BState} {kont : List TCont} →
+  TOwnableSlotResource slot resource → BLive resource state →
+  TDuplicateLoan state.nextLoan state →
+  Id TStepResult (tBorrowSlotF owner slot ctx body state kont)
+    (ts-stuck (te-duplicate-loan state.nextLoan))
+unfolding tBorrowSlotF
+tBorrowDuplicateSlotFStuckComplete t-ownable-slot-owned live duplicate =
+  tBorrowDuplicateStartFStuckComplete live duplicate
+tBorrowDuplicateSlotFStuckComplete t-ownable-slot-borrowed-owner live duplicate =
+  tBorrowDuplicateStartFStuckComplete live duplicate
+
+tLetReturnInvalidComplete :
+  {outer : List TSlot} {value : TValue} {state : BState} {ty : TType}
+  {body : TExpr} {rest : List TCont} →
+  TNoLetBinding ty →
+  Id TStepResult (tLetReturnF outer value state ty body rest)
+    (ts-stuck te-invalid-context)
+unfolding tLetReturnF
+tLetReturnInvalidComplete noBinding =
+  tStepOptionBindErrNone (tLetBindingFNoneOfNoBinding noBinding)
+
+tLetReturnMismatchComplete :
+  {outer : List TSlot} {value : TValue} {state : BState} {ty : TType}
+  {binding : TBinding} {body : TExpr} {rest : List TCont} →
+  TLetBinding ty binding → TLetValueMismatch value binding →
+  Id TStepResult (tLetReturnF outer value state ty body rest)
+    (ts-stuck (te-type-mismatch (tbType binding) (tValueType value)))
+unfolding tLetReturnF
+tLetReturnMismatchComplete letBinding mismatch =
+  let noneEq = tValueSlotFNoneOfMismatch mismatch in
+  idTrans (tStepOptionBindErrSome (tLetBindingFComplete letBinding))
+    (idTrans (tStepOptionBindErrNone noneEq)
+      (tsStuckRespect (tLetValueSlotErrorEq letBinding noneEq)))
+
+tLetBodyEmptyComplete :
+  {value : TValue} {state : BState} {outer : List TSlot} {ty : TType}
+  {body : TExpr} {rest : List TCont} →
+  Id TStepResult (tLetBodyCtxF nil value state outer ty body rest)
+    (ts-stuck te-invalid-context)
+unfolding tLetBodyCtxF
+tLetBodyEmptyComplete = Prim.refl
+
+tLetBodyInvalidSlotComplete :
+  {slot : TSlot} {actualOuter outer : List TSlot} {value : TValue}
+  {state : BState} {ty : TType} {body : TExpr} {rest : List TCont} →
+  TInvalidLetCleanupSlot slot →
+  Id TStepResult (tLetBodyCtxF (cons slot actualOuter) value state outer ty body rest)
+    (ts-stuck te-invalid-context)
+unfolding tLetBodyCtxF tLetCleanSlotF
+tLetBodyInvalidSlotComplete t-invalid-let-cleanup-borrowed-owner = Prim.refl
+tLetBodyInvalidSlotComplete t-invalid-let-cleanup-borrowed = Prim.refl
+
+tLetBodyDeadComplete :
+  {id : Nat} {actualOuter outer : List TSlot} {value : TValue}
+  {state : BState} {ty : TType} {body : TExpr} {rest : List TCont} →
+  TDifferent id value → TDeadResource id state →
+  Id TStepResult (tLetBodyCtxF (cons (ts-owned id) actualOuter) value state outer ty body rest)
+    (ts-stuck (te-dead-resource id))
+unfolding tLetBodyCtxF tLetCleanSlotF tStepBoolCase tDropResourceF
+tLetBodyDeadComplete different dead =
+  tStepBoolCaseRespect (tSameHandleBFalseOfDifferent different) Prim.refl
+    (tStepBoolCaseRespect (tLiveBFalseOfDeadResource dead) Prim.refl Prim.refl)
+
+tLetBodyActiveComplete :
+  {id : Nat} {actualOuter outer : List TSlot} {value : TValue}
+  {state : BState} {ty : TType} {body : TExpr} {rest : List TCont} →
+  TDifferent id value → BLive id state → TActiveResourceLoan id state →
+  Id TStepResult (tLetBodyCtxF (cons (ts-owned id) actualOuter) value state outer ty body rest)
+    (ts-stuck (te-active-loan id))
+unfolding tLetBodyCtxF tLetCleanSlotF tStepBoolCase tDropResourceF
+tLetBodyActiveComplete different live active =
+  tStepBoolCaseRespect (tSameHandleBFalseOfDifferent different) Prim.refl
+    (tStepBoolCaseRespect (tLiveBTrue live)
+      (tStepBoolCaseRespect (tNoActiveLoanBFalseOfMemLoanResource active)
+        Prim.refl Prim.refl)
+      Prim.refl)
+
+tReturnBeginDeadComplete :
+  {current outer : List TSlot} {id : Nat} {state : BState}
+  {body : TExpr} {rest : List TCont} →
+  TDeadResource id state →
+  Id TStepResult (tReturnBeginF outer (tv-handle id) state body rest)
+    (ts-stuck (te-dead-resource id))
+unfolding tReturnBeginF tDiscardValueF tStepBoolCase tDropResourceF
+tReturnBeginDeadComplete dead =
+  tStepBoolCaseRespect (tLiveBFalseOfDeadResource dead) Prim.refl Prim.refl
+
+tReturnBeginActiveComplete :
+  {current outer : List TSlot} {id : Nat} {state : BState}
+  {body : TExpr} {rest : List TCont} →
+  BLive id state → TActiveResourceLoan id state →
+  Id TStepResult (tReturnBeginF outer (tv-handle id) state body rest)
+    (ts-stuck (te-active-loan id))
+unfolding tReturnBeginF tDiscardValueF tStepBoolCase tDropResourceF
+tReturnBeginActiveComplete live active =
+  tStepBoolCaseRespect (tLiveBTrue live)
+    (tStepBoolCaseRespect (tNoActiveLoanBFalseOfMemLoanResource active)
+      Prim.refl Prim.refl)
+    Prim.refl
+
+tReturnIfMismatchComplete :
+  {outer : List TSlot} {value : TValue} {actual : TType} {state : BState}
+  {thenExpr elseExpr : TExpr} {rest : List TCont} →
+  TIfConditionFailure value actual →
+  Id TStepResult (tReturnIfF outer value state thenExpr elseExpr rest)
+    (ts-stuck (te-type-mismatch tt-bool actual))
+unfolding tReturnIfF
+tReturnIfMismatchComplete t-if-condition-unit = Prim.refl
+tReturnIfMismatchComplete t-if-condition-int = Prim.refl
+tReturnIfMismatchComplete t-if-condition-handle = Prim.refl
+
+tBorrowReturnEmptyComplete :
+  {value : TValue} {state : BState} {outer innerOuter : List TSlot}
+  {resource loan : Nat} {rest : List TCont} →
+  Id TStepResult (tBorrowReturnCtxF nil value state outer innerOuter resource loan rest)
+    (ts-stuck te-invalid-context)
+unfolding tBorrowReturnCtxF
+tBorrowReturnEmptyComplete = Prim.refl
+
+tBorrowReturnInvalidSlotComplete :
+  {slot : TSlot} {actualInner outer innerOuter : List TSlot} {value : TValue}
+  {state : BState} {resource loan : Nat} {rest : List TCont} →
+  TInvalidBorrowReturnSlot slot →
+  Id TStepResult (tBorrowReturnCtxF (cons slot actualInner) value state outer innerOuter resource loan rest)
+    (ts-stuck te-invalid-context)
+unfolding tBorrowReturnCtxF tBorrowReturnSlotF
+tBorrowReturnInvalidSlotComplete t-invalid-borrow-return-unit = Prim.refl
+tBorrowReturnInvalidSlotComplete t-invalid-borrow-return-bool = Prim.refl
+tBorrowReturnInvalidSlotComplete t-invalid-borrow-return-int = Prim.refl
+tBorrowReturnInvalidSlotComplete t-invalid-borrow-return-owned = Prim.refl
+tBorrowReturnInvalidSlotComplete t-invalid-borrow-return-borrowed-owner = Prim.refl
+tBorrowReturnInvalidSlotComplete t-invalid-borrow-return-moved = Prim.refl
+tBorrowReturnInvalidSlotComplete t-invalid-borrow-return-deleted = Prim.refl
+
+tBorrowReturnShapeComplete :
+  {resource loan expectedResource expectedLoan : Nat}
+  {actualInner outer innerOuter : List TSlot} {value : TValue}
+  {state : BState} {rest : List TCont} →
+  TInvalidBorrowReturnShape resource loan actualInner innerOuter
+    expectedResource expectedLoan →
+  Id TStepResult
+    (tBorrowReturnCtxF (cons (ts-borrowed resource loan) actualInner) value state
+      outer innerOuter expectedResource expectedLoan rest)
+    (ts-stuck te-invalid-context)
+unfolding tBorrowReturnCtxF tBorrowReturnSlotF tStepBoolCase
+tBorrowReturnShapeComplete shape =
+  tStepBoolCaseRespect (tBorrowReturnGuardFalseOfShape shape) Prim.refl Prim.refl
+
+tBorrowReturnUnknownComplete :
+  {resource loan expectedResource expectedLoan : Nat}
+  {actualInner outer innerOuter : List TSlot} {value : TValue}
+  {state : BState} {rest : List TCont} →
+  Id Nat resource expectedResource → Id Nat loan expectedLoan →
+  Id (List TSlot) actualInner innerOuter → TMissingLoan loan state →
+  Id TStepResult
+    (tBorrowReturnCtxF (cons (ts-borrowed resource loan) actualInner) value state
+      outer innerOuter expectedResource expectedLoan rest)
+    (ts-stuck (te-unknown-loan loan))
+unfolding tBorrowReturnCtxF tBorrowReturnSlotF tStepBoolCase
+tBorrowReturnUnknownComplete resourceEq loanEq slotsEq missing =
+  tStepBoolCaseRespect
+    (tBorrowReturnGuardTrueOfEqualities resourceEq loanEq slotsEq)
+    (tStepBoolCaseRespect (tLoanActiveBFalse missing) Prim.refl Prim.refl)
+    Prim.refl
+
+tStepFStuckComplete :
+  {config : TConfig} {error : TStepError} →
+  TStepFails config error → Id TStepResult (tStepF config) (ts-stuck error)
+unfolding tStepF tStepBoolCase tStepOptionBindErr tVarF tMoveF tDeleteF tReadF
+  tWithBorrowF tContReturnF tLetReturnF tLetBodyCtxF tReturnBeginF tReturnIfF
+  tBorrowReturnCtxF
+tStepFStuckComplete tf-already-done = Prim.refl
+tStepFStuckComplete (tf-new-duplicate-resource duplicate) =
+  tStepBoolCaseRespect
+    (tDuplicateAllocBTrueOfDuplicateResource duplicate) Prim.refl Prim.refl
+tStepFStuckComplete (tf-var-unbound noSlot) =
+  tStepOptionBindErrNone (tSlotAtNoneOfNoSlotAt noSlot)
+tStepFStuckComplete (tf-var-expected-move at reason) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tVarExpectedMoveSlotFStuckComplete reason)
+tStepFStuckComplete (tf-var-expected-borrow at) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    tVarExpectedBorrowSlotFStuckComplete
+tStepFStuckComplete (tf-move-unbound noSlot) =
+  tStepOptionBindErrNone (tSlotAtNoneOfNoSlotAt noSlot)
+tStepFStuckComplete (tf-move-expected-owned at reason) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tNotOwnedMoveSlotFStuckComplete reason)
+tStepFStuckComplete (tf-move-dead-resource at dead) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tMoveDeadSlotFStuckComplete dead)
+tStepFStuckComplete (tf-delete-unbound noSlot) =
+  tStepOptionBindErrNone (tSlotAtNoneOfNoSlotAt noSlot)
+tStepFStuckComplete (tf-delete-expected-owned at reason) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tNotOwnedDeleteSlotFStuckComplete reason)
+tStepFStuckComplete (tf-delete-dead-resource at dead) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tDeleteDeadSlotFStuckComplete dead)
+tStepFStuckComplete (tf-delete-active-loan at live active) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tDeleteActiveSlotFStuckComplete live active)
+tStepFStuckComplete (tf-read-unbound noSlot) =
+  tStepOptionBindErrNone (tSlotAtNoneOfNoSlotAt noSlot)
+tStepFStuckComplete (tf-read-expected-borrow at reason) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tNotBorrowedReadSlotFStuckComplete reason)
+tStepFStuckComplete (tf-read-dead-resource at dead) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tReadDeadSlotFStuckComplete dead)
+tStepFStuckComplete (tf-read-unknown-loan at live missing) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tReadUnknownSlotFStuckComplete live missing)
+tStepFStuckComplete (tf-borrow-unbound noSlot) =
+  tStepOptionBindErrNone (tSlotAtNoneOfNoSlotAt noSlot)
+tStepFStuckComplete (tf-borrow-expected-owned at reason) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tNotOwnableBorrowSlotFStuckComplete reason)
+tStepFStuckComplete (tf-borrow-dead-resource at ownable dead) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tBorrowDeadSlotFStuckComplete ownable dead)
+tStepFStuckComplete (tf-borrow-duplicate-loan at ownable live duplicate) =
+  idTrans (tStepOptionBindErrSome (tSlotAtComplete at))
+    (tBorrowDuplicateSlotFStuckComplete ownable live duplicate)
+tStepFStuckComplete (tf-let-return-invalid noBinding) =
+  tLetReturnInvalidComplete noBinding
+tStepFStuckComplete (tf-let-return-type-mismatch letBinding mismatch) =
+  tLetReturnMismatchComplete letBinding mismatch
+tStepFStuckComplete
+  (tf-let-body-empty {value = value} {state = state} {outer = outer}
+    {ty = ty} {body = body} {rest = rest}) =
+  tLetBodyEmptyComplete {value = value} {state = state} {outer = outer}
+    {ty = ty} {body = body} {rest = rest}
+tStepFStuckComplete
+  (tf-let-body-invalid-slot {outer = outer} {ty = ty} {body = body} invalid) =
+  tLetBodyInvalidSlotComplete {outer = outer} {ty = ty} {body = body} invalid
+tStepFStuckComplete
+  (tf-let-body-dead-resource {outer = outer} {ty = ty} {body = body} different dead) =
+  tLetBodyDeadComplete {outer = outer} {ty = ty} {body = body} different dead
+tStepFStuckComplete
+  (tf-let-body-active-loan {outer = outer} {ty = ty} {body = body} different live active) =
+  tLetBodyActiveComplete {outer = outer} {ty = ty} {body = body} different live active
+tStepFStuckComplete
+  (tf-return-begin-dead-resource {current = current} dead) =
+  tReturnBeginDeadComplete {current = current} dead
+tStepFStuckComplete
+  (tf-return-begin-active-loan {current = current} live active) =
+  tReturnBeginActiveComplete {current = current} live active
+tStepFStuckComplete (tf-if-type-mismatch failure) =
+  tReturnIfMismatchComplete failure
+tStepFStuckComplete
+  (tf-borrow-return-empty {value = value} {state = state} {outer = outer}
+    {innerOuter = innerOuter} {resource = resource} {loan = loan} {rest = rest}) =
+  tBorrowReturnEmptyComplete {value = value} {state = state} {outer = outer}
+    {innerOuter = innerOuter} {resource = resource} {loan = loan} {rest = rest}
+tStepFStuckComplete (tf-borrow-return-invalid-slot invalid) =
+  tBorrowReturnInvalidSlotComplete invalid
+tStepFStuckComplete (tf-borrow-return-shape shape) =
+  tBorrowReturnShapeComplete shape
+tStepFStuckComplete
+  (tf-borrow-return-unknown-loan resourceEq loanEq slotsEq missing) =
+  tBorrowReturnUnknownComplete resourceEq loanEq slotsEq missing
 
 abbrev m219LiveState : BState
 m219LiveState = record {
