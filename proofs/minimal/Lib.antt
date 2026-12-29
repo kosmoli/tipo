@@ -16168,6 +16168,127 @@ data FConfig : Type 0 where
   fc-eval : List FBinding → List FSlot → FExpr → BState → List FCont → FConfig
   fc-done : List FBinding → List FSlot → FValue → BState → List FCont → FConfig
 
+data FKontExec :
+  List FBinding → List FSlot → FValue → BState →
+  List FCont → FType → Type 0 where
+  fke-nil : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} {out : FType} →
+    FExecContext bindings ctx state →
+    FValueLive value state →
+    FValueUnalias ctx value →
+    FValueHasType value out →
+    FKontExec bindings ctx value state nil out
+  fke-let : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} {ty bodyTy out : FType}
+    {body : FExpr} {rest : List FCont} {binding : FBinding}
+    {slot cleanedSlot : FSlot} {bodyEvents : List BEvent}
+    {result : FValue} {bodyState : BState} →
+    FExecContext bindings ctx state →
+    FValueLive value state →
+    FValueUnalias ctx value →
+    FValueHasType value ty →
+    FLetBinding ty binding →
+    FValueSlot value binding slot →
+    FExecHasType (cons binding bindings) (cons slot ctx) body state
+      bodyEvents (cons cleanedSlot ctx) result bodyState bodyTy →
+    (clean : FExecClean cleanedSlot result) →
+    FKontExec bindings ctx result (fExecCleanFinal clean bodyState) rest out →
+    FKontExec bindings ctx value state (cons (fk-let ty body) rest) out
+  fke-let-body : {outerBindings : List FBinding} {outerCtx : List FSlot}
+    {binding : FBinding} {slot : FSlot} {value : FValue}
+    {state : BState} {rest : List FCont} {out : FType} →
+    FExecContext (cons binding outerBindings) (cons slot outerCtx) state →
+    FValueLive value state →
+    (clean : FExecClean slot value) →
+    FKontExec outerBindings outerCtx value (fExecCleanFinal clean state) rest out →
+    FKontExec (cons binding outerBindings) (cons slot outerCtx) value state
+      (cons (fk-let-body outerBindings outerCtx) rest) out
+  fke-if-true : {bindings : List FBinding} {ctx : List FSlot}
+    {state : BState} {thenExpr elseExpr : FExpr} {out : FType}
+    {rest : List FCont} {events : List BEvent} {ctx' : List FSlot}
+    {result : FValue} {final : BState} →
+    FExecContext bindings ctx state →
+    FHasType bindings elseExpr out →
+    FExecHasType bindings ctx thenExpr state events ctx' result final out →
+    FKontExec bindings ctx' result final rest out →
+    FKontExec bindings ctx (fv-bool b-true) state
+      (cons (fk-if thenExpr elseExpr) rest) out
+  fke-if-false : {bindings : List FBinding} {ctx : List FSlot}
+    {state : BState} {thenExpr elseExpr : FExpr} {out : FType}
+    {rest : List FCont} {events : List BEvent} {ctx' : List FSlot}
+    {result : FValue} {final : BState} →
+    FExecContext bindings ctx state →
+    FHasType bindings thenExpr out →
+    FExecHasType bindings ctx elseExpr state events ctx' result final out →
+    FKontExec bindings ctx' result final rest out →
+    FKontExec bindings ctx (fv-bool b-false) state
+      (cons (fk-if thenExpr elseExpr) rest) out
+  fke-apply-func : {bindings : List FBinding} {ctx : List FSlot}
+    {state : BState} {argument : FExpr} {arg res out : FType}
+    {body : FExpr} {rest : List FCont} {argEvents bodyEvents : List BEvent}
+    {ctx1 : List FSlot} {argumentValue result : FValue}
+    {argState bodyState : BState} {binding : FBinding}
+    {slot cleanedSlot : FSlot} →
+    FExecContext bindings ctx state →
+    FArgumentUse arg argument →
+    FExecHasType bindings ctx argument state argEvents ctx1 argumentValue argState arg →
+    (baseArg : FBaseType arg) →
+    (baseRes : FBaseType res) →
+    FHasType (cons (fBaseBinding baseArg) nil) body res →
+    FLetBinding arg binding →
+    FValueSlot argumentValue binding slot →
+    FExecHasType (cons (fBaseBinding baseArg) nil) (cons slot nil) body
+      argState bodyEvents (cons cleanedSlot nil) result bodyState res →
+    (clean : FExecClean cleanedSlot result) →
+    FKontExec bindings ctx1 result (fExecCleanFinal clean bodyState) rest out →
+    FKontExec bindings ctx (fv-function arg res body) state
+      (cons (fk-apply-func argument) rest) out
+  fke-apply-arg : {bindings : List FBinding} {ctx : List FSlot}
+    {argumentValue : FValue} {state : BState} {arg res out : FType}
+    {body : FExpr} {rest : List FCont} {bodyEvents : List BEvent}
+    {result : FValue} {bodyState : BState} {binding : FBinding}
+    {slot cleanedSlot : FSlot} →
+    FExecContext bindings ctx state →
+    FValueLive argumentValue state →
+    FValueUnalias ctx argumentValue →
+    (baseArg : FBaseType arg) →
+    (baseRes : FBaseType res) →
+    FHasType (cons (fBaseBinding baseArg) nil) body res →
+    FValueHasType argumentValue arg →
+    FLetBinding arg binding →
+    FValueSlot argumentValue binding slot →
+    FExecHasType (cons (fBaseBinding baseArg) nil) (cons slot nil) body
+      state bodyEvents (cons cleanedSlot nil) result bodyState res →
+    (clean : FExecClean cleanedSlot result) →
+    FKontExec bindings ctx result (fExecCleanFinal clean bodyState) rest out →
+    FKontExec bindings ctx argumentValue state
+      (cons (fk-apply-arg (fv-function arg res body)) rest) out
+  fke-apply-return : {outerBindings : List FBinding} {caller : List FSlot}
+    {arg : FType} {baseArg : FBaseType arg} {slot : FSlot}
+    {value : FValue} {state : BState} {rest : List FCont} {out : FType} →
+    FExecContext (cons (fBaseBinding baseArg) nil) (cons slot nil) state →
+    FValueLive value state →
+    FCtxDisjoint caller (cons slot nil) →
+    (clean : FExecClean slot value) →
+    FKontExec outerBindings caller value (fExecCleanFinal clean state) rest out →
+    FKontExec (cons (fBaseBinding baseArg) nil) (cons slot nil) value state
+      (cons (fk-apply-return outerBindings caller) rest) out
+
+data FConfigExec : FConfig → FType → Type 0 where
+  fcx-eval : {bindings : List FBinding} {ctx : List FSlot}
+    {expr : FExpr} {state : BState} {kont : List FCont}
+    {events : List BEvent} {ctx' : List FSlot} {value : FValue}
+    {final : BState} {ty out : FType} →
+    FExecContext bindings ctx state →
+    FExecHasType bindings ctx expr state events ctx' value final ty →
+    FKontExec bindings ctx' value final kont out →
+    FConfigExec (fc-eval bindings ctx expr state kont) out
+  fcx-done : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} {kont : List FCont}
+    {out : FType} →
+    FKontExec bindings ctx value state kont out →
+    FConfigExec (fc-done bindings ctx value state kont) out
+
 data FStep : FConfig → List BEvent → FConfig → Type 0 where
   f-step-unit : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
     {kont : List FCont} →
@@ -18646,7 +18767,7 @@ m233HandleVarApplyConfigExec :
     (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil)
       m229HandleVarApply btState1 nil) ft-unit
 m233HandleVarApplyConfigExec =
-  fExecHasTypeConfigExec m230HandleVarApplyExec m231HandleContext
+  fExecHasTypeConfigExec m230HandleVarApplyExec m233HandleContext
 
 m233ReturnHandleConfigExec :
   FConfigExec (fc-eval nil nil m230ReturnHandle bInitial nil) ft-handle
