@@ -7,8 +7,28 @@ semantics. It keeps `FStep`, `FLetClean`, and `FEval` unchanged.
 
 The previous attempt failed because dependent pattern matching compared two
 cleanup proofs with identical implicit resource IDs, which AnTT rejects without
-axiom K. M2.32 avoids that shape: every inversion helper matches one proof, and
-uniqueness is obtained through computational accessors or canonical outputs.
+axiom K. M2.32 avoids that shape: cleanup outputs are related to canonical
+computational projections, and step determinism is derived from a total
+deterministic interpreter rather than by comparing two `FStep` proofs.
+
+## Deterministic interpreter
+
+```text
+data FStepResult where
+  fs-step : List BEvent → FConfig → FStepResult
+  fs-stuck : FStepResult
+
+fStepF : FConfig → FStepResult
+
+fStepFComplete :
+  FStep config events next →
+  Id FStepResult (fStepF config) (fs-step events next)
+```
+
+`fStepF` mirrors every `FStep` constructor using total slot lookup and boolean
+guards. Cleanup uses `fCleanLegalB`, `fCleanEvents`, and `fCleanFinal`.
+`fStepFComplete` proves that every inductive step is accepted with exactly the
+same events and successor configuration.
 
 ## Theorems
 
@@ -42,15 +62,16 @@ ambiguity by requiring both endpoints to be terminal.
   uniqueness from option equality.
 - `fBaseBindingFComplete` derives base-binding uniqueness without comparing
   base-type proofs.
-- Cleanup inversion helpers match one `FLetClean` proof and return its canonical
-  events/final state; `fLetCleanDeterministic` pattern-matches only the first
-  proof and delegates the second to the appropriate inversion helper.
-- `fStepDeterministic` pattern-matches only the first step and uses one-step
-  inversion helpers for the second.
-- `fStepsTerminalDeterministic` inducts on the first run; `fStepNotTerminal`
-  rules out nil/cons and cons/nil cases.
+- `fLetCleanOutputSpec` relates each cleanup proof to canonical events/final
+  state; `fLetCleanDeterministic` follows by transitivity.
+- `fStepFComplete` accepts every inductive step with its exact output.
+- `fStepDeterministic` compares the two `fStepF` results.
+- `fStepNotTerminal` uses `fStepFComplete` to contradict a step from a terminal
+  configuration.
+- `fStepsTerminalDeterministic` inducts on the first run and uses
+  `fStepNotTerminal` for nil/cons cases.
 - `fEvalDeterministic` composes `fEvalSteps`, terminal-run determinism, and
-  `fDoneConfigInj`.
+  computational `FConfig` accessors.
 
 ## Non-vacuity
 
@@ -66,12 +87,13 @@ Required probes:
 
 ## Proof boundary
 
-Proved in M2.32: one-step output determinism, terminal-run output determinism,
-and big-step output determinism.
+Proved in M2.32: deterministic `fStepF` completeness, one-step output
+determinism, terminal-run output determinism, and big-step output determinism.
 
-Deferred: proof irrelevance or uniqueness of typing/cleanup derivations,
-residual configuration typing, step type preservation, reverse reflection,
-executable `FStepF`/failure reflection, termination, raw error unwind, terminal
+Deferred: `fStepF` soundness for arbitrary interpreter results and structured
+failure reflection, proof irrelevance or uniqueness of typing/cleanup
+derivations, residual configuration typing, step type preservation, reverse
+reflection, termination, raw error unwind, terminal
 accounting/leak freedom, Rust mirror correctness, Typed Core/source translation,
 canonical proof emission, certificates, closures, globals, modules, recursion,
 higher-order functions, borrows/Ref, effects, and negative integers.

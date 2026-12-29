@@ -88,14 +88,14 @@ terminal-run determinism theorem must handle.
 
 ## Proof boundary
 
-Proved in M2.31: CEK machine, forward big-step/small-step reflection,
-initial execution-typed weak progress, and static rejection of the ill-typed
-lambda-body probe.
+Proved in M2.31: CEK machine, forward big-step/small-step reflection, and
+initial execution-typed weak progress. M2.32 adds deterministic `fStepF`
+completeness and one-step/terminal-run/big-step output determinism; see
+`specs/function-determinism.md`.
 
-Deferred: one-step/terminal-run/big-step determinism, residual
-`FConfigHasType`/`FConfigExec`, step type preservation,
-reverse reflection, executable `FStepF`/failure reflection, raw error unwind,
-terminal accounting/leak freedom, Rust mirror correctness, Typed Core/source
-translation, canonical proof emission, certificates, closures, globals,
-modules, recursion, higher-order functions, borrows/Ref, effects, and negative
-integers.
+Deferred: residual `FConfigHasType`/`FConfigExec`, step type preservation,
+reverse reflection, arbitrary `fStepF` soundness/failure reflection, raw error
+unwind, terminal accounting/leak freedom, Rust mirror correctness, Typed
+Core/source translation, canonical proof emission, certificates, closures,
+globals, modules, recursion, higher-order functions, borrows/Ref, effects, and
+negative integers.

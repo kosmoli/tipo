@@ -1,4 +1,4 @@
-# M2.31 proof interface
+# M2.32 proof interface
 
 ## Top-level checker interface
 
@@ -119,8 +119,8 @@ fEvalTypeSound :
 The fragment has first-order unary arrows, non-capturing lambdas, first-class
 local function values, call-by-value application, and explicit handle-argument
 move/fresh-allocation/owned-variable restrictions. Plain `FHasType`
-executability, step determinism, residual configuration typing, reverse
-reflection, Rust mirroring, and canonical proof emission remain deferred.
+executability, residual configuration typing, reverse reflection, Rust
+mirroring, and canonical proof emission remain deferred.
 
 ## First-order function resource safety
 
@@ -211,8 +211,38 @@ fExecHasTypeProgress :
 
 The raw machine can execute an ill-typed lambda body, while ordinary
 `FHasType` inference rejects it. Forward reflection and initial weak progress
-are proved; determinism, residual configuration typing, and reverse reflection
-remain deferred.
+are proved; residual configuration typing and reverse reflection remain
+deferred.
+
+## First-order function determinism
+
+`specs/function-determinism.md` defines the total `fStepF` interpreter and the
+M2.32 determinism package.
+
+```text
+fStepFComplete :
+  FStep config events next →
+  Id FStepResult (fStepF config) (fs-step events next)
+
+fStepDeterministic :
+  FStep before events1 after1 → FStep before events2 after2 →
+  Id (List BEvent) events1 events2 × Id FConfig after1 after2
+
+fStepsTerminalDeterministic :
+  FSteps config events1 final1 → FSteps config events2 final2 →
+  FTerminal final1 → FTerminal final2 →
+  Id (List BEvent) events1 events2 × Id FConfig final1 final2
+
+fEvalDeterministic :
+  FEval bindings ctx expr state events1 ctx1 value1 final1 →
+  FEval bindings ctx expr state events2 ctx2 value2 final2 →
+  Id (List BEvent) events1 events2 × Id (List FSlot) ctx1 ctx2 ×
+  Id FValue value1 value2 × Id BState final1 final2
+```
+
+Unqualified `FSteps` determinism remains false because zero-step and one-step
+nil-event runs coexist. `fStepF` soundness for arbitrary interpreter results and
+structured failure reflection remain deferred.
 
 ## ProgramCorrect
 

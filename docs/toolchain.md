@@ -1,4 +1,4 @@
-# M2.31 toolchain and reproducibility
+# M2.32 toolchain and reproducibility
 
 ## Pinned inputs
 
@@ -10,7 +10,7 @@
 
 ## Build
 
-The M2.31 checker was built with:
+The M2.32 checker was built with:
 
 ```sh
 CARGO_PROFILE_RELEASE_LTO=false \
@@ -26,7 +26,7 @@ the `antt` binary showed `-C overflow-checks=on`.
 Put `antt` on `PATH`, or set `ANTT_BIN` explicitly:
 
 ```sh
-ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_31.sh
+ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_32.sh
 ```
 
 Resolve and print the authoritative environment bundle with:
@@ -96,6 +96,10 @@ antt type --no-cache Lib.antt fExecHasTypeExecutes
 antt type --no-cache Lib.antt fEvalSteps
 antt type --no-cache Lib.antt fProgressOfSteps
 antt type --no-cache Lib.antt fExecHasTypeProgress
+antt type --no-cache Lib.antt fStepFComplete
+antt type --no-cache Lib.antt fStepDeterministic
+antt type --no-cache Lib.antt fStepsTerminalDeterministic
+antt type --no-cache Lib.antt fEvalDeterministic
 
 Canonical artifact commands:
 

@@ -37,8 +37,8 @@ MUTATIONS = [
     ),
     (
         "apply_callee_context",
-        "(fc-eval (cons (fBaseBinding baseArg) nil) (cons slot nil) body state",
-        "(fc-eval (cons (fBaseBinding baseArg) nil) ctx body state",
+        "(fc-eval (cons (fBaseBinding baseArg) nil) (cons slot nil) body state\n        (cons (fk-apply-return bindings ctx) kont))\n  f-step-apply-return",
+        "(fc-eval (cons (fBaseBinding baseArg) nil) ctx body state\n        (cons (fk-apply-return bindings ctx) kont))\n  f-step-apply-return",
         "fEvalStepsKont",
     ),
     (
@@ -55,8 +55,8 @@ MUTATIONS = [
     ),
     (
         "delete_slot_restore",
-        "(fc-done bindings (fSetAt FSlot index (fs-deleted id) ctx) fv-unit",
-        "(fc-done bindings ctx fv-unit",
+        "FStep (fc-eval bindings ctx (f-delete index) state kont)\n      (cons (resource-event (ev-delete id)) nil)\n      (fc-done bindings (fSetAt FSlot index (fs-deleted id) ctx) fv-unit",
+        "FStep (fc-eval bindings ctx (f-delete index) state kont)\n      (cons (resource-event (ev-delete id)) nil)\n      (fc-done bindings ctx fv-unit",
         "fEvalStepsKont",
     ),
     (
@@ -101,7 +101,7 @@ def main() -> int:
 
         baseline = check()
         output = baseline.stdout + baseline.stderr
-        if baseline.returncode != 0 or "1664 declaration(s) admitted" not in output:
+        if baseline.returncode != 0 or "1753 declaration(s) admitted" not in output:
             raise RuntimeError(f"baseline failed:\n{output}")
 
         for name, old, new, theorem in MUTATIONS:
