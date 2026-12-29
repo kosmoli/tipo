@@ -12242,3 +12242,111 @@ tCheckCertificateBadReadRejected :
   Id BBool (tCheckCertificate m225BadReadCertificate) b-true → ⊥
 tCheckCertificateBadReadRejected h =
   tipoBadReadNoProofCoreSafety (tCheckCertificateCommittedSound h)
+
+-- M2.26 Rust-shaped certificate checker probes.
+abbrev m226UnitCommitment : RProofCoreCommitment
+m226UnitCommitment =
+  mk-r-proof-core-commitment t-unit tt-unit nil tv-unit bInitial
+
+abbrev m226UnitRun : RProofRunRecord
+m226UnitRun =
+  mk-r-proof-run-record
+    (cons m220UnitInitial (cons m220UnitFinal nil))
+    (cons nil nil)
+
+abbrev m226UnitCertificate : RProofCoreCertificate
+m226UnitCertificate =
+  mk-r-proof-core-certificate (suc zero) m226UnitCommitment m226UnitRun
+
+m226CertificateChecked :
+  Id (TOption ProofCoreCertificate) (rCheckCertificate m226UnitCertificate)
+    (to-some m225UnitCertificate)
+unfolding rCheckCertificate rCertificateToAnTT rRecordToRun rCheckTransitionsB
+  rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF tInferCertB tOptionTypeEqB
+  tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
+  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
+  tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
+m226CertificateChecked = Prim.refl
+
+m226UnitSafety :
+  CommittedProofCoreSafety m225UnitCommitment t-unit tt-unit nil tv-unit bInitial
+m226UnitSafety = rCheckCertificateCommittedSound m226CertificateChecked
+
+m226RoundTrip :
+  Id (TOption ProofCoreCertificate)
+    (rCertificateToAnTT (rCertificateOf m225UnitCertificate))
+    (to-some m225UnitCertificate)
+m226RoundTrip = rCertificateRoundTrip
+
+m226Complete :
+  Id (TOption ProofCoreCertificate)
+    (rCheckCertificate (rCertificateOf m225UnitCertificate))
+    (to-some m225UnitCertificate)
+m226Complete =
+  rCheckCertificateCompleteCanonical (tCheckCertificateSound tCheckCertificateUnitRefl)
+
+abbrev m226WrongResultCertificate : RProofCoreCertificate
+m226WrongResultCertificate =
+  mk-r-proof-core-certificate (suc zero)
+    (mk-r-proof-core-commitment t-unit tt-bool nil tv-unit bInitial) m226UnitRun
+
+m226WrongResultRefl :
+  Id (TOption ProofCoreCertificate) (rCheckCertificate m226WrongResultCertificate) to-none
+unfolding rCheckCertificate rCertificateToAnTT rRecordToRun rCheckTransitionsB
+  rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF tInferCertB tOptionTypeEqB
+  tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
+  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
+  tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
+m226WrongResultRefl = Prim.refl
+
+abbrev m226ForgedStepCertificate : RProofCoreCertificate
+m226ForgedStepCertificate =
+  mk-r-proof-core-certificate (suc zero)
+    (mk-r-proof-core-commitment t-unit tt-unit
+      (cons (resource-event (ev-allocate zero)) nil) tv-unit bInitial)
+    (mk-r-proof-run-record
+      (cons m220UnitInitial (cons m220UnitFinal nil))
+      (cons (cons (resource-event (ev-allocate zero)) nil) nil))
+
+m226ForgedStepRefl :
+  Id (TOption ProofCoreCertificate) (rCheckCertificate m226ForgedStepCertificate) to-none
+unfolding rCheckCertificate rCertificateToAnTT rRecordToRun rCheckTransitionsB
+  rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF tInferCertB tOptionTypeEqB
+  tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
+  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
+  tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
+m226ForgedStepRefl = Prim.refl
+
+abbrev m226ExtraTerminalCertificate : RProofCoreCertificate
+m226ExtraTerminalCertificate =
+  mk-r-proof-core-certificate (suc zero) m226UnitCommitment
+    (mk-r-proof-run-record
+      (cons m220UnitInitial (cons m220UnitFinal (cons m220UnitFinal nil)))
+      (cons nil (cons nil nil)))
+
+m226ExtraTerminalRefl :
+  Id (TOption ProofCoreCertificate) (rCheckCertificate m226ExtraTerminalCertificate) to-none
+unfolding rCheckCertificate rCertificateToAnTT rRecordToRun rCheckTransitionsB
+  rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF tInferCertB tOptionTypeEqB
+  tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
+  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
+  tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
+m226ExtraTerminalRefl = Prim.refl
+
+abbrev m226IllTypedCertificate : RProofCoreCertificate
+m226IllTypedCertificate =
+  mk-r-proof-core-certificate (suc zero)
+    (mk-r-proof-core-commitment (t-delete zero) tt-unit nil tv-unit bInitial)
+    (mk-r-proof-run-record
+      (cons (tc-eval nil (t-delete zero) bInitial nil)
+        (cons m220UnitFinal nil))
+      (cons nil nil))
+
+m226IllTypedRefl :
+  Id (TOption ProofCoreCertificate) (rCheckCertificate m226IllTypedCertificate) to-none
+unfolding rCheckCertificate rCertificateToAnTT rRecordToRun rCheckTransitionsB
+  rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF tInferCertB tOptionTypeEqB
+  tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
+  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
+  tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
+m226IllTypedRefl = Prim.refl
