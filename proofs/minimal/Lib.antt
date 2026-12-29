@@ -16204,22 +16204,22 @@ data FKontExec :
     FKontExec (cons binding outerBindings) (cons slot outerCtx) value state
       (cons (fk-let-body outerBindings outerCtx) rest) out
   fke-if-true : {bindings : List FBinding} {ctx : List FSlot}
-    {state : BState} {thenExpr elseExpr : FExpr} {out : FType}
+    {state : BState} {thenExpr elseExpr : FExpr} {branchTy out : FType}
     {rest : List FCont} {events : List BEvent} {ctx' : List FSlot}
     {result : FValue} {final : BState} →
     FExecContext bindings ctx state →
-    FHasType bindings elseExpr out →
-    FExecHasType bindings ctx thenExpr state events ctx' result final out →
+    FHasType bindings elseExpr branchTy →
+    FExecHasType bindings ctx thenExpr state events ctx' result final branchTy →
     FKontExec bindings ctx' result final rest out →
     FKontExec bindings ctx (fv-bool b-true) state
       (cons (fk-if thenExpr elseExpr) rest) out
   fke-if-false : {bindings : List FBinding} {ctx : List FSlot}
-    {state : BState} {thenExpr elseExpr : FExpr} {out : FType}
+    {state : BState} {thenExpr elseExpr : FExpr} {branchTy out : FType}
     {rest : List FCont} {events : List BEvent} {ctx' : List FSlot}
     {result : FValue} {final : BState} →
     FExecContext bindings ctx state →
-    FHasType bindings thenExpr out →
-    FExecHasType bindings ctx elseExpr state events ctx' result final out →
+    FHasType bindings thenExpr branchTy →
+    FExecHasType bindings ctx elseExpr state events ctx' result final branchTy →
     FKontExec bindings ctx' result final rest out →
     FKontExec bindings ctx (fv-bool b-false) state
       (cons (fk-if thenExpr elseExpr) rest) out
@@ -16233,7 +16233,6 @@ data FKontExec :
     FArgumentUse arg argument →
     FExecHasType bindings ctx argument state argEvents ctx1 argumentValue argState arg →
     (baseArg : FBaseType arg) →
-    (baseRes : FBaseType res) →
     FHasType (cons (fBaseBinding baseArg) nil) body res →
     FLetBinding arg binding →
     FValueSlot argumentValue binding slot →
@@ -16252,7 +16251,6 @@ data FKontExec :
     FValueLive argumentValue state →
     FValueUnalias ctx argumentValue →
     (baseArg : FBaseType arg) →
-    (baseRes : FBaseType res) →
     FHasType (cons (fBaseBinding baseArg) nil) body res →
     FValueHasType argumentValue arg →
     FLetBinding arg binding →
@@ -16268,7 +16266,6 @@ data FKontExec :
     {value : FValue} {state : BState} {rest : List FCont} {out : FType} →
     FExecContext (cons (fBaseBinding baseArg) nil) (cons slot nil) state →
     FValueLive value state →
-    FCtxDisjoint caller (cons slot nil) →
     (clean : FExecClean slot value) →
     FKontExec outerBindings caller value (fExecCleanFinal clean state) rest out →
     FKontExec (cons (fBaseBinding baseArg) nil) (cons slot nil) value state
@@ -16288,6 +16285,30 @@ data FConfigExec : FConfig → FType → Type 0 where
     {out : FType} →
     FKontExec bindings ctx value state kont out →
     FConfigExec (fc-done bindings ctx value state kont) out
+
+fExecHasTypeConfigExec :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} {ty : FType} →
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FExecContext bindings ctx state →
+  FConfigExec (fc-eval bindings ctx expr state nil) ty
+fExecHasTypeConfigExec typed input =
+  let run = fExecHasTypeRun typed input in
+  fcx-eval input typed
+    (fke-nil (fExecRunContext run) run.report.live run.report.unalias
+      (fExecHasTypeValueTyped typed))
+
+fExecHasTypeDoneConfigExec :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} {ty : FType} →
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FExecContext bindings ctx state →
+  FConfigExec (fc-done bindings ctx' value final nil) ty
+fExecHasTypeDoneConfigExec typed input =
+  let run = fExecHasTypeRun typed input in
+  fcx-done
+    (fke-nil (fExecRunContext run) run.report.live run.report.unalias
+      (fExecHasTypeValueTyped typed))
 
 data FStep : FConfig → List BEvent → FConfig → Type 0 where
   f-step-unit : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
@@ -17564,6 +17585,304 @@ fStepNotTerminal {config = fc-done bindings ctx value state (cons cont rest)}
 fStepNotTerminal {config = fc-done bindings ctx value state nil} step f-terminal-done =
   elim (fStepFComplete step) [ ]
 
+fExecHasTypeConsRespect :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {body : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} {ty : FType}
+    {first second : FBinding} {firstSlot secondSlot : FSlot} →
+  Id FBinding first second → Id FSlot firstSlot secondSlot →
+  FExecHasType (cons first bindings) (cons firstSlot ctx) body state
+    events ctx' value final ty →
+  FExecHasType (cons second bindings) (cons secondSlot ctx) body state
+    events ctx' value final ty
+fExecHasTypeConsRespect Prim.refl Prim.refl typed = typed
+
+fExecHasTypeBaseConsRespect :
+  {arg res : FType} {body : FExpr} {state final : BState}
+    {events : List BEvent} {cleanedSlot : FSlot} {value : FValue}
+    {first second : FBaseType arg} {firstSlot secondSlot : FSlot} →
+  Id (FBaseType arg) first second →
+  Id FSlot firstSlot secondSlot →
+  FExecHasType (cons (fBaseBinding first) nil) (cons firstSlot nil) body state
+    events (cons cleanedSlot nil) value final res →
+  FExecHasType (cons (fBaseBinding second) nil) (cons secondSlot nil) body state
+    events (cons cleanedSlot nil) value final res
+fExecHasTypeBaseConsRespect Prim.refl Prim.refl typed = typed
+
+fSlotValueRespect :
+  {first second : FSlot} {value : FValue} →
+  Id FSlot first second → FSlotValue second value → FSlotValue first value
+fSlotValueRespect Prim.refl proof = proof
+
+fCopyableRespect :
+  {first second : FSlot} →
+  Id FSlot first second → FCopyableSlot second → FCopyableSlot first
+fCopyableRespect Prim.refl proof = proof
+
+fKontExecRespect :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {state state' : BState}
+    {kont : List FCont} {out : FType} {value value' : FValue} →
+  Id (List FSlot) ctx ctx' → Id FValue value value' → Id BState state state' →
+  FKontExec bindings ctx value state kont out →
+  FKontExec bindings ctx' value' state' kont out
+fKontExecRespect Prim.refl Prim.refl Prim.refl typed = typed
+
+fConfigCtx : FConfig → List FSlot
+fConfigCtx (fc-eval bindings ctx expr state kont) = ctx
+fConfigCtx (fc-done bindings ctx value state kont) = ctx
+
+fConfigValue : FConfig → FValue
+fConfigValue (fc-eval bindings ctx expr state kont) = fv-unit
+fConfigValue (fc-done bindings ctx value state kont) = value
+
+fConfigState : FConfig → BState
+fConfigState (fc-eval bindings ctx expr state kont) = state
+fConfigState (fc-done bindings ctx value state kont) = state
+
+fKontExecStateRespect :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {first second : BState} {kont : List FCont} {out : FType} →
+  Id BState first second → FKontExec bindings ctx value first kont out →
+  FKontExec bindings ctx value second kont out
+fKontExecStateRespect Prim.refl typed = typed
+
+fStepFLetBody :
+  {bindings : List FBinding} {ctx : List FSlot} {binding : FBinding}
+    {slot : FSlot} {value : FValue} {state : BState} {kont : List FCont} →
+  FExecContext (cons binding bindings) (cons slot ctx) state →
+  FValueLive value state → (clean : FExecClean slot value) →
+  Id FStepResult
+    (fStepF (fc-done (cons binding bindings) (cons slot ctx) value state
+      (cons (fk-let-body bindings ctx) kont)))
+    (fs-step (fCleanEvents slot value)
+      (fc-done bindings ctx value (fCleanFinal slot value state) kont))
+unfolding fStepF fContReturnF fLetBodyCtxF fStepBoolCase
+fStepFLetBody input live clean =
+  let cleanResult = fLetCleanExists clean input.consistent input.linear live
+    input.wellFormed input.noLoans in
+  fStepBoolCaseRespectTo (fCleanLegalBTrueOfClean cleanResult.clean)
+    Prim.refl Prim.refl
+
+fStepFApplyReturn :
+  {bindings : List FBinding} {caller : List FSlot} {arg : FType}
+    {baseArg : FBaseType arg} {slot : FSlot} {value : FValue}
+    {state : BState} {kont : List FCont} →
+  FExecContext (cons (fBaseBinding baseArg) nil) (cons slot nil) state →
+  FValueLive value state → (clean : FExecClean slot value) →
+  Id FStepResult
+    (fStepF (fc-done (cons (fBaseBinding baseArg) nil) (cons slot nil) value state
+      (cons (fk-apply-return bindings caller) kont)))
+    (fs-step (fCleanEvents slot value)
+      (fc-done bindings caller value (fCleanFinal slot value state) kont))
+unfolding fStepF fContReturnF fApplyReturnCtxF fStepBoolCase
+fStepFApplyReturn input live clean =
+  let cleanResult = fLetCleanExists clean input.consistent input.linear live
+    input.wellFormed input.noLoans in
+  fStepBoolCaseRespectTo (fCleanLegalBTrueOfClean cleanResult.clean)
+    Prim.refl Prim.refl
+
+fStepPreservesConfigExec :
+  {before after : FConfig} {events : List BEvent} {out : FType} →
+  FConfigExec before out → FStep before events after → FConfigExec after out
+unfolding fConfigState fCleanFinal fExecCleanFinal
+fStepPreservesConfigExec (fcx-eval input fex-unit kont) f-step-unit =
+  fcx-done kont
+fStepPreservesConfigExec (fcx-eval input fex-bool kont) f-step-bool =
+  fcx-done kont
+fStepPreservesConfigExec (fcx-eval input fex-int kont) f-step-int =
+  fcx-done kont
+fStepPreservesConfigExec (fcx-eval input (fex-new notAllocated notDeleted) kont)
+  (f-step-new notAllocated' notDeleted') = fcx-done kont
+fStepPreservesConfigExec (fcx-eval input (fex-var-copy atBinding atSlot slotValue copyable) kont)
+  (f-step-var-copy atSlot' slotValue' copyable') =
+  let slotEq = fAtUnique atSlot atSlot' in
+  let valueEq = fSlotValueUnique slotValue (fSlotValueRespect slotEq slotValue') in
+  fcx-done (fKontExecRespect Prim.refl valueEq Prim.refl kont)
+fStepPreservesConfigExec (fcx-eval input
+  (fex-var-copy atBinding atSlot slotValue copyable) kont)
+  (f-step-var-move atSlot' live') =
+  let slotEq = fAtUnique atSlot atSlot' in
+  elim (fCopyableOwnedImpossible (fCopyableRespect (idSym slotEq) copyable)) [ ]
+fStepPreservesConfigExec (fcx-eval input
+  (fex-var-move {ctx = ctx} {index = index} atBinding atSlot live) kont)
+  (f-step-var-move atSlot' live') =
+  let slotEq = fAtUnique atSlot atSlot' in
+  let idEq = fOwnedInj slotEq in
+  let ctxEq = fIdCong {f = λ slot. fSetAt FSlot index slot ctx}
+    (fIdCong {f = λ resource. fs-moved resource} idEq) in
+  let valueEq = fIdCong {f = λ resource. fv-handle resource} idEq in
+  fcx-done (fKontExecRespect ctxEq valueEq Prim.refl kont)
+fStepPreservesConfigExec (fcx-eval input
+  (fex-var-move atBinding atSlot live) kont)
+  (f-step-var-copy atSlot' slotValue' copyable') =
+  let slotEq = fAtUnique atSlot atSlot' in
+  elim (fCopyableOwnedImpossible (fCopyableRespect slotEq copyable')) [ ]
+fStepPreservesConfigExec (fcx-eval input
+  (fex-let valueTyped letBinding valueSlot bodyTyped clean) kont) f-step-let =
+  let valueRun = fExecHasTypeRun valueTyped input in
+  let valueContext = fExecRunContext valueRun in
+  fcx-eval input valueTyped
+    (fke-let valueContext valueRun.report.live valueRun.report.unalias
+      (fExecHasTypeValueTyped valueTyped) letBinding valueSlot bodyTyped clean kont)
+fStepPreservesConfigExec (fcx-eval input
+  (fex-if-true {out = branchOut} condTyped elseTyped thenTyped) kont) f-step-if =
+  let condRun = fExecHasTypeRun condTyped input in
+  fcx-eval {ty = ft-bool} input condTyped
+    (fke-if-true {branchTy = branchOut} (fExecRunContext condRun)
+      elseTyped thenTyped kont)
+fStepPreservesConfigExec (fcx-eval input
+  (fex-if-false {out = branchOut} condTyped thenTyped elseTyped) kont) f-step-if =
+  let condRun = fExecHasTypeRun condTyped input in
+  fcx-eval {ty = ft-bool} input condTyped
+    (fke-if-false {branchTy = branchOut} (fExecRunContext condRun)
+      thenTyped elseTyped kont)
+fStepPreservesConfigExec (fcx-eval input
+  (fex-move {ctx = ctx} {index = index} atBinding atSlot live) kont)
+  (f-step-move atSlot' live') =
+  let slotEq = fAtUnique atSlot atSlot' in
+  let idEq = fOwnedInj slotEq in
+  let ctxEq = fIdCong {f = λ slot. fSetAt FSlot index slot ctx}
+    (fIdCong {f = λ resource. fs-moved resource} idEq) in
+  let valueEq = fIdCong {f = λ resource. fv-handle resource} idEq in
+  fcx-done (fKontExecRespect ctxEq valueEq Prim.refl kont)
+fStepPreservesConfigExec (fcx-eval input
+  (fex-delete {ctx = ctx} {state = state} {index = index} atBinding atSlot live noLoan) kont)
+  (f-step-delete atSlot' live' noLoan') =
+  let slotEq = fAtUnique atSlot atSlot' in
+  let idEq = fOwnedInj slotEq in
+  let ctxEq = fIdCong {f = λ slot. fSetAt FSlot index slot ctx}
+    (fIdCong {f = λ resource. fs-deleted resource} idEq) in
+  let stateEq = fIdCong {f = λ resource.
+    record state { deleted = cons resource state.deleted }} idEq in
+  fcx-done (fKontExecRespect ctxEq Prim.refl stateEq kont)
+fStepPreservesConfigExec (fcx-eval input (fex-lambda baseArg baseRes bodyTyped) kont)
+  f-step-lambda = fcx-done kont
+fStepPreservesConfigExec (fcx-eval input
+  (fex-apply baseArg funcTyped argumentTyped argumentUse bodyTyped
+    letBinding valueSlot bodyExec clean) kont) f-step-apply =
+  let funcRun = fExecHasTypeRun funcTyped input in
+  fcx-eval input funcTyped
+    (fke-apply-func (fExecRunContext funcRun) argumentUse argumentTyped baseArg
+      bodyTyped letBinding valueSlot bodyExec clean kont)
+fStepPreservesConfigExec
+  (fcx-done (fke-let input live unalias valueTyped letBinding valueSlot
+    bodyTyped clean tail))
+  (f-step-let-value letBindingStep valueSlotStep) =
+  let bodyTyped' = fExecHasTypeConsRespect
+    (fLetBindingUnique letBinding letBindingStep)
+    (fValueSlotUnique valueSlot
+      (fValueSlotRespect (fLetBindingUnique letBinding letBindingStep) valueSlotStep)) bodyTyped in
+  let bodyContext = fExecContextCons input live unalias letBindingStep valueSlotStep in
+  let bodyRun = fExecHasTypeRun bodyTyped' bodyContext in
+  fcx-eval bodyContext bodyTyped'
+    (fke-let-body (fExecRunContext bodyRun) bodyRun.report.live clean tail)
+fStepPreservesConfigExec {out = out}
+  (fcx-done (fke-let-body input live clean tail)) step =
+  let computed = fStepFLetBody input live clean in
+  let cleanResult = fLetCleanExists clean input.consistent input.linear live
+    input.wellFormed input.noLoans in
+  let resultEq = idTrans (idSym computed) (fStepFComplete step) in
+  let planFinalEq = (fLetCleanOutputSpec cleanResult.clean).1 in
+  let canonical = fcx-done (fKontExecStateRespect planFinalEq tail) in
+  fIdSubst {P = λ config. FConfigExec config out} (fStepPairInj resultEq).1 canonical
+fStepPreservesConfigExec
+  (fcx-done (fke-if-true input elseTyped thenTyped tail)) f-step-if-true =
+  fcx-eval input thenTyped tail
+fStepPreservesConfigExec
+  (fcx-done (fke-if-false input thenTyped elseTyped tail)) f-step-if-false =
+  fcx-eval input elseTyped tail
+fStepPreservesConfigExec
+  (fcx-done (fke-apply-func input argumentUse argumentTyped baseArg bodyTyped
+    letBinding valueSlot bodyExec clean tail)) f-step-apply-func =
+  let argRun = fExecHasTypeRun argumentTyped input in
+  let argContext = fExecRunContext argRun in
+  fcx-eval input argumentTyped
+    (fke-apply-arg argContext argRun.report.live argRun.report.unalias baseArg
+      bodyTyped (fExecHasTypeValueTyped argumentTyped) letBinding valueSlot
+      bodyExec clean tail)
+fStepPreservesConfigExec
+  (fcx-done (fke-apply-arg input live unalias baseArg bodyTyped argumentTyped
+    letBinding valueSlot bodyExec clean tail))
+  (f-step-apply-arg baseArgStep argumentTypedStep letBindingStep valueSlotStep) =
+  let bodyTyped' = fExecHasTypeBaseConsRespect
+    (fBaseTypeUnique baseArg baseArgStep)
+    (fValueSlotUnique valueSlot
+      (fValueSlotRespect (fLetBindingUnique letBinding letBindingStep) valueSlotStep)) bodyExec in
+  let calleeContext = fExecContextSingleton baseArgStep input.wellFormed
+    input.noLoans live letBindingStep valueSlotStep in
+  let bodyRun = fExecHasTypeRun bodyTyped' calleeContext in
+  fcx-eval calleeContext bodyTyped'
+    (fke-apply-return (fExecRunContext bodyRun) bodyRun.report.live clean tail)
+fStepPreservesConfigExec {out = out}
+  (fcx-done (fke-apply-return input live clean tail)) step =
+  let computed = fStepFApplyReturn input live clean in
+  let cleanResult = fLetCleanExists clean input.consistent input.linear live
+    input.wellFormed input.noLoans in
+  let resultEq = idTrans (idSym computed) (fStepFComplete step) in
+  let planFinalEq = (fLetCleanOutputSpec cleanResult.clean).1 in
+  let canonical = fcx-done (fKontExecStateRespect planFinalEq tail) in
+  fIdSubst {P = λ config. FConfigExec config out} (fStepPairInj resultEq).1 canonical
+fStepPreservesConfigExec
+  (fcx-done (fke-nil input live unalias valueTyped)) step =
+  elim (fStepNotTerminal step f-terminal-done) [ ]
+
+fStepsPreserveConfigExec :
+  {before after : FConfig} {events : List BEvent} {out : FType} →
+  FConfigExec before out → FSteps before events after → FConfigExec after out
+fStepsPreserveConfigExec typed f-steps-nil = typed
+fStepsPreserveConfigExec typed (f-steps-cons step rest) =
+  fStepsPreserveConfigExec (fStepPreservesConfigExec typed step) rest
+
+fConfigExecProgress :
+  {config : FConfig} {out : FType} → FConfigExec config out → FProgress config
+fConfigExecProgress (fcx-eval input fex-unit kont) = f-progress-step f-step-unit
+fConfigExecProgress (fcx-eval input fex-bool kont) = f-progress-step f-step-bool
+fConfigExecProgress (fcx-eval input fex-int kont) = f-progress-step f-step-int
+fConfigExecProgress (fcx-eval input (fex-new notAllocated notDeleted) kont) =
+  f-progress-step (f-step-new notAllocated notDeleted)
+fConfigExecProgress (fcx-eval input (fex-var-copy atBinding atSlot slotValue copyable) kont) =
+  f-progress-step (f-step-var-copy atSlot slotValue copyable)
+fConfigExecProgress (fcx-eval input (fex-var-move atBinding atSlot live) kont) =
+  f-progress-step (f-step-var-move atSlot live)
+fConfigExecProgress (fcx-eval input (fex-let valueTyped letBinding valueSlot bodyTyped clean) kont) =
+  f-progress-step f-step-let
+fConfigExecProgress (fcx-eval input (fex-if-true condTyped elseTyped thenTyped) kont) =
+  f-progress-step f-step-if
+fConfigExecProgress (fcx-eval input (fex-if-false condTyped thenTyped elseTyped) kont) =
+  f-progress-step f-step-if
+fConfigExecProgress (fcx-eval input (fex-move atBinding atSlot live) kont) =
+  f-progress-step (f-step-move atSlot live)
+fConfigExecProgress (fcx-eval input (fex-delete atBinding atSlot live noLoan) kont) =
+  f-progress-step (f-step-delete atSlot live noLoan)
+fConfigExecProgress (fcx-eval input (fex-lambda baseArg baseRes bodyTyped) kont) =
+  f-progress-step f-step-lambda
+fConfigExecProgress (fcx-eval input
+  (fex-apply baseArg funcTyped argumentTyped argumentUse bodyTyped
+    letBinding valueSlot bodyExec clean) kont) = f-progress-step f-step-apply
+fConfigExecProgress (fcx-done (fke-nil input live unalias valueTyped)) =
+  f-progress-terminal f-terminal-done
+fConfigExecProgress (fcx-done (fke-let input live unalias valueTyped
+  letBinding valueSlot bodyTyped clean tail)) =
+  f-progress-step (f-step-let-value letBinding valueSlot)
+fConfigExecProgress (fcx-done (fke-let-body input live clean tail)) =
+  let cleanResult = fLetCleanExists clean input.consistent input.linear live
+    input.wellFormed input.noLoans in
+  f-progress-step (f-step-let-body cleanResult.clean)
+fConfigExecProgress (fcx-done (fke-if-true input elseTyped thenTyped tail)) =
+  f-progress-step f-step-if-true
+fConfigExecProgress (fcx-done (fke-if-false input thenTyped elseTyped tail)) =
+  f-progress-step f-step-if-false
+fConfigExecProgress (fcx-done (fke-apply-func input argumentUse argumentTyped
+  baseArg bodyTyped letBinding valueSlot bodyExec clean tail)) =
+  f-progress-step f-step-apply-func
+fConfigExecProgress (fcx-done (fke-apply-arg input live unalias baseArg bodyTyped
+  argumentTyped letBinding valueSlot bodyExec clean tail)) =
+  f-progress-step (f-step-apply-arg baseArg argumentTyped letBinding valueSlot)
+fConfigExecProgress (fcx-done (fke-apply-return input live clean tail)) =
+  let cleanResult = fLetCleanExists clean input.consistent input.linear live
+    input.wellFormed input.noLoans in
+  f-progress-step (f-step-apply-return {res = ft-unit} {body = f-unit}
+    {binding = fbind-unit} cleanResult.clean)
+
 fStepsTerminalDeterministic :
   {config final final' : FConfig} {events events' : List BEvent} →
   FSteps config events final → FSteps config events' final' →
@@ -17588,18 +17907,6 @@ fStepsTerminalDeterministic
   let rest'' = fIdSubst {P = λ current. FSteps current second' final'} (idSym stepEq.1) rest' in
   let tailEq = fStepsTerminalDeterministic rest rest'' terminal terminal' in
   (fIdCong2 {f = append BEvent} stepEq.0 tailEq.0, tailEq.1)
-
-fConfigCtx : FConfig → List FSlot
-fConfigCtx (fc-eval bindings ctx expr state kont) = ctx
-fConfigCtx (fc-done bindings ctx value state kont) = ctx
-
-fConfigValue : FConfig → FValue
-fConfigValue (fc-eval bindings ctx expr state kont) = fv-unit
-fConfigValue (fc-done bindings ctx value state kont) = value
-
-fConfigState : FConfig → BState
-fConfigState (fc-eval bindings ctx expr state kont) = state
-fConfigState (fc-done bindings ctx value state kont) = state
 
 fDoneConfigInj :
   {bindings : List FBinding} {ctx ctx' : List FSlot} {value value' : FValue}
@@ -18785,21 +19092,21 @@ m233LetDropDoneConfigExec =
 
 m233LetValueResidual :
   FConfigExec
-    (fc-eval nil nil f-new bInitial (cons (fk-let ft-handle (f-delete zero)) nil))
+    (fc-eval nil nil f-new bInitial (cons (fk-let ft-handle f-unit) nil))
     ft-unit
 m233LetValueResidual = fStepPreservesConfigExec m233LetDropConfigExec f-step-let
 
 m233LetDoneResidual :
   FConfigExec
     (fc-done nil nil (fv-handle zero) btState1
-      (cons (fk-let ft-handle (f-delete zero)) nil)) ft-unit
+      (cons (fk-let ft-handle f-unit) nil)) ft-unit
 m233LetDoneResidual =
   fStepPreservesConfigExec m233LetValueResidual
     (f-step-new notMemZeroNil notMemZeroNil)
 
 m233LetBodyResidual :
   FConfigExec
-    (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-delete zero)
+    (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) f-unit
       btState1 (cons (fk-let-body nil nil) nil)) ft-unit
 m233LetBodyResidual =
   fStepPreservesConfigExec m233LetDoneResidual
@@ -18807,11 +19114,10 @@ m233LetBodyResidual =
 
 m233LetBodyDoneResidual :
   FConfigExec
-    (fc-done (cons fbind-owned nil) (cons (fs-deleted zero) nil) fv-unit btState2
+    (fc-done (cons fbind-owned nil) (cons (fs-owned zero) nil) fv-unit btState1
       (cons (fk-let-body nil nil) nil)) ft-unit
 m233LetBodyDoneResidual =
-  fStepPreservesConfigExec m233LetBodyResidual
-    (f-step-delete f-at-zero (mem-head, notMemZeroNil) no-active-loan-nil)
+  fStepPreservesConfigExec m233LetBodyResidual f-step-unit
 
 m233LetClean :
   FLetClean (fs-owned zero) fv-unit btState1
@@ -18823,6 +19129,20 @@ m233LetReturnResidual :
   FConfigExec (fc-done nil nil fv-unit btState2 nil) ft-unit
 m233LetReturnResidual =
   fStepPreservesConfigExec m233LetBodyDoneResidual (f-step-let-body m233LetClean)
+
+m233DeleteTyped :
+  FExecHasType (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-delete zero)
+    btState1 (cons (resource-event (ev-delete zero)) nil)
+    (cons (fs-deleted zero) nil) fv-unit btState2 ft-unit
+unfolding fSetAt
+m233DeleteTyped =
+  fex-delete t-at-zero f-at-zero (mem-head, notMemZeroNil) no-active-loan-nil
+
+m233DeleteConfigExec :
+  FConfigExec
+    (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-delete zero)
+      btState1 nil) ft-unit
+m233DeleteConfigExec = fExecHasTypeConfigExec m233DeleteTyped m233HandleContext
 
 m233IfTyped :
   FExecHasType nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial
@@ -18889,10 +19209,11 @@ m233CalleeResidual :
   FConfigExec
     (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
       bInitial (cons (fk-apply-return nil nil) nil)) ft-int
+unfolding fBaseBinding
 m233CalleeResidual =
   fStepPreservesConfigExec m233ApplyArgDoneResidual
-    (f-step-apply-arg {body = m228IdentityBody} {state = bInitial}
-      {bindings = nil} {ctx = nil} {kont = nil} {res = ft-int}
+    (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
+      {body = m228IdentityBody} {state = bInitial} {kont = nil}
       fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
 
 m233CalleeDoneResidual :
@@ -18905,36 +19226,103 @@ m233CalleeDoneResidual =
 
 m233CallReturnResidual :
   FConfigExec (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+unfolding fBaseBinding
 m233CallReturnResidual =
   fStepPreservesConfigExec m233CalleeDoneResidual
     (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
       {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
 
+m233MovedVarNoExec :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState}
+    {ty : FType} →
+  FExecHasType (cons fbind-owned nil) (cons (fs-moved zero) nil) (f-var zero)
+    btState1 events ctx' value final ty → ⊥
+m233MovedVarNoExec (fex-var-copy atBinding atSlot fsv-unit copyable) =
+  elim atSlot [ ]
+m233MovedVarNoExec (fex-var-copy atBinding atSlot fsv-bool copyable) =
+  elim atSlot [ ]
+m233MovedVarNoExec (fex-var-copy atBinding atSlot fsv-int copyable) =
+  elim atSlot [ ]
+m233MovedVarNoExec (fex-var-copy atBinding atSlot fsv-handle copyable) =
+  elim atSlot [ ]
+m233MovedVarNoExec (fex-var-copy atBinding atSlot
+  (fsv-function baseArg baseRes bodyTyped) copyable) = elim atSlot [ ]
+m233MovedVarNoExec (fex-var-move atBinding atSlot live) = elim atSlot [ ]
+
+m233DeletedVarNoExec :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState}
+    {ty : FType} →
+  FExecHasType (cons fbind-owned nil) (cons (fs-deleted zero) nil) (f-var zero)
+    btState2 events ctx' value final ty → ⊥
+m233DeletedVarNoExec (fex-var-copy atBinding atSlot fsv-unit copyable) =
+  elim atSlot [ ]
+m233DeletedVarNoExec (fex-var-copy atBinding atSlot fsv-bool copyable) =
+  elim atSlot [ ]
+m233DeletedVarNoExec (fex-var-copy atBinding atSlot fsv-int copyable) =
+  elim atSlot [ ]
+m233DeletedVarNoExec (fex-var-copy atBinding atSlot fsv-handle copyable) =
+  elim atSlot [ ]
+m233DeletedVarNoExec (fex-var-copy atBinding atSlot
+  (fsv-function baseArg baseRes bodyTyped) copyable) = elim atSlot [ ]
+m233DeletedVarNoExec (fex-var-move atBinding atSlot live) = elim atSlot [ ]
+
 m233MovedVarNoConfigExec :
   FConfigExec
     (fc-eval (cons fbind-owned nil) (cons (fs-moved zero) nil) (f-var zero)
       btState1 nil) ft-handle → ⊥
-m233MovedVarNoConfigExec typed = elim typed [ ]
+m233MovedVarNoConfigExec (fcx-eval input typed kont) = m233MovedVarNoExec typed
 
 m233DeletedVarNoConfigExec :
   FConfigExec
     (fc-eval (cons fbind-owned nil) (cons (fs-deleted zero) nil) (f-var zero)
       btState2 nil) ft-handle → ⊥
-m233DeletedVarNoConfigExec typed = elim typed [ ]
+m233DeletedVarNoConfigExec (fcx-eval input typed kont) = m233DeletedVarNoExec typed
 
 m233WrongDoneTypeNoConfigExec :
   FConfigExec (fc-done nil nil fv-unit bInitial nil) ft-int → ⊥
-m233WrongDoneTypeNoConfigExec typed = elim typed [ ]
+m233WrongDoneTypeNoConfigExec (fcx-done (fke-nil input live unalias valueTyped)) =
+  elim valueTyped [ ]
 
 m233DeadHandleNoConfigExec :
   FConfigExec (fc-done nil nil (fv-handle zero) btState2 nil) ft-handle → ⊥
-m233DeadHandleNoConfigExec typed = elim typed [ ]
+unfolding btState2
+m233DeadHandleNoConfigExec (fcx-done (fke-nil input (flv-handle live) unalias valueTyped)) =
+  elim (live.1 mem-head) [ ]
+
+fTypeEqBTrueOfEq :
+  {first second : FType} → Id FType first second →
+  Id BBool (fTypeEqB first second) b-true
+fTypeEqBTrueOfEq Prim.refl = fTypeEqBRefl
+
+fTypeUnitNotInt : Id FType ft-unit ft-int → ⊥
+unfolding fTypeEqB
+fTypeUnitNotInt h = elim (fTypeEqBTrueOfEq h) [ ]
+
+fSomeTypeInj :
+  {first second : FType} →
+  Id (TOption FType) (to-some first) (to-some second) → Id FType first second
+fSomeTypeInj Prim.refl = Prim.refl
+
+fIllTypedBodyNoType :
+  FHasType (cons fbind-int nil) f-unit ft-int → ⊥
+unfolding fInfer
+fIllTypedBodyNoType typed =
+  fTypeUnitNotInt (fSomeTypeInj (fInferComplete typed))
+
+fIllTypedBodyNoTypeBase :
+  (baseArg : FBaseType ft-int) →
+  FHasType (cons (fBaseBinding baseArg) nil) f-unit ft-int → ⊥
+unfolding fBaseBinding
+fIllTypedBodyNoTypeBase fb-int typed = fIllTypedBodyNoType typed
 
 m233IllTypedApplyArgNoConfigExec :
   FConfigExec
     (fc-done nil nil (fv-int 42) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int f-unit)) nil)) ft-int → ⊥
-m233IllTypedApplyArgNoConfigExec typed = elim typed [ ]
+m233IllTypedApplyArgNoConfigExec
+  (fcx-done (fke-apply-arg input live unalias baseArg bodyTyped argumentTyped
+    letBinding valueSlot bodyExec clean tail)) =
+  fIllTypedBodyNoTypeBase baseArg bodyTyped
 
 m233IllTypedApplyArgSteps :
   FSteps (fc-eval nil nil m231IllTypedBody bInitial nil) nil
