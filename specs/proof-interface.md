@@ -1,4 +1,4 @@
-# M2.33 proof interface
+# M2.34 proof interface
 
 ## Top-level checker interface
 
@@ -119,8 +119,8 @@ fEvalTypeSound :
 The fragment has first-order unary arrows, non-capturing lambdas, first-class
 local function values, call-by-value application, and explicit handle-argument
 move/fresh-allocation/owned-variable restrictions. Plain `FHasType`
-executability, static residual typing projection, reverse reflection, Rust
-mirroring, and canonical proof emission remain deferred.
+executability, static residual typing projection, unrestricted reverse
+reflection, Rust mirroring, and canonical proof emission remain deferred.
 
 ## First-order function resource safety
 
@@ -211,8 +211,7 @@ fExecHasTypeProgress :
 
 The raw machine can execute an ill-typed lambda body, while ordinary
 `FHasType` inference rejects it. Forward reflection and initial weak progress
-are proved; static residual typing projection and reverse reflection remain
-deferred.
+are proved; unrestricted reverse reflection remains deferred.
 
 ## First-order function determinism
 
@@ -276,6 +275,29 @@ fConfigExecProgress :
 Cleanup-return preservation uses `fStepFLetBody` / `fStepFApplyReturn` and
 `fStepFComplete` to transport arbitrary relational outputs to canonical computed
 outputs, avoiding axiom-K-prone cleanup-proof matching.
+
+## First-order function typed reverse reflection
+
+`specs/function-reverse-reflection.md` defines closed typed adequacy.
+
+```text
+fEvalOutputRespect :
+  Id (List BEvent) events events' → Id (List FSlot) ctx' ctx'' →
+  Id FValue value value' → Id BState final final' →
+  FEval bindings ctx expr state events ctx' value final →
+  FEval bindings ctx expr state events' ctx'' value' final'
+
+fConfigExecStepsEval :
+  FConfigExec (fc-eval bindings ctx expr state nil) ty →
+  FSteps (fc-eval bindings ctx expr state nil) events
+    (fc-done bindings ctx' value final nil) →
+  FEval bindings ctx expr state events ctx' value final
+```
+
+The proof constructs the canonical evaluation with `fExecHasTypeExecutes`,
+reflects it with `fEvalSteps`, and uses terminal-run determinism plus
+`fDoneConfigInj` to align it with the supplied run. Unrestricted reverse
+reflection remains false.
 
 ## ProgramCorrect
 

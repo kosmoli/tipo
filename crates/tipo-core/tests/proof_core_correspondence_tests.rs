@@ -31,7 +31,7 @@ fn assert_real_antt(initial: ProofConfig, result: ProofType) {
     config.source = Some(PathBuf::from("/home/komo/works/tipo-tools/rattle"));
     config.expected_commit = Some(ANTT_EXPECTED_COMMIT.into());
     let receipt = check_antt_proof(&config, &proof, PROOF_CORE_THEOREM).unwrap();
-    assert_eq!(receipt.admitted, 1826);
+    assert_eq!(receipt.admitted, 1847);
     assert_eq!(receipt.rejected, 0);
     assert_eq!(receipt.holes, 0);
 }
@@ -239,7 +239,7 @@ fn delete_proof_is_accepted_by_real_antt() {
     config.expected_commit = Some(ANTT_EXPECTED_COMMIT.into());
 
     let receipt = check_antt_proof(&config, &proof, PROOF_CORE_THEOREM).unwrap();
-    assert_eq!(receipt.admitted, 1826);
+    assert_eq!(receipt.admitted, 1847);
     assert_eq!(receipt.rejected, 0);
     assert_eq!(receipt.holes, 0);
     assert!(receipt.theorem_type.contains("TConfigHasType"));
@@ -264,7 +264,7 @@ fn borrow_proof_is_accepted_by_real_antt() {
     config.expected_commit = Some(ANTT_EXPECTED_COMMIT.into());
 
     let receipt = check_antt_proof(&config, &proof, PROOF_CORE_THEOREM).unwrap();
-    assert_eq!(receipt.admitted, 1826);
+    assert_eq!(receipt.admitted, 1847);
     assert_eq!(receipt.rejected, 0);
     assert_eq!(receipt.holes, 0);
 }
@@ -287,7 +287,7 @@ fn nested_borrow_proof_is_accepted_by_real_antt() {
     config.expected_commit = Some(ANTT_EXPECTED_COMMIT.into());
 
     let receipt = check_antt_proof(&config, &proof, PROOF_CORE_THEOREM).unwrap();
-    assert_eq!(receipt.admitted, 1826);
+    assert_eq!(receipt.admitted, 1847);
     assert_eq!(receipt.rejected, 0);
     assert_eq!(receipt.holes, 0);
 }

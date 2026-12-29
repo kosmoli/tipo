@@ -96,8 +96,9 @@ configuration/continuation typing, preservation, and progress; see
 `specs/function-residual-typing.md`.
 
 Deferred: static residual typing projection, step type preservation for the
-static judgment, reverse reflection, arbitrary `fStepF` soundness/failure
-reflection, raw error unwind, terminal accounting/leak freedom, Rust mirror
-correctness, Typed Core/source translation, canonical proof emission,
+static judgment, unrestricted reverse reflection, arbitrary `fStepF`
+soundness/failure reflection, raw error unwind, terminal accounting/leak
+freedom, Rust mirror correctness, Typed Core/source translation, canonical proof
+emission,
 certificates, closures, globals, modules, recursion, higher-order functions,
 borrows/Ref, effects, and negative integers.

@@ -1,4 +1,4 @@
-# M2.33 AnTT proof
+# M2.34 AnTT proof
 
 `Lib.antt` proves:
 
@@ -130,9 +130,11 @@ The file also contains machine-checked non-vacuity probes:
 - `fExecHasTypeConfigExec`, `fStepPreservesConfigExec`,
   `fStepsPreserveConfigExec`, and `fConfigExecProgress` prove residual
   inhabitation, preservation, and progress.
+- `fEvalOutputRespect` and `fConfigExecStepsEval` prove typed reverse reflection
+  from an execution-aware initial configuration and a closed terminal run.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.33 facade checks this file in a fresh temporary project and returns a receipt
+M2.34 facade checks this file in a fresh temporary project and returns a receipt
 for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
@@ -174,10 +176,12 @@ M2.31 adds a CEK-style small-step machine, forward `FEval`/`FSteps` reflection,
 and initial execution-typed weak progress. M2.32 adds the total `fStepF`
 interpreter and proves one-step, terminal-run, and big-step output determinism.
 M2.33 adds execution-aware residual configuration/continuation typing and proves
-initial inhabitation, step/run preservation, and residual progress. Plain
-`FHasType` executability remains deferred because static typing does not thread
-runtime move/delete state; static residual projection and reverse reflection
-also remain deferred. The Rust `proof_core` mirror,
+initial inhabitation, step/run preservation, and residual progress. M2.34 adds
+typed reverse reflection from execution-aware residual typing plus a closed
+terminal run. Plain `FHasType` executability remains deferred because static
+typing does not thread runtime move/delete state; unrestricted reverse
+reflection, static residual projection, and arbitrary `fStepF`
+soundness/failure reflection also remain deferred. The Rust `proof_core` mirror,
 
 Machine-check command:
 
@@ -190,5 +194,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 1811 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 1832 declaration(s) admitted, 0 rejected, 0 with holes
 ```
