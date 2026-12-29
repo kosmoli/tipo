@@ -1,13 +1,11 @@
 use std::path::PathBuf;
 
-use tipo_core::proof_core::{
-    run, ProofConfig, ProofExpr, ProofState, ProofType,
-};
+use tipo_core::proof_core::{run, ProofConfig, ProofExpr, ProofState, ProofType};
 use tipo_core::proof_core_certificate::{
     check_proof_core_certificate, proof_core_certificate_from_run, ProofCoreCertificate,
 };
 use tipo_core::proof_core_receipt::{
-    generate_proof_core_certificate_receipt, proof_core_receipt_theorem_type,
+    generate_proof_core_certificate_receipt, proof_core_receipt_theorem_type_matches,
     verify_proof_core_certificate_receipt, ProofCoreCertificateReceipt, ProofCoreReceiptError,
     PROOF_CORE_RECEIPT_THEOREM,
 };
@@ -75,14 +73,19 @@ fn real_config() -> AnttConfig {
 fn unit_delete_and_borrow_receipts_generate_and_verify() {
     let base = base_source();
     let config = real_config();
-    for certificate in [unit_certificate(), delete_certificate(), borrow_certificate()] {
+    for certificate in [
+        unit_certificate(),
+        delete_certificate(),
+        borrow_certificate(),
+    ] {
         let binding =
             generate_proof_core_certificate_receipt(&base, &certificate, &config).unwrap();
         assert_eq!(binding.receipt.theorem_name, PROOF_CORE_RECEIPT_THEOREM);
-        assert_eq!(
-            binding.receipt.theorem_type,
-            proof_core_receipt_theorem_type(&certificate).unwrap()
-        );
+        assert!(proof_core_receipt_theorem_type_matches(
+            &certificate,
+            &binding.receipt.theorem_type
+        )
+        .unwrap());
         verify_proof_core_certificate_receipt(&base, &binding, &config).unwrap();
     }
 }
@@ -187,9 +190,8 @@ fn receipt_rejects_tampered_certificate() {
     let config = real_config();
     let mut binding =
         generate_proof_core_certificate_receipt(&base, &unit_certificate(), &config).unwrap();
-    binding.certificate.run.step_events[0].push(tipo_core::TraceEvent::Allocate(
-        tipo_core::ResourceId(0),
-    ));
+    binding.certificate.run.step_events[0]
+        .push(tipo_core::TraceEvent::Allocate(tipo_core::ResourceId(0)));
     assert!(matches!(
         verify_proof_core_certificate_receipt(&base, &binding, &config),
         Err(ProofCoreReceiptError::Certificate(_))
@@ -233,7 +235,10 @@ exit 1
         &unit_certificate(),
         &AnttConfig::new(binary),
     );
-    assert!(matches!(result, Err(ProofCoreReceiptError::TheoremTypeMismatch)));
+    assert!(matches!(
+        result,
+        Err(ProofCoreReceiptError::TheoremTypeMismatch)
+    ));
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -241,15 +246,10 @@ exit 1
 fn real_receipt_matches_facade_output() {
     let base = base_source();
     let certificate = delete_certificate();
-    let source = tipo_core::proof_core_certificate::emit_proof_core_certificate_source(
-        &base,
-        &certificate,
-    )
-    .unwrap();
+    let source =
+        tipo_core::proof_core_certificate::emit_proof_core_certificate_source(&base, &certificate)
+            .unwrap();
     let receipt = check_antt_proof(&real_config(), &source, PROOF_CORE_RECEIPT_THEOREM).unwrap();
-    assert_eq!(
-        receipt.theorem_type,
-        proof_core_receipt_theorem_type(&certificate).unwrap()
-    );
+    assert!(proof_core_receipt_theorem_type_matches(&certificate, &receipt.theorem_type).unwrap());
     check_proof_core_certificate(&certificate).unwrap();
 }

@@ -18,6 +18,7 @@ mod parser;
 pub mod proof_core;
 pub mod proof_core_certificate;
 pub mod proof_core_correspondence;
+pub mod proof_core_receipt;
 mod resolve;
 mod safety;
 mod trace;

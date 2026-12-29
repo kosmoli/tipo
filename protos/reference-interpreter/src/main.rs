@@ -13,6 +13,9 @@ use tipo_core::proof_core_certificate::{
 use tipo_core::proof_core_correspondence::{
     check_proof_core_source, emit_proof_core_proof, encode_proof_core_run, ProofCoreRequest,
 };
+use tipo_core::proof_core_receipt::{
+    generate_proof_core_certificate_receipt, verify_proof_core_certificate_receipt,
+};
 use tipo_core::{
     check, check_antt_proof, check_certificate, check_certificate_resolved,
     check_certificate_with_antt, check_certificate_with_correspondence, check_contract,
@@ -200,7 +203,7 @@ fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         return Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|authority|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core|emit-proof-core-certificate|check-proof-core-certificate> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|authority|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core|emit-proof-core-certificate|check-proof-core-certificate|emit-proof-core-receipt|check-proof-core-receipt> [args]".into(),
         );
     }
     let mode = args[0].as_str();
@@ -331,6 +334,61 @@ fn run() -> Result<(), String> {
         println!(
             "{}",
             serde_json::to_string_pretty(&receipt).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+
+    if mode == "emit-proof-core-receipt" {
+        let request_path = args
+            .get(1)
+            .ok_or_else(|| "missing proof-core request file".to_string())?;
+        let base_path = args
+            .get(2)
+            .ok_or_else(|| "missing base proof file".to_string())?;
+        let request = proof_core_request_from_path(request_path)?;
+        let base_proof = read_input(Some(base_path))?;
+        let (initial, executed) = execute_proof_core_request(&request)?;
+        let certificate = proof_core_certificate_from_run(&initial, request.result_type, &executed)
+            .map_err(|error| error.to_string())?;
+        let binding = generate_proof_core_certificate_receipt(
+            &base_proof,
+            &certificate,
+            &antt_config_from_env(),
+        )
+        .map_err(|error| error.to_string())?;
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&binding).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+
+    if mode == "check-proof-core-receipt" {
+        let request_path = args
+            .get(1)
+            .ok_or_else(|| "missing proof-core request file".to_string())?;
+        let base_path = args
+            .get(2)
+            .ok_or_else(|| "missing base proof file".to_string())?;
+        let receipt_path = args
+            .get(3)
+            .ok_or_else(|| "missing proof-core receipt file".to_string())?;
+        let request = proof_core_request_from_path(request_path)?;
+        let base_proof = read_input(Some(base_path))?;
+        let binding: tipo_core::proof_core_receipt::ProofCoreCertificateReceipt =
+            serde_json::from_slice(&read_input(Some(receipt_path))?.into_bytes())
+                .map_err(|error| format!("invalid proof-core receipt: {error}"))?;
+        let (initial, executed) = execute_proof_core_request(&request)?;
+        let certificate = proof_core_certificate_from_run(&initial, request.result_type, &executed)
+            .map_err(|error| error.to_string())?;
+        if binding.certificate != certificate {
+            return Err("proof-core receipt certificate does not match request".into());
+        }
+        verify_proof_core_certificate_receipt(&base_proof, &binding, &antt_config_from_env())
+            .map_err(|error| format!("proof-core receipt verification failed: {error}"))?;
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&binding.receipt).map_err(|error| error.to_string())?
         );
         return Ok(());
     }
@@ -789,7 +847,7 @@ fn run() -> Result<(), String> {
         }
         "run-raw-module" => raw_execute(eval_module(&parse_module(&input)?)),
         _ => Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|authority|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core|emit-proof-core-certificate|check-proof-core-certificate> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|authority|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core|emit-proof-core-certificate|check-proof-core-certificate|emit-proof-core-receipt|check-proof-core-receipt> [args]".into(),
         ),
     }
 }

@@ -982,6 +982,111 @@ exit 1
 }
 
 #[test]
+fn cli_proof_core_receipt_emit_check_and_tamper() {
+    use std::os::unix::fs::PermissionsExt;
+    use tipo_core::proof_core::{run, ProofConfig, ProofExpr, ProofState, ProofType};
+    use tipo_core::proof_core_certificate::proof_core_certificate_from_run;
+    use tipo_core::proof_core_receipt::{
+        proof_core_receipt_theorem_type, ProofCoreCertificateReceipt, PROOF_CORE_RECEIPT_THEOREM,
+    };
+
+    let dir = std::env::temp_dir().join(format!(
+        "tipo-cli-proof-core-receipt-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let binary = dir.join("fake-antt");
+    std::fs::write(
+        &binary,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1" == "--version" ]]; then
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c)"
+  exit 0
+fi
+if [[ "$1" == "check" ]]; then
+  echo "Lib.antt: 1378 declaration(s) admitted, 0 rejected, 0 with holes"
+  exit 0
+fi
+if [[ "$1" == "type" ]]; then
+  printf '%s\n' "$FAKE_ANTT_TYPE"
+  exit 0
+fi
+exit 1
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let initial = ProofConfig::Eval {
+        ctx: Vec::new(),
+        expr: ProofExpr::Unit,
+        state: ProofState::initial(),
+        kont: Vec::new(),
+    };
+    let executed = run(initial.clone()).unwrap();
+    let certificate =
+        proof_core_certificate_from_run(&initial, ProofType::Unit, &executed).unwrap();
+    let expected_type = proof_core_receipt_theorem_type(&certificate).unwrap();
+
+    let request = dir.join("request.json");
+    let base = dir.join("Base.antt");
+    let receipt = dir.join("Receipt.json");
+    std::fs::write(&request, r#"{"expr":"Unit","result_type":"Unit"}"#).unwrap();
+    std::fs::write(&base, "-- base --\n").unwrap();
+
+    let emitted = tipo_command()
+        .args([
+            "emit-proof-core-receipt",
+            request.to_str().unwrap(),
+            base.to_str().unwrap(),
+        ])
+        .env("ANTT_BIN", &binary)
+        .env("FAKE_ANTT_TYPE", &expected_type)
+        .env_remove("ANTT_SOURCE")
+        .output()
+        .unwrap();
+    assert!(emitted.status.success(), "{:?}", emitted.stderr);
+    let binding: ProofCoreCertificateReceipt = serde_json::from_slice(&emitted.stdout).unwrap();
+    assert_eq!(binding.receipt.theorem_name, PROOF_CORE_RECEIPT_THEOREM);
+    std::fs::write(&receipt, serde_json::to_vec(&binding).unwrap()).unwrap();
+
+    let checked = tipo_command()
+        .args([
+            "check-proof-core-receipt",
+            request.to_str().unwrap(),
+            base.to_str().unwrap(),
+            receipt.to_str().unwrap(),
+        ])
+        .env("ANTT_BIN", &binary)
+        .env("FAKE_ANTT_TYPE", &expected_type)
+        .env_remove("ANTT_SOURCE")
+        .output()
+        .unwrap();
+    assert!(checked.status.success(), "{:?}", checked.stderr);
+    assert!(String::from_utf8_lossy(&checked.stdout).contains("m226CertificateCorrect"));
+
+    let mut tampered = binding;
+    tampered.receipt.theorem_type = "CommittedProofCoreSafety × ProofCoreCertificateOK".into();
+    std::fs::write(&receipt, serde_json::to_vec(&tampered).unwrap()).unwrap();
+    let rejected = tipo_command()
+        .args([
+            "check-proof-core-receipt",
+            request.to_str().unwrap(),
+            base.to_str().unwrap(),
+            receipt.to_str().unwrap(),
+        ])
+        .env("ANTT_BIN", &binary)
+        .env("FAKE_ANTT_TYPE", &expected_type)
+        .env_remove("ANTT_SOURCE")
+        .output()
+        .unwrap();
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("theorem type mismatch"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn cli_quantified_function_contract_certify_verify_and_erase() {
     let dir = std::env::temp_dir().join(format!("tipo-cli-quantified-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
