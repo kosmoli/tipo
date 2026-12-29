@@ -11133,6 +11133,808 @@ tipoProofCoreUnitCorrect :
 tipoProofCoreUnitCorrect =
   tipoProofCoreCheckerEvaluatorSound tInferUnitRefl tStepFUnitRefl
 
+-- M2.25 structural equality for certificate checking.
+tEventEqB : BEvent → BEvent → BBool
+tEventEqB (resource-event (ev-allocate first)) (resource-event (ev-allocate second)) =
+  tNatEqB first second
+tEventEqB (resource-event (ev-delete first)) (resource-event (ev-delete second)) =
+  tNatEqB first second
+tEventEqB (resource-event (ev-drop first)) (resource-event (ev-drop second)) =
+  tNatEqB first second
+tEventEqB (resource-event (ev-double-delete first)) (resource-event (ev-double-delete second)) =
+  tNatEqB first second
+tEventEqB (resource-event (ev-double-drop first)) (resource-event (ev-double-drop second)) =
+  tNatEqB first second
+tEventEqB (resource-event (ev-invalid-delete first)) (resource-event (ev-invalid-delete second)) =
+  tNatEqB first second
+tEventEqB (resource-event (ev-invalid-drop first)) (resource-event (ev-invalid-drop second)) =
+  tNatEqB first second
+tEventEqB (borrow-start firstResource firstLoan) (borrow-start secondResource secondLoan) =
+  tAndB (tNatEqB firstResource secondResource) (tNatEqB firstLoan secondLoan)
+tEventEqB (borrow-end firstResource firstLoan) (borrow-end secondResource secondLoan) =
+  tAndB (tNatEqB firstResource secondResource) (tNatEqB firstLoan secondLoan)
+tEventEqB (borrow-read firstResource firstLoan) (borrow-read secondResource secondLoan) =
+  tAndB (tNatEqB firstResource secondResource) (tNatEqB firstLoan secondLoan)
+tEventEqB first second = b-false
+
+tConsBothRespect :
+  {A : Type 0} {first second : A} {restFirst restSecond : List A} →
+  Id A first second → Id (List A) restFirst restSecond →
+  Id (List A) (cons first restFirst) (cons second restSecond)
+tConsBothRespect Prim.refl Prim.refl = Prim.refl
+
+tEventNatRespect :
+  {first second : Nat} → (render : Nat → BEvent) → Id Nat first second →
+  Id BEvent (render first) (render second)
+tEventNatRespect {first = first} {second = second} render Prim.refl = Prim.refl
+
+tEventNatNatRespect :
+  {firstResource secondResource firstLoan secondLoan : Nat} →
+  (render : Nat → Nat → BEvent) → Id Nat firstResource secondResource →
+  Id Nat firstLoan secondLoan →
+  Id BEvent (render firstResource firstLoan) (render secondResource secondLoan)
+tEventNatNatRespect {firstResource = firstResource} {secondResource = secondResource}
+  {firstLoan = firstLoan} {secondLoan = secondLoan} render Prim.refl Prim.refl = Prim.refl
+
+tEventEqBSound :
+  {first second : BEvent} → Id BBool (tEventEqB first second) b-true → Id BEvent first second
+unfolding tEventEqB
+tEventEqBSound {first = resource-event (ev-allocate first)}
+  {second = resource-event (ev-allocate second)} h =
+  tEventNatRespect (λ id. resource-event (ev-allocate id)) (tNatEqBTrueId h)
+tEventEqBSound {first = resource-event (ev-delete first)}
+  {second = resource-event (ev-delete second)} h =
+  tEventNatRespect (λ id. resource-event (ev-delete id)) (tNatEqBTrueId h)
+tEventEqBSound {first = resource-event (ev-drop first)}
+  {second = resource-event (ev-drop second)} h =
+  tEventNatRespect (λ id. resource-event (ev-drop id)) (tNatEqBTrueId h)
+tEventEqBSound {first = resource-event (ev-double-delete first)}
+  {second = resource-event (ev-double-delete second)} h =
+  tEventNatRespect (λ id. resource-event (ev-double-delete id)) (tNatEqBTrueId h)
+tEventEqBSound {first = resource-event (ev-double-drop first)}
+  {second = resource-event (ev-double-drop second)} h =
+  tEventNatRespect (λ id. resource-event (ev-double-drop id)) (tNatEqBTrueId h)
+tEventEqBSound {first = resource-event (ev-invalid-delete first)}
+  {second = resource-event (ev-invalid-delete second)} h =
+  tEventNatRespect (λ id. resource-event (ev-invalid-delete id)) (tNatEqBTrueId h)
+tEventEqBSound {first = resource-event (ev-invalid-drop first)}
+  {second = resource-event (ev-invalid-drop second)} h =
+  tEventNatRespect (λ id. resource-event (ev-invalid-drop id)) (tNatEqBTrueId h)
+tEventEqBSound {first = borrow-start firstResource firstLoan}
+  {second = borrow-start secondResource secondLoan} h =
+  let parts = tAndBTrue h in
+  tEventNatNatRespect borrow-start (tNatEqBTrueId parts.0) (tNatEqBTrueId parts.1)
+tEventEqBSound {first = borrow-end firstResource firstLoan}
+  {second = borrow-end secondResource secondLoan} h =
+  let parts = tAndBTrue h in
+  tEventNatNatRespect borrow-end (tNatEqBTrueId parts.0) (tNatEqBTrueId parts.1)
+tEventEqBSound {first = borrow-read firstResource firstLoan}
+  {second = borrow-read secondResource secondLoan} h =
+  let parts = tAndBTrue h in
+  tEventNatNatRespect borrow-read (tNatEqBTrueId parts.0) (tNatEqBTrueId parts.1)
+tEventEqBSound {first = first} {second = second} h = elim h [ ]
+
+tEventEqBRefl : {event : BEvent} → Id BBool (tEventEqB event event) b-true
+unfolding tEventEqB tAndB
+tEventEqBRefl {event = resource-event (ev-allocate id)} = tNatEqBRefl
+tEventEqBRefl {event = resource-event (ev-delete id)} = tNatEqBRefl
+tEventEqBRefl {event = resource-event (ev-drop id)} = tNatEqBRefl
+tEventEqBRefl {event = resource-event (ev-double-delete id)} = tNatEqBRefl
+tEventEqBRefl {event = resource-event (ev-double-drop id)} = tNatEqBRefl
+tEventEqBRefl {event = resource-event (ev-invalid-delete id)} = tNatEqBRefl
+tEventEqBRefl {event = resource-event (ev-invalid-drop id)} = tNatEqBRefl
+tEventEqBRefl {event = borrow-start resource loan} =
+  tAndBRespect tNatEqBRefl tNatEqBRefl
+tEventEqBRefl {event = borrow-end resource loan} =
+  tAndBRespect tNatEqBRefl tNatEqBRefl
+tEventEqBRefl {event = borrow-read resource loan} =
+  tAndBRespect tNatEqBRefl tNatEqBRefl
+
+tEventsEqB : List BEvent → List BEvent → BBool
+tEventsEqB nil nil = b-true
+tEventsEqB nil (cons event rest) = b-false
+tEventsEqB (cons event rest) nil = b-false
+tEventsEqB (cons first restFirst) (cons second restSecond) =
+  tAndB (tEventEqB first second) (tEventsEqB restFirst restSecond)
+
+tEventsEqBSound :
+  {first second : List BEvent} → Id BBool (tEventsEqB first second) b-true →
+  Id (List BEvent) first second
+unfolding tEventsEqB
+tEventsEqBSound {first = nil} {second = nil} h = Prim.refl
+tEventsEqBSound {first = nil} {second = cons event rest} h = elim h [ ]
+tEventsEqBSound {first = cons event rest} {second = nil} h = elim h [ ]
+tEventsEqBSound {first = cons first restFirst} {second = cons second restSecond} h =
+  let parts = tAndBTrue h in
+  tConsBothRespect (tEventEqBSound parts.0) (tEventsEqBSound parts.1)
+
+tEventsEqBRefl : {events : List BEvent} → Id BBool (tEventsEqB events events) b-true
+unfolding tEventsEqB tAndB
+tEventsEqBRefl {events = nil} = Prim.refl
+tEventsEqBRefl {events = cons event rest} =
+  tAndBRespect tEventEqBRefl tEventsEqBRefl
+
+tLoanEqB : Loan → Loan → BBool
+tLoanEqB (mk-loan firstResource firstLoan) (mk-loan secondResource secondLoan) =
+  tAndB (tNatEqB firstResource secondResource) (tNatEqB firstLoan secondLoan)
+
+tLoanRespect :
+  {firstResource secondResource firstLoan secondLoan : Nat} →
+  Id Nat firstResource secondResource → Id Nat firstLoan secondLoan →
+  Id Loan (mk-loan firstResource firstLoan) (mk-loan secondResource secondLoan)
+tLoanRespect Prim.refl Prim.refl = Prim.refl
+
+tLoanEqBSound :
+  {first second : Loan} → Id BBool (tLoanEqB first second) b-true → Id Loan first second
+unfolding tLoanEqB
+tLoanEqBSound {first = mk-loan firstResource firstLoan}
+  {second = mk-loan secondResource secondLoan} h =
+  let parts = tAndBTrue h in
+  tLoanRespect (tNatEqBTrueId parts.0) (tNatEqBTrueId parts.1)
+
+tLoanEqBRefl : {loan : Loan} → Id BBool (tLoanEqB loan loan) b-true
+unfolding tLoanEqB tAndB
+tLoanEqBRefl {loan = mk-loan resource id} =
+  tAndBRespect tNatEqBRefl tNatEqBRefl
+
+tLoansEqB : List Loan → List Loan → BBool
+tLoansEqB nil nil = b-true
+tLoansEqB nil (cons loan rest) = b-false
+tLoansEqB (cons loan rest) nil = b-false
+tLoansEqB (cons first restFirst) (cons second restSecond) =
+  tAndB (tLoanEqB first second) (tLoansEqB restFirst restSecond)
+
+tLoansEqBSound :
+  {first second : List Loan} → Id BBool (tLoansEqB first second) b-true →
+  Id (List Loan) first second
+unfolding tLoansEqB
+tLoansEqBSound {first = nil} {second = nil} h = Prim.refl
+tLoansEqBSound {first = nil} {second = cons loan rest} h = elim h [ ]
+tLoansEqBSound {first = cons loan rest} {second = nil} h = elim h [ ]
+tLoansEqBSound {first = cons first restFirst} {second = cons second restSecond} h =
+  let parts = tAndBTrue h in
+  tConsBothRespect (tLoanEqBSound parts.0) (tLoansEqBSound parts.1)
+
+tLoansEqBRefl : {loans : List Loan} → Id BBool (tLoansEqB loans loans) b-true
+unfolding tLoansEqB tAndB
+tLoansEqBRefl {loans = nil} = Prim.refl
+tLoansEqBRefl {loans = cons loan rest} =
+  tAndBRespect tLoanEqBRefl tLoansEqBRefl
+
+tNatListEqB : List Nat → List Nat → BBool
+tNatListEqB nil nil = b-true
+tNatListEqB nil (cons value rest) = b-false
+tNatListEqB (cons value rest) nil = b-false
+tNatListEqB (cons first restFirst) (cons second restSecond) =
+  tAndB (tNatEqB first second) (tNatListEqB restFirst restSecond)
+
+tNatListEqBSound :
+  {first second : List Nat} → Id BBool (tNatListEqB first second) b-true →
+  Id (List Nat) first second
+unfolding tNatListEqB
+tNatListEqBSound {first = nil} {second = nil} h = Prim.refl
+tNatListEqBSound {first = nil} {second = cons value rest} h = elim h [ ]
+tNatListEqBSound {first = cons value rest} {second = nil} h = elim h [ ]
+tNatListEqBSound {first = cons first restFirst} {second = cons second restSecond} h =
+  let parts = tAndBTrue h in
+  tConsBothRespect (tNatEqBTrueId parts.0) (tNatListEqBSound parts.1)
+
+tNatListEqBRefl : {values : List Nat} → Id BBool (tNatListEqB values values) b-true
+unfolding tNatListEqB tAndB
+tNatListEqBRefl {values = nil} = Prim.refl
+tNatListEqBRefl {values = cons value rest} =
+  tAndBRespect tNatEqBRefl tNatListEqBRefl
+
+tValueEqB : TValue → TValue → BBool
+tValueEqB tv-unit tv-unit = b-true
+tValueEqB (tv-bool first) (tv-bool second) = tBoolEqB first second
+tValueEqB (tv-int first) (tv-int second) = tNatEqB first second
+tValueEqB (tv-handle first) (tv-handle second) = tNatEqB first second
+tValueEqB first second = b-false
+
+tValueBoolRespect :
+  {first second : BBool} → Id BBool first second →
+  Id TValue (tv-bool first) (tv-bool second)
+tValueBoolRespect Prim.refl = Prim.refl
+
+tValueNatRespect :
+  {first second : Nat} → (render : Nat → TValue) → Id Nat first second →
+  Id TValue (render first) (render second)
+tValueNatRespect {first = first} {second = second} render Prim.refl = Prim.refl
+
+tValueEqBSound :
+  {first second : TValue} → Id BBool (tValueEqB first second) b-true → Id TValue first second
+unfolding tValueEqB
+tValueEqBSound {first = tv-unit} {second = tv-unit} h = Prim.refl
+tValueEqBSound {first = tv-bool first} {second = tv-bool second} h =
+  tValueBoolRespect (tBoolEqBTrueId h)
+tValueEqBSound {first = tv-int first} {second = tv-int second} h =
+  tValueNatRespect (λ id. tv-int id) (tNatEqBTrueId h)
+tValueEqBSound {first = tv-handle first} {second = tv-handle second} h =
+  tValueNatRespect (λ id. tv-handle id) (tNatEqBTrueId h)
+tValueEqBSound {first = first} {second = second} h = elim h [ ]
+
+tValueEqBRefl : {value : TValue} → Id BBool (tValueEqB value value) b-true
+unfolding tValueEqB
+tValueEqBRefl {value = tv-unit} = Prim.refl
+tValueEqBRefl {value = tv-bool value} = tBoolEqBRefl
+tValueEqBRefl {value = tv-int value} = tNatEqBRefl
+tValueEqBRefl {value = tv-handle value} = tNatEqBRefl
+
+tExprNatRespect :
+  {first second : Nat} → (render : Nat → TExpr) → Id Nat first second →
+  Id TExpr (render first) (render second)
+tExprNatRespect {first = first} {second = second} render Prim.refl = Prim.refl
+
+tExprBoolRespect :
+  {first second : BBool} → Id BBool first second →
+  Id TExpr (t-bool first) (t-bool second)
+tExprBoolRespect Prim.refl = Prim.refl
+
+tLetExprRespect :
+  {firstTy secondTy : TType} {firstValue secondValue firstBody secondBody : TExpr} →
+  Id TType firstTy secondTy → Id TExpr firstValue secondValue →
+  Id TExpr firstBody secondBody →
+  Id TExpr (t-let firstTy firstValue firstBody) (t-let secondTy secondValue secondBody)
+tLetExprRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+tBeginExprRespect :
+  {firstFirst secondFirst firstSecond secondSecond : TExpr} →
+  Id TExpr firstFirst secondFirst → Id TExpr firstSecond secondSecond →
+  Id TExpr (t-begin firstFirst firstSecond) (t-begin secondFirst secondSecond)
+tBeginExprRespect Prim.refl Prim.refl = Prim.refl
+
+tIfExprRespect :
+  {firstCond secondCond firstThen secondThen firstElse secondElse : TExpr} →
+  Id TExpr firstCond secondCond →
+  Id TExpr firstThen secondThen → Id TExpr firstElse secondElse →
+  Id TExpr (t-if firstCond firstThen firstElse)
+    (t-if secondCond secondThen secondElse)
+tIfExprRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+tWithBorrowExprRespect :
+  {firstOwner secondOwner : Nat} {firstBody secondBody : TExpr} →
+  Id Nat firstOwner secondOwner → Id TExpr firstBody secondBody →
+  Id TExpr (t-with-borrow firstOwner firstBody) (t-with-borrow secondOwner secondBody)
+tWithBorrowExprRespect Prim.refl Prim.refl = Prim.refl
+
+tExprEqB : TExpr → TExpr → BBool
+tExprEqB t-unit t-unit = b-true
+tExprEqB (t-bool first) (t-bool second) = tBoolEqB first second
+tExprEqB (t-int first) (t-int second) = tNatEqB first second
+tExprEqB t-new t-new = b-true
+tExprEqB (t-var first) (t-var second) = tNatEqB first second
+tExprEqB (t-let firstTy firstValue firstBody) (t-let secondTy secondValue secondBody) =
+  tAndB (tTypeEqB firstTy secondTy)
+    (tAndB (tExprEqB firstValue secondValue) (tExprEqB firstBody secondBody))
+tExprEqB (t-begin firstFirst firstSecond) (t-begin secondFirst secondSecond) =
+  tAndB (tExprEqB firstFirst secondFirst) (tExprEqB firstSecond secondSecond)
+tExprEqB (t-if firstCond firstThen firstElse)
+  (t-if secondCond secondThen secondElse) =
+  tAndB (tExprEqB firstCond secondCond)
+    (tAndB (tExprEqB firstThen secondThen) (tExprEqB firstElse secondElse))
+tExprEqB (t-move first) (t-move second) = tNatEqB first second
+tExprEqB (t-delete first) (t-delete second) = tNatEqB first second
+tExprEqB (t-with-borrow firstOwner firstBody) (t-with-borrow secondOwner secondBody) =
+  tAndB (tNatEqB firstOwner secondOwner) (tExprEqB firstBody secondBody)
+tExprEqB (t-read first) (t-read second) = tNatEqB first second
+tExprEqB first second = b-false
+
+tExprEqBSound :
+  {first second : TExpr} → Id BBool (tExprEqB first second) b-true → Id TExpr first second
+unfolding tExprEqB
+tExprEqBSound {first = t-unit} {second = t-unit} h = Prim.refl
+tExprEqBSound {first = t-bool first} {second = t-bool second} h =
+  tExprBoolRespect (tBoolEqBTrueId h)
+tExprEqBSound {first = t-int first} {second = t-int second} h =
+  tExprNatRespect (λ value. t-int value) (tNatEqBTrueId h)
+tExprEqBSound {first = t-new} {second = t-new} h = Prim.refl
+tExprEqBSound {first = t-var first} {second = t-var second} h =
+  tExprNatRespect (λ index. t-var index) (tNatEqBTrueId h)
+tExprEqBSound {first = t-let firstTy firstValue firstBody}
+  {second = t-let secondTy secondValue secondBody} h =
+  let outer = tAndBTrue h in
+  let inner = tAndBTrue outer.1 in
+  tLetExprRespect (tTypeEqBTrue outer.0) (tExprEqBSound inner.0) (tExprEqBSound inner.1)
+tExprEqBSound {first = t-begin firstFirst firstSecond}
+  {second = t-begin secondFirst secondSecond} h =
+  let parts = tAndBTrue h in
+  tBeginExprRespect (tExprEqBSound parts.0) (tExprEqBSound parts.1)
+tExprEqBSound {first = t-if firstCond firstThen firstElse}
+  {second = t-if secondCond secondThen secondElse} h =
+  let outer = tAndBTrue h in
+  let inner = tAndBTrue outer.1 in
+  tIfExprRespect (tExprEqBSound outer.0) (tExprEqBSound inner.0)
+    (tExprEqBSound inner.1)
+tExprEqBSound {first = t-move first} {second = t-move second} h =
+  tExprNatRespect (λ index. t-move index) (tNatEqBTrueId h)
+tExprEqBSound {first = t-delete first} {second = t-delete second} h =
+  tExprNatRespect (λ index. t-delete index) (tNatEqBTrueId h)
+tExprEqBSound {first = t-with-borrow firstOwner firstBody}
+  {second = t-with-borrow secondOwner secondBody} h =
+  let parts = tAndBTrue h in
+  tWithBorrowExprRespect (tNatEqBTrueId parts.0) (tExprEqBSound parts.1)
+tExprEqBSound {first = t-read first} {second = t-read second} h =
+  tExprNatRespect (λ index. t-read index) (tNatEqBTrueId h)
+tExprEqBSound {first = first} {second = second} h = elim h [ ]
+
+tExprEqBRefl : {expr : TExpr} → Id BBool (tExprEqB expr expr) b-true
+unfolding tExprEqB tAndB
+tExprEqBRefl {expr = t-unit} = Prim.refl
+tExprEqBRefl {expr = t-bool value} = tBoolEqBRefl
+tExprEqBRefl {expr = t-int value} = tNatEqBRefl
+tExprEqBRefl {expr = t-new} = Prim.refl
+tExprEqBRefl {expr = t-var value} = tNatEqBRefl
+tExprEqBRefl {expr = t-let ty value body} =
+  tAndBRespect tTypeEqBRefl
+    (tAndBRespect (tExprEqBRefl {expr = value}) (tExprEqBRefl {expr = body}))
+tExprEqBRefl {expr = t-begin first second} =
+  tAndBRespect (tExprEqBRefl {expr = first}) (tExprEqBRefl {expr = second})
+tExprEqBRefl {expr = t-if cond thenExpr elseExpr} =
+  tAndBRespect (tExprEqBRefl {expr = cond})
+    (tAndBRespect (tExprEqBRefl {expr = thenExpr}) (tExprEqBRefl {expr = elseExpr}))
+tExprEqBRefl {expr = t-move value} = tNatEqBRefl
+tExprEqBRefl {expr = t-delete value} = tNatEqBRefl
+tExprEqBRefl {expr = t-with-borrow owner body} =
+  tAndBRespect tNatEqBRefl (tExprEqBRefl {expr = body})
+tExprEqBRefl {expr = t-read value} = tNatEqBRefl
+
+tLetContRespect :
+  {firstCtx secondCtx : List TSlot} {firstTy secondTy : TType}
+  {firstBody secondBody : TExpr} →
+  Id (List TSlot) firstCtx secondCtx → Id TType firstTy secondTy →
+  Id TExpr firstBody secondBody →
+  Id TCont (k-let firstCtx firstTy firstBody) (k-let secondCtx secondTy secondBody)
+tLetContRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+tLetBodyContRespect :
+  {firstOuter secondOuter : List TSlot} {firstTy secondTy : TType}
+  {firstBody secondBody : TExpr} →
+  Id (List TSlot) firstOuter secondOuter → Id TType firstTy secondTy →
+  Id TExpr firstBody secondBody →
+  Id TCont (k-let-body firstOuter firstTy firstBody)
+    (k-let-body secondOuter secondTy secondBody)
+tLetBodyContRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+tBeginContRespect :
+  {firstOuter secondOuter : List TSlot} {firstBody secondBody : TExpr} →
+  Id (List TSlot) firstOuter secondOuter → Id TExpr firstBody secondBody →
+  Id TCont (k-begin firstOuter firstBody) (k-begin secondOuter secondBody)
+tBeginContRespect Prim.refl Prim.refl = Prim.refl
+
+tIfContRespect :
+  {firstOuter secondOuter : List TSlot}
+  {firstThen secondThen firstElse secondElse : TExpr} →
+  Id (List TSlot) firstOuter secondOuter → Id TExpr firstThen secondThen →
+  Id TExpr firstElse secondElse →
+  Id TCont (k-if firstOuter firstThen firstElse) (k-if secondOuter secondThen secondElse)
+tIfContRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+tBorrowContRespect :
+  {firstOuter secondOuter firstInner secondInner : List TSlot}
+  {firstResource secondResource firstLoan secondLoan : Nat} →
+  Id (List TSlot) firstOuter secondOuter → Id (List TSlot) firstInner secondInner →
+  Id Nat firstResource secondResource → Id Nat firstLoan secondLoan →
+  Id TCont (k-borrow firstOuter firstInner firstResource firstLoan)
+    (k-borrow secondOuter secondInner secondResource secondLoan)
+tBorrowContRespect Prim.refl Prim.refl Prim.refl Prim.refl = Prim.refl
+
+tContEqB : TCont → TCont → BBool
+tContEqB (k-let firstCtx firstTy firstBody) (k-let secondCtx secondTy secondBody) =
+  tAndB (tSlotsEqB firstCtx secondCtx)
+    (tAndB (tTypeEqB firstTy secondTy) (tExprEqB firstBody secondBody))
+tContEqB (k-let-body firstOuter firstTy firstBody)
+  (k-let-body secondOuter secondTy secondBody) =
+  tAndB (tSlotsEqB firstOuter secondOuter)
+    (tAndB (tTypeEqB firstTy secondTy) (tExprEqB firstBody secondBody))
+tContEqB (k-begin firstOuter firstBody) (k-begin secondOuter secondBody) =
+  tAndB (tSlotsEqB firstOuter secondOuter) (tExprEqB firstBody secondBody)
+tContEqB (k-if firstOuter firstThen firstElse) (k-if secondOuter secondThen secondElse) =
+  tAndB (tSlotsEqB firstOuter secondOuter)
+    (tAndB (tExprEqB firstThen secondThen) (tExprEqB firstElse secondElse))
+tContEqB (k-borrow firstOuter firstInner firstResource firstLoan)
+  (k-borrow secondOuter secondInner secondResource secondLoan) =
+  tAndB (tSlotsEqB firstOuter secondOuter)
+    (tAndB (tSlotsEqB firstInner secondInner)
+      (tAndB (tNatEqB firstResource secondResource) (tNatEqB firstLoan secondLoan)))
+tContEqB first second = b-false
+
+tContEqBSound :
+  {first second : TCont} → Id BBool (tContEqB first second) b-true → Id TCont first second
+unfolding tContEqB
+tContEqBSound {first = k-let firstCtx firstTy firstBody}
+  {second = k-let secondCtx secondTy secondBody} h =
+  let outer = tAndBTrue h in
+  let inner = tAndBTrue outer.1 in
+  tLetContRespect (tSlotsEqBSound outer.0) (tTypeEqBTrue inner.0)
+    (tExprEqBSound inner.1)
+tContEqBSound {first = k-let-body firstOuter firstTy firstBody}
+  {second = k-let-body secondOuter secondTy secondBody} h =
+  let outer = tAndBTrue h in
+  let inner = tAndBTrue outer.1 in
+  tLetBodyContRespect (tSlotsEqBSound outer.0) (tTypeEqBTrue inner.0)
+    (tExprEqBSound inner.1)
+tContEqBSound {first = k-begin firstOuter firstBody}
+  {second = k-begin secondOuter secondBody} h =
+  let parts = tAndBTrue h in
+  tBeginContRespect (tSlotsEqBSound parts.0) (tExprEqBSound parts.1)
+tContEqBSound {first = k-if firstOuter firstThen firstElse}
+  {second = k-if secondOuter secondThen secondElse} h =
+  let outer = tAndBTrue h in
+  let inner = tAndBTrue outer.1 in
+  tIfContRespect (tSlotsEqBSound outer.0) (tExprEqBSound inner.0)
+    (tExprEqBSound inner.1)
+tContEqBSound {first = k-borrow firstOuter firstInner firstResource firstLoan}
+  {second = k-borrow secondOuter secondInner secondResource secondLoan} h =
+  let outer = tAndBTrue h in
+  let middle = tAndBTrue outer.1 in
+  let inner = tAndBTrue middle.1 in
+  tBorrowContRespect (tSlotsEqBSound outer.0) (tSlotsEqBSound middle.0)
+    (tNatEqBTrueId inner.0) (tNatEqBTrueId inner.1)
+tContEqBSound {first = first} {second = second} h = elim h [ ]
+
+tContEqBRefl : {cont : TCont} → Id BBool (tContEqB cont cont) b-true
+unfolding tContEqB tAndB
+tContEqBRefl {cont = k-let ctx ty body} =
+  tAndBRespect tSlotsEqBRefl (tAndBRespect tTypeEqBRefl tExprEqBRefl)
+tContEqBRefl {cont = k-let-body outer ty body} =
+  tAndBRespect tSlotsEqBRefl (tAndBRespect tTypeEqBRefl tExprEqBRefl)
+tContEqBRefl {cont = k-begin outer body} =
+  tAndBRespect tSlotsEqBRefl tExprEqBRefl
+tContEqBRefl {cont = k-if outer thenExpr elseExpr} =
+  tAndBRespect tSlotsEqBRefl (tAndBRespect tExprEqBRefl tExprEqBRefl)
+tContEqBRefl {cont = k-borrow outer inner resource loan} =
+  tAndBRespect tSlotsEqBRefl
+    (tAndBRespect tSlotsEqBRefl (tAndBRespect tNatEqBRefl tNatEqBRefl))
+
+tContsEqB : List TCont → List TCont → BBool
+tContsEqB nil nil = b-true
+tContsEqB nil (cons cont rest) = b-false
+tContsEqB (cons cont rest) nil = b-false
+tContsEqB (cons first restFirst) (cons second restSecond) =
+  tAndB (tContEqB first second) (tContsEqB restFirst restSecond)
+
+tContsEqBSound :
+  {first second : List TCont} → Id BBool (tContsEqB first second) b-true →
+  Id (List TCont) first second
+unfolding tContsEqB
+tContsEqBSound {first = nil} {second = nil} h = Prim.refl
+tContsEqBSound {first = nil} {second = cons cont rest} h = elim h [ ]
+tContsEqBSound {first = cons cont rest} {second = nil} h = elim h [ ]
+tContsEqBSound {first = cons first restFirst} {second = cons second restSecond} h =
+  let parts = tAndBTrue h in
+  tConsBothRespect (tContEqBSound parts.0) (tContsEqBSound parts.1)
+
+tContsEqBRefl : {conts : List TCont} → Id BBool (tContsEqB conts conts) b-true
+unfolding tContsEqB tAndB
+tContsEqBRefl {conts = nil} = Prim.refl
+tContsEqBRefl {conts = cons cont rest} =
+  tAndBRespect tContEqBRefl tContsEqBRefl
+
+tStateEqB : BState → BState → BBool
+tStateEqB first second =
+  tAndB (tNatEqB first.nextId second.nextId)
+    (tAndB (tNatEqB first.nextLoan second.nextLoan)
+      (tAndB (tNatListEqB first.allocated second.allocated)
+        (tAndB (tNatListEqB first.deleted second.deleted)
+          (tAndB (tLoansEqB first.active second.active)
+            (tLoansEqB first.seen second.seen)))))
+
+tStateRespect :
+  {first second : BState} →
+  Id Nat first.nextId second.nextId → Id Nat first.nextLoan second.nextLoan →
+  Id (List Nat) first.allocated second.allocated →
+  Id (List Nat) first.deleted second.deleted →
+  Id (List Loan) first.active second.active → Id (List Loan) first.seen second.seen →
+  Id BState first second
+tStateRespect Prim.refl Prim.refl Prim.refl Prim.refl Prim.refl Prim.refl = Prim.refl
+
+tStateEqBSound :
+  {first second : BState} → Id BBool (tStateEqB first second) b-true → Id BState first second
+unfolding tStateEqB
+tStateEqBSound {first = first} {second = second} h =
+  let one = tAndBTrue h in
+  let two = tAndBTrue one.1 in
+  let three = tAndBTrue two.1 in
+  let four = tAndBTrue three.1 in
+  let five = tAndBTrue four.1 in
+  tStateRespect (tNatEqBTrueId one.0) (tNatEqBTrueId two.0)
+    (tNatListEqBSound three.0) (tNatListEqBSound four.0)
+    (tLoansEqBSound five.0) (tLoansEqBSound five.1)
+
+tStateEqBRefl : {state : BState} → Id BBool (tStateEqB state state) b-true
+unfolding tStateEqB tAndB
+tStateEqBRefl {state = state} =
+  tAndBRespect tNatEqBRefl
+    (tAndBRespect tNatEqBRefl
+      (tAndBRespect tNatListEqBRefl
+        (tAndBRespect tNatListEqBRefl
+          (tAndBRespect tLoansEqBRefl tLoansEqBRefl))))
+
+tEvalConfigRespect :
+  {firstCtx secondCtx : List TSlot} {firstExpr secondExpr : TExpr}
+  {firstState secondState : BState} {firstKont secondKont : List TCont} →
+  Id (List TSlot) firstCtx secondCtx → Id TExpr firstExpr secondExpr →
+  Id BState firstState secondState → Id (List TCont) firstKont secondKont →
+  Id TConfig (tc-eval firstCtx firstExpr firstState firstKont)
+    (tc-eval secondCtx secondExpr secondState secondKont)
+tEvalConfigRespect Prim.refl Prim.refl Prim.refl Prim.refl = Prim.refl
+
+tDoneConfigRespectM225 :
+  {firstCtx secondCtx : List TSlot} {firstValue secondValue : TValue}
+  {firstState secondState : BState} {firstKont secondKont : List TCont} →
+  Id (List TSlot) firstCtx secondCtx → Id TValue firstValue secondValue →
+  Id BState firstState secondState → Id (List TCont) firstKont secondKont →
+  Id TConfig (tc-done firstCtx firstValue firstState firstKont)
+    (tc-done secondCtx secondValue secondState secondKont)
+tDoneConfigRespectM225 Prim.refl Prim.refl Prim.refl Prim.refl = Prim.refl
+
+tConfigEqB : TConfig → TConfig → BBool
+tConfigEqB (tc-eval firstCtx firstExpr firstState firstKont)
+  (tc-eval secondCtx secondExpr secondState secondKont) =
+  tAndB (tSlotsEqB firstCtx secondCtx)
+    (tAndB (tExprEqB firstExpr secondExpr)
+      (tAndB (tStateEqB firstState secondState) (tContsEqB firstKont secondKont)))
+tConfigEqB (tc-done firstCtx firstValue firstState firstKont)
+  (tc-done secondCtx secondValue secondState secondKont) =
+  tAndB (tSlotsEqB firstCtx secondCtx)
+    (tAndB (tValueEqB firstValue secondValue)
+      (tAndB (tStateEqB firstState secondState) (tContsEqB firstKont secondKont)))
+tConfigEqB first second = b-false
+
+tConfigEqBSound :
+  {first second : TConfig} → Id BBool (tConfigEqB first second) b-true → Id TConfig first second
+unfolding tConfigEqB
+tConfigEqBSound {first = tc-eval firstCtx firstExpr firstState firstKont}
+  {second = tc-eval secondCtx secondExpr secondState secondKont} h =
+  let one = tAndBTrue h in
+  let two = tAndBTrue one.1 in
+  let three = tAndBTrue two.1 in
+  tEvalConfigRespect (tSlotsEqBSound one.0) (tExprEqBSound two.0)
+    (tStateEqBSound three.0) (tContsEqBSound three.1)
+tConfigEqBSound {first = tc-done firstCtx firstValue firstState firstKont}
+  {second = tc-done secondCtx secondValue secondState secondKont} h =
+  let one = tAndBTrue h in
+  let two = tAndBTrue one.1 in
+  let three = tAndBTrue two.1 in
+  tDoneConfigRespectM225 (tSlotsEqBSound one.0) (tValueEqBSound two.0)
+    (tStateEqBSound three.0) (tContsEqBSound three.1)
+tConfigEqBSound {first = first} {second = second} h = elim h [ ]
+
+tConfigEqBRefl : {config : TConfig} → Id BBool (tConfigEqB config config) b-true
+unfolding tConfigEqB tAndB
+tConfigEqBRefl {config = tc-eval ctx expr state kont} =
+  tAndBRespect tSlotsEqBRefl
+    (tAndBRespect tExprEqBRefl (tAndBRespect tStateEqBRefl tContsEqBRefl))
+tConfigEqBRefl {config = tc-done ctx value state kont} =
+  tAndBRespect tSlotsEqBRefl
+    (tAndBRespect tValueEqBRefl (tAndBRespect tStateEqBRefl tContsEqBRefl))
+
+tConfigEqBTrueOfEq :
+  {first second : TConfig} → Id TConfig first second →
+  Id BBool (tConfigEqB first second) b-true
+tConfigEqBTrueOfEq Prim.refl = tConfigEqBRefl
+
+tEventsEqBTrueOfEq :
+  {first second : List BEvent} → Id (List BEvent) first second →
+  Id BBool (tEventsEqB first second) b-true
+tEventsEqBTrueOfEq Prim.refl = tEventsEqBRefl
+
+tOptionTypeRespect :
+  {first second : TType} → Id TType first second →
+  Id (TOption TType) (to-some first) (to-some second)
+tOptionTypeRespect Prim.refl = Prim.refl
+
+tOptionTypeEqB : TOption TType → TOption TType → BBool
+tOptionTypeEqB to-none to-none = b-true
+tOptionTypeEqB (to-some first) (to-some second) = tTypeEqB first second
+tOptionTypeEqB first second = b-false
+
+tOptionTypeEqBSound :
+  {first second : TOption TType} → Id BBool (tOptionTypeEqB first second) b-true →
+  Id (TOption TType) first second
+unfolding tOptionTypeEqB
+tOptionTypeEqBSound {first = to-none} {second = to-none} h = Prim.refl
+tOptionTypeEqBSound {first = to-some first} {second = to-some second} h =
+  tOptionTypeRespect (tTypeEqBTrue h)
+tOptionTypeEqBSound {first = first} {second = second} h = elim h [ ]
+
+tOptionTypeEqBRefl : {option : TOption TType} →
+  Id BBool (tOptionTypeEqB option option) b-true
+unfolding tOptionTypeEqB
+tOptionTypeEqBRefl {option = to-none} = Prim.refl
+tOptionTypeEqBRefl {option = to-some ty} = tTypeEqBRefl
+
+tOptionTypeEqBTrueOfEq :
+  {first second : TOption TType} → Id (TOption TType) first second →
+  Id BBool (tOptionTypeEqB first second) b-true
+tOptionTypeEqBTrueOfEq Prim.refl = tOptionTypeEqBRefl
+
+tInferCertB : TExpr → TType → BBool
+tInferCertB expr result = tOptionTypeEqB (tInfer nil expr) (to-some result)
+
+tInferCertBSound :
+  {expr : TExpr} {result : TType} → Id BBool (tInferCertB expr result) b-true →
+  THasType nil expr result
+unfolding tInferCertB
+tInferCertBSound h = tInferSound (tOptionTypeEqBSound h)
+
+tInferCertBComplete :
+  {expr : TExpr} {result : TType} → THasType nil expr result →
+  Id BBool (tInferCertB expr result) b-true
+unfolding tInferCertB
+tInferCertBComplete {expr = expr} {result = result} typed =
+  tOptionTypeEqBTrueOfEq (tInferComplete typed)
+
+tStepResultMatchesB : TStepResult → List BEvent → TConfig → BBool
+tStepResultMatchesB (ts-step actualEvents actualNext) events next =
+  tAndB (tEventsEqB actualEvents events) (tConfigEqB actualNext next)
+tStepResultMatchesB (ts-stuck _) _ _ = b-false
+
+tStepResultRespectM225 :
+  {firstEvents secondEvents : List BEvent} {firstNext secondNext : TConfig} →
+  Id (List BEvent) firstEvents secondEvents → Id TConfig firstNext secondNext →
+  Id TStepResult (ts-step firstEvents firstNext) (ts-step secondEvents secondNext)
+tStepResultRespectM225 Prim.refl Prim.refl = Prim.refl
+
+tStepResultMatchesBSound :
+  {actual : TStepResult} {events : List BEvent} {next : TConfig} →
+  Id BBool (tStepResultMatchesB actual events next) b-true →
+  Id TStepResult actual (ts-step events next)
+unfolding tStepResultMatchesB
+tStepResultMatchesBSound {actual = ts-step actualEvents actualNext} h =
+  let parts = tAndBTrue h in
+  tStepResultRespectM225 (tEventsEqBSound parts.0) (tConfigEqBSound parts.1)
+tStepResultMatchesBSound {actual = ts-stuck error} h = elim h [ ]
+
+tStepResultMatchesBComplete :
+  {actual : TStepResult} {events : List BEvent} {next : TConfig} →
+  Id TStepResult actual (ts-step events next) →
+  Id BBool (tStepResultMatchesB actual events next) b-true
+unfolding tStepResultMatchesB tAndB
+tStepResultMatchesBComplete {actual = ts-step actualEvents actualNext} eq =
+  let parts = tsStepInj eq in
+  tAndBRespect (tEventsEqBTrueOfEq parts.0) (tConfigEqBTrueOfEq parts.1)
+tStepResultMatchesBComplete {actual = ts-stuck error} eq = elim eq [ ]
+
+tStepMatchesB : TConfig → List BEvent → TConfig → BBool
+tStepMatchesB before events next = tStepResultMatchesB (tStepF before) events next
+
+tStepMatchesBSound :
+  {before next : TConfig} {events : List BEvent} →
+  Id BBool (tStepMatchesB before events next) b-true →
+  Id TStepResult (tStepF before) (ts-step events next)
+unfolding tStepMatchesB
+tStepMatchesBSound h = tStepResultMatchesBSound h
+
+tStepMatchesBComplete :
+  {before next : TConfig} {events : List BEvent} →
+  Id TStepResult (tStepF before) (ts-step events next) →
+  Id BBool (tStepMatchesB before events next) b-true
+unfolding tStepMatchesB
+tStepMatchesBComplete eq = tStepResultMatchesBComplete eq
+
+tCheckRunB : TRunRecord → BBool
+tCheckRunB (tr-init config) = b-true
+tCheckRunB (tr-cons before events mid rest) =
+  tAndB (tStepMatchesB before events mid)
+    (tAndB (tConfigEqB (tRunInitial rest) mid) (tCheckRunB rest))
+
+tComputedRecordedStepsInitial :
+  {before final : TConfig} {run : TRunRecord} →
+  TComputedRecordedSteps before final run → Id TConfig (tRunInitial run) before
+unfolding tRunInitial
+tComputedRecordedStepsInitial tcrs-nil = Prim.refl
+tComputedRecordedStepsInitial (tcrs-cons step rest) = Prim.refl
+
+tComputedRecordedStepsCurrent :
+  {before final : TConfig} {run : TRunRecord} →
+  TComputedRecordedSteps before final run → Id TConfig (tRunCurrent run) final
+unfolding tRunCurrent
+tComputedRecordedStepsCurrent tcrs-nil = Prim.refl
+tComputedRecordedStepsCurrent (tcrs-cons step rest) =
+  tComputedRecordedStepsCurrent rest
+
+tComputedRecordedStepsRespect :
+  {before after beforeSecond afterSecond : TConfig} {run : TRunRecord} →
+  Id TConfig before beforeSecond → Id TConfig after afterSecond →
+  TComputedRecordedSteps before after run →
+  TComputedRecordedSteps beforeSecond afterSecond run
+tComputedRecordedStepsRespect Prim.refl Prim.refl recorded = recorded
+
+tCheckRunBSound :
+  {run : TRunRecord} → Id BBool (tCheckRunB run) b-true →
+  TComputedRecordedSteps (tRunInitial run) (tRunCurrent run) run
+unfolding tCheckRunB tRunInitial tRunCurrent
+tCheckRunBSound {run = tr-init config} h = tcrs-nil
+tCheckRunBSound {run = tr-cons before events mid rest} h =
+  let stepParts = tAndBTrue h in
+  let linkParts = tAndBTrue stepParts.1 in
+  let tail = tCheckRunBSound linkParts.1 in
+  tcrs-cons (tStepMatchesBSound stepParts.0)
+    (tComputedRecordedStepsRespect (tConfigEqBSound linkParts.0)
+      Prim.refl tail)
+
+tCheckRunBComplete :
+  {before final : TConfig} {run : TRunRecord} →
+  TComputedRecordedSteps before final run → Id BBool (tCheckRunB run) b-true
+unfolding tCheckRunB tAndB
+tCheckRunBComplete tcrs-nil = Prim.refl
+tCheckRunBComplete (tcrs-cons step rest) =
+  tAndBRespect (tStepMatchesBComplete step)
+    (tAndBRespect (tConfigEqBTrueOfEq (tComputedRecordedStepsInitial rest))
+      (tCheckRunBComplete rest))
+
+data ProofCoreCertificate : Type 0 where
+  mk-proof-core-certificate : ProofCoreCommitment → TRunRecord → ProofCoreCertificate
+
+pcExpr : ProofCoreCommitment → TExpr
+pcExpr (mk-proof-core-commitment expr result events value final) = expr
+
+pcResult : ProofCoreCommitment → TType
+pcResult (mk-proof-core-commitment expr result events value final) = result
+
+pcEvents : ProofCoreCommitment → List BEvent
+pcEvents (mk-proof-core-commitment expr result events value final) = events
+
+pcValue : ProofCoreCommitment → TValue
+pcValue (mk-proof-core-commitment expr result events value final) = value
+
+pcFinal : ProofCoreCommitment → BState
+pcFinal (mk-proof-core-commitment expr result events value final) = final
+
+pcInitial : ProofCoreCommitment → TConfig
+pcInitial commitment = tc-eval nil (pcExpr commitment) bInitial nil
+
+pcTerminal : ProofCoreCommitment → TConfig
+pcTerminal commitment = tc-done nil (pcValue commitment) (pcFinal commitment) nil
+
+tCheckCertificate : ProofCoreCertificate → BBool
+tCheckCertificate (mk-proof-core-certificate commitment run) =
+  tAndB (tInferCertB (pcExpr commitment) (pcResult commitment))
+    (tAndB (tConfigEqB (tRunInitial run) (pcInitial commitment))
+      (tAndB (tConfigEqB (tRunCurrent run) (pcTerminal commitment))
+        (tAndB (tEventsEqB (tRunEvents run) (pcEvents commitment))
+          (tCheckRunB run))))
+
+data ProofCoreCertificateOK : ProofCoreCertificate → Type 0 where
+  proof-core-certificate-ok :
+    {commitment : ProofCoreCommitment} {run : TRunRecord} →
+    THasType nil (pcExpr commitment) (pcResult commitment) →
+    Id TConfig (tRunInitial run) (pcInitial commitment) →
+    Id TConfig (tRunCurrent run) (pcTerminal commitment) →
+    Id (List BEvent) (tRunEvents run) (pcEvents commitment) →
+    TComputedRecordedSteps (pcInitial commitment) (pcTerminal commitment) run →
+    ProofCoreCertificateOK (mk-proof-core-certificate commitment run)
+
+tCheckCertificateSound :
+  {certificate : ProofCoreCertificate} →
+  Id BBool (tCheckCertificate certificate) b-true → ProofCoreCertificateOK certificate
+unfolding tCheckCertificate
+tCheckCertificateSound {certificate = mk-proof-core-certificate commitment run} h =
+  let one = tAndBTrue h in
+  let two = tAndBTrue one.1 in
+  let three = tAndBTrue two.1 in
+  let four = tAndBTrue three.1 in
+  proof-core-certificate-ok
+    (tInferCertBSound one.0)
+    (tConfigEqBSound two.0)
+    (tConfigEqBSound three.0)
+    (tEventsEqBSound four.0)
+    (tComputedRecordedStepsRespect
+      (tConfigEqBSound two.0) (tConfigEqBSound three.0) (tCheckRunBSound four.1))
+
+tCheckCertificateComplete :
+  {certificate : ProofCoreCertificate} →
+  ProofCoreCertificateOK certificate → Id BBool (tCheckCertificate certificate) b-true
+unfolding tCheckCertificate tAndB
+tCheckCertificateComplete
+  (proof-core-certificate-ok typed initialEq currentEq eventsEq computed) =
+  tAndBRespect (tInferCertBComplete typed)
+    (tAndBRespect (tConfigEqBTrueOfEq initialEq)
+      (tAndBRespect (tConfigEqBTrueOfEq currentEq)
+        (tAndBRespect (tEventsEqBTrueOfEq eventsEq) (tCheckRunBComplete computed))))
+
 -- M2.25 executable proof-core certificate checker probes.
 abbrev m225UnitCommitment : ProofCoreCommitment
 m225UnitCommitment = mk-proof-core-commitment t-unit tt-unit nil tv-unit bInitial
@@ -11142,7 +11944,11 @@ m225UnitCertificate = mk-proof-core-certificate m225UnitCommitment m220UnitRecor
 
 tCheckCertificateUnitRefl :
   Id BBool (tCheckCertificate m225UnitCertificate) b-true
-unfolding tCheckCertificate
+unfolding tCheckCertificate tAndB tInferCertB tOptionTypeEqB tInfer pcExpr pcResult
+  tTypeEqB tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
+  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
+  tContsEqB tEventsEqB tEventEqB tCheckRunB tStepMatchesB tStepResultMatchesB tStepF
+  tValueEqB pcValue pcFinal append pcEvents
 tCheckCertificateUnitRefl = Prim.refl
 
 abbrev m225WrongResultCertificate : ProofCoreCertificate
@@ -11152,7 +11958,8 @@ m225WrongResultCertificate =
 
 tCheckCertificateWrongResultRefl :
   Id BBool (tCheckCertificate m225WrongResultCertificate) b-false
-unfolding tCheckCertificate
+unfolding tCheckCertificate tAndB tInferCertB tOptionTypeEqB tInfer pcExpr pcResult
+  tTypeEqB
 tCheckCertificateWrongResultRefl = Prim.refl
 
 abbrev m225WrongValueCertificate : ProofCoreCertificate
@@ -11162,7 +11969,10 @@ m225WrongValueCertificate =
 
 tCheckCertificateWrongValueRefl :
   Id BBool (tCheckCertificate m225WrongValueCertificate) b-false
-unfolding tCheckCertificate
+unfolding tCheckCertificate tAndB tInferCertB tOptionTypeEqB tInfer pcExpr pcResult
+  tTypeEqB tConfigEqB tRunInitial tRunCurrent pcInitial pcTerminal
+  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
+  tContsEqB tValueEqB pcValue
 tCheckCertificateWrongValueRefl = Prim.refl
 
 abbrev m225WrongEventsCertificate : ProofCoreCertificate
@@ -11173,7 +11983,10 @@ m225WrongEventsCertificate =
 
 tCheckCertificateWrongEventsRefl :
   Id BBool (tCheckCertificate m225WrongEventsCertificate) b-false
-unfolding tCheckCertificate
+unfolding tCheckCertificate tAndB tInferCertB tOptionTypeEqB tInfer pcExpr pcResult
+  tTypeEqB tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
+  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
+  tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
 tCheckCertificateWrongEventsRefl = Prim.refl
 
 abbrev m225ForgedRecord : TRunRecord
@@ -11189,7 +12002,11 @@ m225ForgedStepCertificate =
 
 tCheckCertificateForgedStepRefl :
   Id BBool (tCheckCertificate m225ForgedStepCertificate) b-false
-unfolding tCheckCertificate
+unfolding tCheckCertificate tAndB tInferCertB tOptionTypeEqB tInfer pcExpr pcResult
+  tTypeEqB tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
+  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
+  tContsEqB tEventsEqB tEventEqB tCheckRunB tStepMatchesB tStepResultMatchesB tStepF
+  tValueEqB pcValue pcFinal append pcEvents
 tCheckCertificateForgedStepRefl = Prim.refl
 
 abbrev m225ExtraTerminalRecord : TRunRecord
@@ -11203,7 +12020,11 @@ m225ExtraTerminalCertificate =
 
 tCheckCertificateExtraTerminalRefl :
   Id BBool (tCheckCertificate m225ExtraTerminalCertificate) b-false
-unfolding tCheckCertificate
+unfolding tCheckCertificate tAndB tInferCertB tOptionTypeEqB tInfer pcExpr pcResult
+  tTypeEqB tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
+  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
+  tContsEqB tEventsEqB tEventEqB tCheckRunB tStepMatchesB tStepResultMatchesB tStepF
+  tValueEqB pcValue pcFinal append pcEvents
 tCheckCertificateExtraTerminalRefl = Prim.refl
 
 abbrev m225IllTypedCertificate : ProofCoreCertificate
@@ -11214,5 +12035,6 @@ m225IllTypedCertificate =
 
 tCheckCertificateIllTypedRefl :
   Id BBool (tCheckCertificate m225IllTypedCertificate) b-false
-unfolding tCheckCertificate
+unfolding tCheckCertificate tAndB tInferCertB tOptionTypeEqB tInfer pcExpr
+  tOptionBind tBindingAt
 tCheckCertificateIllTypedRefl = Prim.refl
