@@ -1,6 +1,6 @@
-# M2.26 trust model
+# M2.27 trust model
 
-Trusted in M2.26:
+Trusted in M2.27:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -24,6 +24,8 @@ Implemented but not formally trusted:
   `CommittedProofCoreSafety`;
 - the Rust-shaped proof-core certificate DTO, independent checker, canonical
   proof emitter, byte-equality checker, and certificate CLI;
+- the proof-core receipt envelope, exact theorem-type normalizer, digest checks,
+  facade re-verification, and receipt CLI;
 - closed-expression contract parsing and satisfaction checking;
 - finite quantified function-contract parsing, witness enumeration, and checking;
 - total ordered module-contract parsing, binding, execution, and checking;
@@ -56,7 +58,9 @@ artifact semantics through `moduleEvidenceSound`,
 Not yet trusted or implemented:
 
 - direct correctness of the Rust checker/evaluator with respect to the AnTT
-  specification, including the Rust-shaped certificate DTO/checker/serde layer;
+  specification, including the Rust-shaped certificate DTO/checker/serde and
+  receipt-envelope layers;
+- SHA-256 correctness/collision resistance and external facade correctness;
 - IO/ST effect typing, action ordering, `runST`, regions, and external effects;
 - source-to-IR correctness for the full language;
 - infinite-domain quantified function contracts;
@@ -94,9 +98,15 @@ acceptance to `CommittedProofCoreSafety`. M2.26 mirrors the Rust-shaped vector
 certificate in AnTT, proves `rCheckCertificateSound`,
 `rCertificateRoundTrip`, `rCheckCertificateCompleteCanonical`, and
 `rCheckCertificateCommittedSound`, and wires the Rust DTO/checker/emitter through
-the real AnTT facade. The Rust `proof_core` mirror is tested
+the real AnTT facade. M2.27 adds `ProofCoreReceiptClaim`,
+`RProofCoreReceipt`, `rCheckReceiptSound`, `rCheckReceiptComplete`,
+`rCheckReceiptCompleteCanonical`, and `rCheckReceiptCommittedSound`; acceptance
+requires exact claim equality plus M2.26 certificate acceptance. The Rust
+receipt envelope is tested against the real facade, while SHA-256, facade
+correctness, raw theorem-type decoding, and direct Rust correctness remain
+trusted or deferred. The Rust `proof_core` mirror is tested
 against an independent oracle, not directly verified. The M2.13 derivation,
-contract, erasure, AnTT facade, receipt-binding,
+contract, erasure, structural program receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,
 accounting-preservation, and raw-execution checks are executable and tested,
 but not proved. The Rust `proof_core` mirror, run recorder, and canonical

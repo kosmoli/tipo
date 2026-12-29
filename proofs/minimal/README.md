@@ -1,4 +1,4 @@
-# M2.26 AnTT proof
+# M2.27 AnTT proof
 
 `Lib.antt` proves:
 
@@ -105,9 +105,13 @@ The file also contains machine-checked non-vacuity probes:
   `rCheckCertificateCompleteCanonical` / `rCheckCertificateCommittedSound`
   prove the Rust-shaped vector certificate checker, canonical conversion, and
   safety bridge.
+- `rCheckReceiptSound` / `rCheckReceiptComplete` /
+  `rCheckReceiptCompleteCanonical` / `rCheckReceiptCommittedSound` prove exact
+  receipt claim equality, checker reflection, canonical completeness, and the
+  safety bridge.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.26 facade checks this file in a fresh temporary project and returns a receipt
+M2.27 facade checks this file in a fresh temporary project and returns a receipt
 for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
@@ -139,8 +143,9 @@ reflection. M2.22 adds the independent `TStepFails` relation and exact stuck-err
 soundness/completeness. M2.23 adds conservative effect summaries and exact
 internal-event coverage. M2.24 adds authoritative environment bundles and
 resolved-input rechecking without changing the AnTT proof source; direct Rust
-correctness remains deferred. M2.26 adds the Rust-shaped certificate DTO,
-independent checker, canonical proof emitter, and proved AnTT reflection.
+correctness remains deferred. M2.27 adds exact proof-core receipt claim binding:
+the Rust-shaped receipt checker must match the canonical certificate claim and
+the certificate checker before yielding safety.
 
 Machine-check command:
 
@@ -153,5 +158,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 1323 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 1371 declaration(s) admitted, 0 rejected, 0 with holes
 ```

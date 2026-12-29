@@ -1,4 +1,4 @@
-# M2.26 proof interface
+# M2.27 proof interface
 
 ## Top-level checker interface
 
@@ -68,6 +68,34 @@ rCheckCertificateCommittedSound :
 
 The Rust DTO, serde, checker, canonical emitter, byte equality, CLI, and direct
 Rust correctness remain tested rather than proved.
+
+## Proof-core receipt claim binding
+
+`specs/proof-core-receipt-binding.md` defines the Rust-shaped receipt claim and
+its exact canonical certificate claim.
+
+```text
+rCheckReceiptSound :
+  rCheckReceipt receipt = some antt → RProofCoreReceiptOK receipt antt
+
+rCheckReceiptComplete :
+  RProofCoreReceiptOK receipt antt → rCheckReceipt receipt = some antt
+
+rCheckReceiptCommittedSound :
+  rCheckReceipt receipt = some (mk-proof-core-certificate commitment run) →
+  Id ProofCoreReceiptClaim (rReceiptClaim receipt) (rCanonicalClaim receipt) ×
+  CommittedProofCoreSafety commitment ...
+
+rCheckReceiptCompleteCanonical :
+  RProofCoreCertificateOK certificate antt →
+  claim = rCanonicalClaim (mk-r-proof-core-receipt certificate claim) →
+  rCheckReceipt (mk-r-proof-core-receipt certificate claim) = some antt
+```
+
+The Rust receipt envelope additionally verifies canonical source bytes, source
+and theorem-type digests, exact theorem name, normalized exact theorem type,
+and facade receipt equality. SHA-256, facade correctness, raw string decoding,
+and direct Rust correctness remain trusted or tested boundaries.
 
 ## ProgramCorrect
 

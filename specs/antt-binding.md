@@ -73,3 +73,8 @@ The binding checker is executable and mutation-tested, not proved. Arbitrary
 receipt binding remains structural. Canonical correspondence mode proves a
 concrete lowering for the supported resource fragment, but the Rust encoder and
 byte-equality wiring are still tested rather than proved.
+
+M2.27 adds a separate proof-core receipt claim binding. It proves exact claim
+equality and committed safety in AnTT, while the Rust envelope's digest,
+normalized type, canonical source, and facade checks remain tested. It does not
+make arbitrary program receipt binding semantic.

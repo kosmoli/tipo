@@ -1,4 +1,4 @@
-# M2.26 formalization matrix
+# M2.27 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -38,6 +38,7 @@
 | Authority bundle and resolved input | Tested | Real dependency/specification/kernel/axiom commitments; expression CLI re-runs typechecking from resolved input; erasure requires explicit environment |
 | Proof-core certificate checker | Proved + tested | `tCheckCertificateSound`/`Complete` reflect `ProofCoreCertificateOK`; committed-safety bridge and delete/borrow completeness probes |
 | Rust-shaped certificate correspondence | Proved + tested | `rCheckCertificateSound`, `rCertificateRoundTrip`, `rCheckCertificateCompleteCanonical`, and `rCheckCertificateCommittedSound`; Rust DTO/checker/emitter/CLI tested with real AnTT admission |
+| Proof-core receipt claim binding | Proved + tested | `rCheckReceiptSound`, `rCheckReceiptComplete`, `rCheckReceiptCompleteCanonical`, and `rCheckReceiptCommittedSound`; Rust receipt envelope verifies exact claim/type, digests, canonical source, and facade receipt equality |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract/effect checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
@@ -71,7 +72,7 @@
 | General borrow-lowering accounting preservation | Proved + tested | `BAccountedComplete` equivalence and `borrowLowerAccounted` |
 | Direct Rust checker/evaluator correctness | Deferred | AnTT proves encoded `tInfer`/`tStepF`/`tRunF`; Rust is tested against an independent oracle |
 | Lambda/Apply and module execution semantics | Deferred | Function values, global environments, cross-declaration calls, and source elaboration are not modelled in AnTT |
-| AnTT receipt-to-program correspondence | Deferred | Structural digest binding is tested; semantic correspondence is unproved |
+| AnTT receipt-to-program correspondence | Partial | Proof-core receipt claim binding is proved; full source/program semantic correspondence remains deferred |
 
 The AnTT development proves an abstract operation machine, a minimal
 expression-lowering contract, the abstract
@@ -95,7 +96,10 @@ executable closed proof-core certificate checker, its soundness/completeness
 reflection, and the committed-safety bridge. M2.26 adds the Rust-shaped vector
 certificate DTO/checker, canonical proof emitter and CLI, and proves checker
 soundness, canonical round-trip completeness, and the committed-safety bridge in
-AnTT. The Rust `proof_core` mirror,
+AnTT. M2.27 adds exact proof-core receipt claim binding, proving that receipt
+acceptance preserves claim equality and committed safety; the Rust receipt
+envelope, exact type normalizer, digest checks, and facade re-verification are
+tested. The Rust `proof_core` mirror,
 recorder, generator, Typed Core
 bridge, and module proof emitter are tested, not proved.
 M2.13 adds canonical nested resource

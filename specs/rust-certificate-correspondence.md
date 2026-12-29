@@ -116,5 +116,6 @@ real AnTT admission.
 
 Deferred: direct Rust correctness, `u64`/`Vec`/serde/JSON correctness, generator
 and interpreter correctness, unbounded termination, Typed Core/frontend,
-contracts, effects, functions, modules, receipts, and receipt-to-program
-semantics.
+contracts, effects, functions, modules, and full receipt-to-program semantics.
+M2.27 proves the specialized proof-core receipt claim binding; SHA-256, facade
+correctness, and the Rust receipt envelope remain trusted or tested.
