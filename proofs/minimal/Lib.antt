@@ -16855,6 +16855,13 @@ fBaseBindingUnique {ty = ty} first second =
       (to-some (fBaseBinding first)) option}
       (fBaseBindingFComplete second) (idSym (fBaseBindingFComplete first)))
 
+fBaseTypeUnique :
+  {ty : FType} (first second : FBaseType ty) → Id (FBaseType ty) first second
+fBaseTypeUnique fb-unit fb-unit = Prim.refl
+fBaseTypeUnique fb-bool fb-bool = Prim.refl
+fBaseTypeUnique fb-int fb-int = Prim.refl
+fBaseTypeUnique fb-handle fb-handle = Prim.refl
+
 fBindingBoolCaseInvElim :
   {C : Type 0} {condition : BBool} {onTrue onFalse : TOption FBinding}
   {binding : FBinding} →
@@ -16976,6 +16983,527 @@ fLetBindingFComplete (f-let-binding-function {arg = arg} {res = res} baseArg bas
   fBindingBoolElimRespect {onTrue = to-some (fbind-function arg res)} {onFalse = to-none}
     (tAndBRespect (fBaseTypeBComplete baseArg) (fBaseTypeBComplete baseRes))
     Prim.refl Prim.refl
+
+data FStepResult : Type 0 where
+  fs-step : List BEvent → FConfig → FStepResult
+  fs-stuck : FStepResult
+
+fStepBoolCase : BBool → FStepResult → FStepResult → FStepResult
+fStepBoolCase b-true onTrue onFalse = onTrue
+fStepBoolCase b-false onTrue onFalse = onFalse
+
+tBBoolElimRespect3 :
+  {C : Type 0} {first second : BBool} {onTrue onTrue' onFalse onFalse' : C} →
+  Id BBool first second → Id C onTrue onTrue' → Id C onFalse onFalse' →
+  Id C (tBBoolElim first onTrue onFalse) (tBBoolElim second onTrue' onFalse')
+tBBoolElimRespect3 Prim.refl Prim.refl Prim.refl = Prim.refl
+
+fStepBoolCaseRespect :
+  {first second : BBool} {onTrue onFalse : FStepResult} →
+  Id BBool first second →
+  Id FStepResult onTrue onTrue → Id FStepResult onFalse onFalse →
+  Id FStepResult (fStepBoolCase first onTrue onFalse)
+    (fStepBoolCase second onTrue onFalse)
+unfolding fStepBoolCase tBBoolElim
+fStepBoolCaseRespect firstEq onTrueEq onFalseEq =
+  tBBoolElimRespect3 firstEq onTrueEq onFalseEq
+
+fStepBoolCaseRespectTo :
+  {first second : BBool} {onTrue onFalse onTrue' onFalse' : FStepResult} →
+  Id BBool first second →
+  Id FStepResult onTrue onTrue' → Id FStepResult onFalse onFalse' →
+  Id FStepResult (fStepBoolCase first onTrue onFalse)
+    (fStepBoolCase second onTrue' onFalse')
+unfolding fStepBoolCase tBBoolElim
+fStepBoolCaseRespectTo firstEq onTrueEq onFalseEq =
+  tBBoolElimRespect3 firstEq onTrueEq onFalseEq
+
+fStepBoolCaseTrue :
+  {onTrue onFalse : FStepResult} →
+  Id FStepResult (fStepBoolCase b-true onTrue onFalse) onTrue
+unfolding fStepBoolCase
+fStepBoolCaseTrue = Prim.refl
+
+fStepBoolCaseFalse :
+  {onTrue onFalse : FStepResult} →
+  Id FStepResult (fStepBoolCase b-false onTrue onFalse) onFalse
+unfolding fStepBoolCase
+fStepBoolCaseFalse = Prim.refl
+
+fNextRespect :
+  {A : Type 0} (next : A → FStepResult) {first second : A} →
+  Id A first second → Id FStepResult (next first) (next second)
+fNextRespect next Prim.refl = Prim.refl
+
+fSlotAt : Nat → List FSlot → TOption FSlot
+fSlotAt zero (cons slot rest) = to-some slot
+fSlotAt (suc index) (cons slot rest) = fSlotAt index rest
+fSlotAt index nil = to-none
+
+fSlotAtComplete :
+  {index : Nat} {ctx : List FSlot} {slot : FSlot} →
+  FAt FSlot index ctx slot →
+  Id (TOption FSlot) (fSlotAt index ctx) (to-some slot)
+unfolding fSlotAt
+fSlotAtComplete t-at-zero = Prim.refl
+fSlotAtComplete (t-at-suc at) = fSlotAtComplete at
+
+fStepOptionBind :
+  {A : Type 0} → TOption A → (A → FStepResult) → FStepResult
+fStepOptionBind to-none next = fs-stuck
+fStepOptionBind (to-some value) next = next value
+
+fStepOptionBindSomeRespect :
+  {A : Type 0} {option : TOption A} {next : A → FStepResult}
+    {value : A} {result : FStepResult} →
+  Id (TOption A) option (to-some value) →
+  Id FStepResult (next value) result →
+  Id FStepResult (fStepOptionBind option next) result
+unfolding fStepOptionBind
+fStepOptionBindSomeRespect {option = to-none} h resultEq = elim h [ ]
+fStepOptionBindSomeRespect {option = to-some item} {next = next}
+  {value = value} {result = result} h resultEq =
+  idTrans (fNextRespect next (toSomeInj h)) resultEq
+
+fVarSlotF : List FBinding → Nat → FSlot → List FSlot → BState → List FCont → FStepResult
+fVarSlotF bindings index fs-unit ctx state kont = fs-step nil (fc-done bindings ctx fv-unit state kont)
+fVarSlotF bindings index (fs-bool value) ctx state kont = fs-step nil (fc-done bindings ctx (fv-bool value) state kont)
+fVarSlotF bindings index (fs-int value) ctx state kont = fs-step nil (fc-done bindings ctx (fv-int value) state kont)
+fVarSlotF bindings index (fs-function arg res body) ctx state kont =
+  fs-step nil (fc-done bindings ctx (fv-function arg res body) state kont)
+fVarSlotF bindings index (fs-owned id) ctx state kont =
+  fStepBoolCase (tLiveB id state)
+    (fs-step nil
+      (fc-done bindings (fSetAt FSlot index (fs-moved id) ctx) (fv-handle id) state kont))
+    fs-stuck
+fVarSlotF bindings index (fs-moved id) ctx state kont = fs-stuck
+fVarSlotF bindings index (fs-deleted id) ctx state kont = fs-stuck
+
+fVarF : List FBinding → List FSlot → Nat → BState → List FCont → FStepResult
+fVarF bindings ctx index state kont =
+  fStepOptionBind (fSlotAt index ctx) (λ slot. fVarSlotF bindings index slot ctx state kont)
+
+fVarCopySlotFComplete :
+  {bindings : List FBinding} {index : Nat} {slot : FSlot} {value : FValue} {ctx : List FSlot} {state : BState}
+    {kont : List FCont} →
+  FCopyableSlot slot → FSlotValue slot value →
+  Id FStepResult (fVarSlotF bindings index slot ctx state kont)
+    (fs-step nil (fc-done bindings ctx value state kont))
+unfolding fVarSlotF
+fVarCopySlotFComplete fcopy-unit fsv-unit = Prim.refl
+fVarCopySlotFComplete fcopy-bool fsv-bool = Prim.refl
+fVarCopySlotFComplete fcopy-int fsv-int = Prim.refl
+fVarCopySlotFComplete fcopy-function (fsv-function baseArg baseRes bodyTyped) =
+  Prim.refl
+
+fVarCopyFComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {index : Nat} {slot : FSlot} {value : FValue}
+    {state : BState} {kont : List FCont} →
+  FAt FSlot index ctx slot → FCopyableSlot slot → FSlotValue slot value →
+  Id FStepResult (fVarF bindings ctx index state kont)
+    (fs-step nil (fc-done bindings ctx value state kont))
+unfolding fVarF
+fVarCopyFComplete at copyable slotValue =
+  fStepOptionBindSomeRespect (fSlotAtComplete at)
+    (fVarCopySlotFComplete copyable slotValue)
+
+fVarMoveFComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {index id : Nat} {state : BState} {kont : List FCont} →
+  FAt FSlot index ctx (fs-owned id) → BLive id state →
+  Id FStepResult (fVarF bindings ctx index state kont)
+    (fs-step nil
+      (fc-done bindings (fSetAt FSlot index (fs-moved id) ctx) (fv-handle id) state kont))
+unfolding fVarF fVarSlotF fStepBoolCase
+fVarMoveFComplete at live =
+  fStepOptionBindSomeRespect (fSlotAtComplete at)
+    (fStepBoolCaseRespect (tLiveBTrue live) Prim.refl Prim.refl)
+
+fMoveSlotF : List FBinding → Nat → FSlot → List FSlot → BState → List FCont → FStepResult
+fMoveSlotF bindings index (fs-owned id) ctx state kont =
+  fStepBoolCase (tLiveB id state)
+    (fs-step nil
+      (fc-done bindings (fSetAt FSlot index (fs-moved id) ctx) (fv-handle id) state kont))
+    fs-stuck
+fMoveSlotF bindings index slot ctx state kont = fs-stuck
+
+fMoveF : List FBinding → List FSlot → Nat → BState → List FCont → FStepResult
+fMoveF bindings ctx index state kont =
+  fStepOptionBind (fSlotAt index ctx) (λ slot. fMoveSlotF bindings index slot ctx state kont)
+
+fMoveFComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {index id : Nat} {state : BState} {kont : List FCont} →
+  FAt FSlot index ctx (fs-owned id) → BLive id state →
+  Id FStepResult (fMoveF bindings ctx index state kont)
+    (fs-step nil
+      (fc-done bindings (fSetAt FSlot index (fs-moved id) ctx) (fv-handle id) state kont))
+unfolding fMoveF fMoveSlotF fStepBoolCase
+fMoveFComplete at live =
+  fStepOptionBindSomeRespect (fSlotAtComplete at)
+    (fStepBoolCaseRespect (tLiveBTrue live) Prim.refl Prim.refl)
+
+fDeleteSlotF : List FBinding → Nat → FSlot → List FSlot → BState → List FCont → FStepResult
+fDeleteSlotF bindings index (fs-owned id) ctx state kont =
+  fStepBoolCase (tLiveB id state)
+    (fStepBoolCase (tNoActiveLoanB id state.active)
+      (fs-step (cons (resource-event (ev-delete id)) nil)
+        (fc-done bindings (fSetAt FSlot index (fs-deleted id) ctx) fv-unit
+          (record state { deleted = cons id state.deleted }) kont))
+      fs-stuck)
+    fs-stuck
+fDeleteSlotF bindings index slot ctx state kont = fs-stuck
+
+fDeleteF : List FBinding → List FSlot → Nat → BState → List FCont → FStepResult
+fDeleteF bindings ctx index state kont =
+  fStepOptionBind (fSlotAt index ctx) (λ slot. fDeleteSlotF bindings index slot ctx state kont)
+
+fDeleteFComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {index id : Nat} {state : BState} {kont : List FCont} →
+  FAt FSlot index ctx (fs-owned id) → BLive id state → NoActiveLoan id state.active →
+  Id FStepResult (fDeleteF bindings ctx index state kont)
+    (fs-step (cons (resource-event (ev-delete id)) nil)
+      (fc-done bindings (fSetAt FSlot index (fs-deleted id) ctx) fv-unit
+        (record state { deleted = cons id state.deleted }) kont))
+unfolding fDeleteF fDeleteSlotF fStepBoolCase
+fDeleteFComplete at live noLoan =
+  let noLoanEq = idTrans
+    (fStepBoolCaseRespect (tNoActiveLoanBTrue noLoan) Prim.refl Prim.refl)
+    (fStepBoolCaseTrue {onFalse = fs-stuck}) in
+  let liveEq = idTrans
+    (fStepBoolCaseRespectTo (tLiveBTrue live) noLoanEq Prim.refl)
+    (fStepBoolCaseTrue {onFalse = fs-stuck}) in
+  fStepOptionBindSomeRespect (fSlotAtComplete at) liveEq
+
+fCleanLegalB : FSlot → FValue → BState → BBool
+fCleanLegalB (fs-owned id) value state =
+  tBBoolElim (fSameHandleB id value) b-true
+    (tAndB (tLiveB id state) (tNoActiveLoanB id state.active))
+fCleanLegalB slot value state = b-true
+
+fCleanLegalBTrueOfClean :
+  {slot : FSlot} {value : FValue} {state : BState} {events : List BEvent}
+    {final : BState} →
+  FLetClean slot value state events final →
+  Id BBool (fCleanLegalB slot value state) b-true
+unfolding fCleanLegalB tBBoolElim tAndB
+fCleanLegalBTrueOfClean flc-unit = Prim.refl
+fCleanLegalBTrueOfClean flc-bool = Prim.refl
+fCleanLegalBTrueOfClean flc-int = Prim.refl
+fCleanLegalBTrueOfClean flc-function = Prim.refl
+fCleanLegalBTrueOfClean flc-moved = Prim.refl
+fCleanLegalBTrueOfClean flc-deleted = Prim.refl
+fCleanLegalBTrueOfClean {slot = fs-owned id} flc-keep =
+  tBBoolElimRespect3 (fSameHandleBRefl {id = id}) Prim.refl Prim.refl
+fCleanLegalBTrueOfClean {slot = fs-owned id} {state = state}
+  (flc-drop different live noLoan) =
+  tBBoolElimRespect3 (fSameHandleBFalseOfDifferent different) Prim.refl
+    (tAndBRespect (tLiveBTrue live) (tNoActiveLoanBTrue noLoan))
+
+fCleanStepRespect :
+  {slot : FSlot} {value : FValue} {state : BState} {events : List BEvent}
+    {final : BState} {bindings : List FBinding} {ctx : List FSlot}
+    {kont : List FCont} →
+  Id (List BEvent) events (fCleanEvents slot value) →
+  Id BState final (fCleanFinal slot value state) →
+  Id FStepResult
+    (fs-step (fCleanEvents slot value)
+      (fc-done bindings ctx value (fCleanFinal slot value state) kont))
+    (fs-step events (fc-done bindings ctx value final kont))
+fCleanStepRespect Prim.refl Prim.refl = Prim.refl
+
+fLetReturnF :
+  List FBinding → List FSlot → FValue → BState → FType → FExpr →
+    List FCont → FStepResult
+fLetReturnF bindings ctx value state ty body rest =
+  fStepOptionBind (fLetBindingF ty) (λ binding.
+    fStepOptionBind (fValueSlotF value binding) (λ slot.
+      fs-step nil
+        (fc-eval (cons binding bindings) (cons slot ctx) body state
+          (cons (fk-let-body bindings ctx) rest))))
+
+fLetReturnFComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {ty : FType} {body : FExpr} {rest : List FCont} {binding : FBinding}
+    {slot : FSlot} →
+  FLetBinding ty binding → FValueSlot value binding slot →
+  Id FStepResult (fLetReturnF bindings ctx value state ty body rest)
+    (fs-step nil
+      (fc-eval (cons binding bindings) (cons slot ctx) body state
+        (cons (fk-let-body bindings ctx) rest)))
+unfolding fLetReturnF
+fLetReturnFComplete letBinding valueSlot =
+  fStepOptionBindSomeRespect (fLetBindingFComplete letBinding)
+    (fStepOptionBindSomeRespect (fValueSlotFComplete valueSlot) Prim.refl)
+
+fLetBodyCtxF :
+  List FSlot → FValue → BState → List FBinding → List FSlot →
+    List FCont → FStepResult
+fLetBodyCtxF nil value state outerBindings outerCtx rest = fs-stuck
+fLetBodyCtxF (cons slot actualOuter) value state outerBindings outerCtx rest =
+  fStepBoolCase (fCleanLegalB slot value state)
+    (fs-step (fCleanEvents slot value)
+      (fc-done outerBindings actualOuter value (fCleanFinal slot value state) rest))
+    fs-stuck
+
+fLetBodyCtxFComplete :
+  {ctx : List FSlot} {slot : FSlot} {outer : List FSlot} {value : FValue}
+    {state final : BState} {events : List BEvent} {outerBindings : List FBinding}
+    {rest : List FCont} →
+  FLetClean slot value state events final →
+  Id FStepResult (fLetBodyCtxF (cons slot outer) value state outerBindings outer rest)
+    (fs-step events (fc-done outerBindings outer value final rest))
+unfolding fLetBodyCtxF fStepBoolCase
+fLetBodyCtxFComplete clean =
+  let output = fLetCleanOutputSpec clean in
+  fStepBoolCaseRespectTo (fCleanLegalBTrueOfClean clean)
+    (fCleanStepRespect output.0 output.1) Prim.refl
+
+fReturnIfF :
+  List FBinding → List FSlot → FValue → BState → FExpr → FExpr →
+    List FCont → FStepResult
+fReturnIfF bindings ctx fv-unit state thenExpr elseExpr rest = fs-stuck
+fReturnIfF bindings ctx (fv-bool b-true) state thenExpr elseExpr rest =
+  fs-step nil (fc-eval bindings ctx thenExpr state rest)
+fReturnIfF bindings ctx (fv-bool b-false) state thenExpr elseExpr rest =
+  fs-step nil (fc-eval bindings ctx elseExpr state rest)
+fReturnIfF bindings ctx (fv-int value) state thenExpr elseExpr rest = fs-stuck
+fReturnIfF bindings ctx (fv-handle id) state thenExpr elseExpr rest = fs-stuck
+fReturnIfF bindings ctx (fv-function arg res body) state thenExpr elseExpr rest = fs-stuck
+
+fApplyFuncF :
+  List FBinding → List FSlot → FValue → BState → FExpr →
+    List FCont → FStepResult
+fApplyFuncF bindings ctx (fv-function arg res body) state argument rest =
+  fs-step nil
+    (fc-eval bindings ctx argument state
+      (cons (fk-apply-arg (fv-function arg res body)) rest))
+fApplyFuncF bindings ctx value state argument rest = fs-stuck
+
+fApplyArgF :
+  List FBinding → List FSlot → FValue → BState → FValue →
+    List FCont → FStepResult
+fApplyArgF bindings ctx argumentValue state (fv-function arg res body) rest =
+  fStepOptionBind (fBaseBindingF arg) (λ baseBinding.
+    fStepOptionBind (fValueSlotF argumentValue baseBinding) (λ slot.
+      fs-step nil
+        (fc-eval (cons baseBinding nil) (cons slot nil) body state
+          (cons (fk-apply-return bindings ctx) rest))))
+fApplyArgF bindings ctx argumentValue state value rest = fs-stuck
+
+fValueSlotRespect :
+  {value : FValue} {first second : FBinding} {slot : FSlot} →
+  Id FBinding first second → FValueSlot value second slot → FValueSlot value first slot
+fValueSlotRespect Prim.refl proof = proof
+
+fApplyArgFComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {arg res : FType}
+    {body : FExpr} {argumentValue : FValue} {state : BState}
+    {rest : List FCont} {binding : FBinding} {slot : FSlot} →
+  (baseArg : FBaseType arg) → FLetBinding arg binding →
+  FValueSlot argumentValue binding slot →
+  Id FStepResult
+    (fApplyArgF bindings ctx argumentValue state (fv-function arg res body) rest)
+    (fs-step nil
+      (fc-eval (cons (fBaseBinding baseArg) nil) (cons slot nil) body state
+        (cons (fk-apply-return bindings ctx) rest)))
+unfolding fApplyArgF fValueSlotRespect fBaseBinding
+fApplyArgFComplete {binding = binding} {slot = slot} baseArg letBinding valueSlot =
+  let bindingEq = fLetBindingBaseEq baseArg letBinding in
+  fStepOptionBindSomeRespect (fBaseBindingFComplete baseArg)
+    (fStepOptionBindSomeRespect
+      (fValueSlotFComplete (fValueSlotRespect (idSym bindingEq) valueSlot)) Prim.refl)
+
+fApplyReturnCtxF :
+  List FSlot → FValue → BState → List FBinding → List FSlot →
+    List FCont → FStepResult
+fApplyReturnCtxF nil value state outerBindings caller rest = fs-stuck
+fApplyReturnCtxF (cons slot actualInner) value state outerBindings caller rest =
+  fStepBoolCase (fCleanLegalB slot value state)
+    (fs-step (fCleanEvents slot value)
+      (fc-done outerBindings caller value (fCleanFinal slot value state) rest))
+    fs-stuck
+
+fApplyReturnCtxFComplete :
+  {slot : FSlot} {value : FValue} {state final : BState} {events : List BEvent}
+    {outerBindings : List FBinding} {caller : List FSlot} {rest : List FCont} →
+  FLetClean slot value state events final →
+  Id FStepResult
+    (fApplyReturnCtxF (cons slot nil) value state outerBindings caller rest)
+    (fs-step events (fc-done outerBindings caller value final rest))
+unfolding fApplyReturnCtxF fStepBoolCase
+fApplyReturnCtxFComplete clean =
+  let output = fLetCleanOutputSpec clean in
+  fStepBoolCaseRespectTo (fCleanLegalBTrueOfClean clean)
+    (fCleanStepRespect output.0 output.1) Prim.refl
+
+fContReturnF :
+  List FBinding → List FSlot → FValue → BState → FCont →
+    List FCont → FStepResult
+fContReturnF bindings ctx value state (fk-let ty body) rest =
+  fLetReturnF bindings ctx value state ty body rest
+fContReturnF bindings ctx value state (fk-let-body outerBindings outerCtx) rest =
+  fLetBodyCtxF ctx value state outerBindings outerCtx rest
+fContReturnF bindings ctx value state (fk-if thenExpr elseExpr) rest =
+  fReturnIfF bindings ctx value state thenExpr elseExpr rest
+fContReturnF bindings ctx value state (fk-apply-func argument) rest =
+  fApplyFuncF bindings ctx value state argument rest
+fContReturnF bindings ctx value state (fk-apply-arg functionValue) rest =
+  fApplyArgF bindings ctx value state functionValue rest
+fContReturnF bindings ctx value state (fk-apply-return outerBindings caller) rest =
+  fApplyReturnCtxF ctx value state outerBindings caller rest
+
+fStepF : FConfig → FStepResult
+fStepF (fc-eval bindings ctx f-unit state kont) =
+  fs-step nil (fc-done bindings ctx fv-unit state kont)
+fStepF (fc-eval bindings ctx (f-bool value) state kont) =
+  fs-step nil (fc-done bindings ctx (fv-bool value) state kont)
+fStepF (fc-eval bindings ctx (f-int value) state kont) =
+  fs-step nil (fc-done bindings ctx (fv-int value) state kont)
+fStepF (fc-eval bindings ctx f-new state kont) =
+  fStepBoolCase (tDuplicateAllocB state.nextId state)
+    fs-stuck
+    (fs-step (cons (resource-event (ev-allocate state.nextId)) nil)
+      (fc-done bindings ctx (fv-handle state.nextId)
+        (record state {
+          nextId = suc state.nextId;
+          allocated = cons state.nextId state.allocated;
+        }) kont))
+fStepF (fc-eval bindings ctx (f-var index) state kont) =
+  fVarF bindings ctx index state kont
+fStepF (fc-eval bindings ctx (f-let ty valueExpr body) state kont) =
+  fs-step nil
+    (fc-eval bindings ctx valueExpr state (cons (fk-let ty body) kont))
+fStepF (fc-eval bindings ctx (f-if cond thenExpr elseExpr) state kont) =
+  fs-step nil
+    (fc-eval bindings ctx cond state (cons (fk-if thenExpr elseExpr) kont))
+fStepF (fc-eval bindings ctx (f-move index) state kont) =
+  fMoveF bindings ctx index state kont
+fStepF (fc-eval bindings ctx (f-delete index) state kont) =
+  fDeleteF bindings ctx index state kont
+fStepF (fc-eval bindings ctx (f-lambda arg res body) state kont) =
+  fs-step nil (fc-done bindings ctx (fv-function arg res body) state kont)
+fStepF (fc-eval bindings ctx (f-apply func argument) state kont) =
+  fs-step nil
+    (fc-eval bindings ctx func state (cons (fk-apply-func argument) kont))
+fStepF (fc-done bindings ctx value state nil) = fs-stuck
+fStepF (fc-done bindings ctx value state (cons cont rest)) =
+  fContReturnF bindings ctx value state cont rest
+
+fStepFComplete :
+  {config : FConfig} {events : List BEvent} {next : FConfig} →
+  FStep config events next →
+  Id FStepResult (fStepF config) (fs-step events next)
+unfolding fStepF fStepBoolCase fContReturnF fReturnIfF fApplyFuncF
+fStepFComplete f-step-unit = Prim.refl
+fStepFComplete f-step-bool = Prim.refl
+fStepFComplete f-step-int = Prim.refl
+fStepFComplete (f-step-new notAllocated notDeleted) =
+  fStepBoolCaseRespectTo
+    (tDuplicateAllocBFalseOfNotMem notAllocated notDeleted) Prim.refl Prim.refl
+fStepFComplete (f-step-var-copy at slotValue copyable) =
+  fVarCopyFComplete at copyable slotValue
+fStepFComplete (f-step-var-move at live) = fVarMoveFComplete at live
+fStepFComplete f-step-let = Prim.refl
+fStepFComplete f-step-if = Prim.refl
+fStepFComplete (f-step-move at live) = fMoveFComplete at live
+fStepFComplete (f-step-delete at live noLoan) = fDeleteFComplete at live noLoan
+fStepFComplete f-step-lambda = Prim.refl
+fStepFComplete f-step-apply = Prim.refl
+fStepFComplete (f-step-let-value letBinding valueSlot) =
+  fLetReturnFComplete letBinding valueSlot
+fStepFComplete (f-step-let-body {ctx = ctx} clean) =
+  fLetBodyCtxFComplete {ctx = ctx} clean
+fStepFComplete f-step-if-true = Prim.refl
+fStepFComplete f-step-if-false = Prim.refl
+fStepFComplete f-step-apply-func = Prim.refl
+fStepFComplete (f-step-apply-arg baseArg argumentType letBinding valueSlot) =
+  fApplyArgFComplete baseArg letBinding valueSlot
+fStepFComplete (f-step-apply-return clean) = fApplyReturnCtxFComplete clean
+
+fStepPairInj :
+  {events events' : List BEvent} {next next' : FConfig} →
+  Id FStepResult (fs-step events next) (fs-step events' next') →
+  Id (List BEvent) events events' × Id FConfig next next'
+fStepPairInj Prim.refl = (Prim.refl, Prim.refl)
+
+fStepDeterministic :
+  {before after after' : FConfig} {events events' : List BEvent} →
+  FStep before events after → FStep before events' after' →
+  Id (List BEvent) events events' × Id FConfig after after'
+fStepDeterministic first second =
+  fStepPairInj (idTrans (idSym (fStepFComplete first)) (fStepFComplete second))
+
+fStepNotTerminal :
+  {config next : FConfig} {events : List BEvent} →
+  FStep config events next → FTerminal config → ⊥
+unfolding fStepF
+fStepNotTerminal {config = fc-eval bindings ctx expr state kont} step terminal =
+  elim terminal [ ]
+fStepNotTerminal {config = fc-done bindings ctx value state (cons cont rest)}
+  step terminal = elim terminal [ ]
+fStepNotTerminal {config = fc-done bindings ctx value state nil} step f-terminal-done =
+  elim (fStepFComplete step) [ ]
+
+fStepsTerminalDeterministic :
+  {config final final' : FConfig} {events events' : List BEvent} →
+  FSteps config events final → FSteps config events' final' →
+  FTerminal final → FTerminal final' →
+  Id (List BEvent) events events' × Id FConfig final final'
+fStepsTerminalDeterministic (f-steps-nil {config = config})
+  f-steps-nil terminal terminal' =
+  (Prim.refl, Prim.refl)
+fStepsTerminalDeterministic (f-steps-nil {config = config})
+  (f-steps-cons step rest) terminal terminal' =
+  elim (fStepNotTerminal step terminal) [ ]
+fStepsTerminalDeterministic (f-steps-cons step rest)
+  (f-steps-nil {config = config}) terminal terminal' =
+  elim (fStepNotTerminal step terminal') [ ]
+fStepsTerminalDeterministic
+  (f-steps-cons {before = before} {mid = mid} {after = final}
+    {first = first} {second = second} step rest)
+  (f-steps-cons {mid = mid'} {after = final'}
+    {first = first'} {second = second'} step' rest')
+  terminal terminal' =
+  let stepEq = fStepDeterministic step step' in
+  let rest'' = fIdSubst {P = λ current. FSteps current second' final'} (idSym stepEq.1) rest' in
+  let tailEq = fStepsTerminalDeterministic rest rest'' terminal terminal' in
+  (fIdCong2 {f = append BEvent} stepEq.0 tailEq.0, tailEq.1)
+
+fConfigCtx : FConfig → List FSlot
+fConfigCtx (fc-eval bindings ctx expr state kont) = ctx
+fConfigCtx (fc-done bindings ctx value state kont) = ctx
+
+fConfigValue : FConfig → FValue
+fConfigValue (fc-eval bindings ctx expr state kont) = fv-unit
+fConfigValue (fc-done bindings ctx value state kont) = value
+
+fConfigState : FConfig → BState
+fConfigState (fc-eval bindings ctx expr state kont) = state
+fConfigState (fc-done bindings ctx value state kont) = state
+
+fDoneConfigInj :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {value value' : FValue}
+    {state state' : BState} →
+  Id FConfig (fc-done bindings ctx value state nil)
+    (fc-done bindings ctx' value' state' nil) →
+  Id (List FSlot) ctx ctx' × Id FValue value value' × Id BState state state'
+unfolding fConfigCtx fConfigValue fConfigState
+fDoneConfigInj configEq =
+  (fIdCong {f = fConfigCtx} configEq,
+    fIdCong {f = fConfigValue} configEq, fIdCong {f = fConfigState} configEq)
+
+fEvalDeterministic :
+  {bindings : List FBinding} {ctx : List FSlot} {expr : FExpr} {state : BState}
+    {events events' : List BEvent} {ctx' ctx'' : List FSlot}
+    {value value' : FValue} {final final' : BState} →
+  FEval bindings ctx expr state events ctx' value final →
+  FEval bindings ctx expr state events' ctx'' value' final' →
+  Id (List BEvent) events events' × Id (List FSlot) ctx' ctx'' ×
+    Id FValue value value' × Id BState final final'
+fEvalDeterministic first second =
+  let runEq = fStepsTerminalDeterministic
+    (fEvalSteps first) (fEvalSteps second) f-terminal-done f-terminal-done in
+  let doneEq = fDoneConfigInj runEq.1 in
+  (runEq.0, doneEq.0, doneEq.1, doneEq.2)
 
 fApplyResultSound :
   {funcType found ty : FType} →
@@ -17951,6 +18479,7 @@ m232MoveStepDeterministic :
         (fv-handle zero) btState1 nil)
       (fc-done (cons fbind-owned nil) (cons (fs-moved zero) nil)
         (fv-handle zero) btState1 nil)
+unfolding fSetAt
 m232MoveStepDeterministic =
   fStepDeterministic
     (f-step-var-move f-at-zero (mem-head, notMemZeroNil))
@@ -17962,6 +18491,7 @@ m232DeleteStepDeterministic :
     Id FConfig
       (fc-done (cons fbind-owned nil) (cons (fs-deleted zero) nil) fv-unit btState2 nil)
       (fc-done (cons fbind-owned nil) (cons (fs-deleted zero) nil) fv-unit btState2 nil)
+unfolding fSetAt
 m232DeleteStepDeterministic =
   fStepDeterministic
     (f-step-delete f-at-zero (mem-head, notMemZeroNil) no-active-loan-nil)
@@ -17972,10 +18502,10 @@ m232LetValueStepDeterministic :
     Id FConfig
       (fc-eval (cons fbind-int (cons fbind-int nil))
         (cons (fs-int 42) (cons (fs-int 42) nil)) (f-var zero) bInitial
-        (cons (fk-let-body nil nil) nil))
+        (cons (fk-let-body (cons fbind-int nil) (cons (fs-int 42) nil)) nil))
       (fc-eval (cons fbind-int (cons fbind-int nil))
         (cons (fs-int 42) (cons (fs-int 42) nil)) (f-var zero) bInitial
-        (cons (fk-let-body nil nil) nil))
+        (cons (fk-let-body (cons fbind-int nil) (cons (fs-int 42) nil)) nil))
 m232LetValueStepDeterministic =
   fStepDeterministic
     (f-step-let-value f-let-binding-int fvs-int)
@@ -17988,8 +18518,8 @@ m232LetBodyStepDeterministic :
       (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial nil)
 m232LetBodyStepDeterministic =
   fStepDeterministic
-    (f-step-let-body flc-int)
-    (f-step-let-body flc-int)
+    (f-step-let-body {binding = fbind-int} (flc-int {literal = 42}))
+    (f-step-let-body {binding = fbind-int} (flc-int {literal = 42}))
 
 m232ApplyArgStepDeterministic :
   Id (List BEvent) nil nil ×
@@ -17998,10 +18528,15 @@ m232ApplyArgStepDeterministic :
         bInitial (cons (fk-apply-return nil nil) nil))
       (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
         bInitial (cons (fk-apply-return nil nil) nil))
+unfolding fBaseBinding
 m232ApplyArgStepDeterministic =
   fStepDeterministic
-    (f-step-apply-arg fb-int fvht-int f-let-binding-int fvs-int)
-    (f-step-apply-arg fb-int fvht-int f-let-binding-int fvs-int)
+    (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
+      {body = m228IdentityBody} {state = bInitial} {kont = nil}
+      fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
+    (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
+      {body = m228IdentityBody} {state = bInitial} {kont = nil}
+      fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
 
 m232ApplyReturnStepDeterministic :
   Id (List BEvent) nil nil ×
@@ -18009,22 +18544,26 @@ m232ApplyReturnStepDeterministic :
       (fc-done nil nil (fv-int 42) bInitial nil)
 m232ApplyReturnStepDeterministic =
   fStepDeterministic
-    (f-step-apply-return {baseArg = fb-int} flc-int)
-    (f-step-apply-return {baseArg = fb-int} flc-int)
+    (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
+      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+    (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
+      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
 
 m232IfTrueStepDeterministic :
   Id (List BEvent) nil nil ×
     Id FConfig (fc-eval nil nil (f-int 1) bInitial nil)
       (fc-eval nil nil (f-int 1) bInitial nil)
 m232IfTrueStepDeterministic =
-  fStepDeterministic f-step-if-true f-step-if-true
+  fStepDeterministic (f-step-if-true {elseExpr = f-int 2})
+    (f-step-if-true {elseExpr = f-int 2})
 
 m232IfFalseStepDeterministic :
   Id (List BEvent) nil nil ×
     Id FConfig (fc-eval nil nil (f-int 2) bInitial nil)
       (fc-eval nil nil (f-int 2) bInitial nil)
 m232IfFalseStepDeterministic =
-  fStepDeterministic f-step-if-false f-step-if-false
+  fStepDeterministic (f-step-if-false {thenExpr = f-int 1})
+    (f-step-if-false {thenExpr = f-int 1})
 
 m232TerminalZeroDeterministic :
   Id (List BEvent) nil nil ×
