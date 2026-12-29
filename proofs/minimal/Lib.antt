@@ -18608,3 +18608,224 @@ m232CopyableOwnedImpossible copyable = elim copyable [ ]
 m232DifferentSameHandleImpossible :
   {id : Nat} → FDifferent id (fv-handle id) → ⊥
 m232DifferentSameHandleImpossible (f-different-handle neq) = neq eq-refl
+
+-- M2.33 residual execution-aware typing probes.
+m233UnitConfigExec :
+  FConfigExec (fc-eval nil nil f-unit bInitial nil) ft-unit
+m233UnitConfigExec = fExecHasTypeConfigExec fex-unit m230InitialContext
+
+m233IntConfigExec :
+  FConfigExec (fc-eval nil nil (f-int 42) bInitial nil) ft-int
+m233IntConfigExec = fExecHasTypeConfigExec (fex-int {value = 42}) m230InitialContext
+
+m233NewConfigExec :
+  FConfigExec (fc-eval nil nil f-new bInitial nil) ft-handle
+m233NewConfigExec =
+  fExecHasTypeConfigExec (fex-new notMemZeroNil notMemZeroNil) m230InitialContext
+
+m233IdentityConfigExec :
+  FConfigExec (fc-eval nil nil m228IdentityApply bInitial nil) ft-int
+m233IdentityConfigExec = fExecHasTypeConfigExec m230IdentityExec m230InitialContext
+
+m233LetDropConfigExec :
+  FConfigExec (fc-eval nil nil m230LetDrop bInitial nil) ft-unit
+m233LetDropConfigExec = fExecHasTypeConfigExec m230LetDropExec m230InitialContext
+
+m233HandleContext :
+  FExecContext (cons fbind-owned nil) (cons (fs-owned zero) nil) btState1
+m233HandleContext = record {
+  matches = fcm-owned fcm-nil;
+  consistent = fcc-owned (mem-head, notMemZeroNil) no-active-loan-nil fcc-nil;
+  linear = fcl-owned fno-nil fcl-nil;
+  wellFormed = tStateWellFormedAlloc tInitialWellFormed notMemZeroNil notMemZeroNil;
+  noLoans = Prim.refl;
+}
+
+m233HandleVarApplyConfigExec :
+  FConfigExec
+    (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil)
+      m229HandleVarApply btState1 nil) ft-unit
+m233HandleVarApplyConfigExec =
+  fExecHasTypeConfigExec m230HandleVarApplyExec m231HandleContext
+
+m233ReturnHandleConfigExec :
+  FConfigExec (fc-eval nil nil m230ReturnHandle bInitial nil) ft-handle
+m233ReturnHandleConfigExec =
+  fExecHasTypeConfigExec m230ReturnHandleExec m230InitialContext
+
+m233UnitDoneConfigExec :
+  FConfigExec (fc-done nil nil fv-unit bInitial nil) ft-unit
+m233UnitDoneConfigExec = fExecHasTypeDoneConfigExec fex-unit m230InitialContext
+
+m233LetDropDoneConfigExec :
+  FConfigExec (fc-done nil nil fv-unit btState2 nil) ft-unit
+m233LetDropDoneConfigExec =
+  fExecHasTypeDoneConfigExec m230LetDropExec m230InitialContext
+
+m233LetValueResidual :
+  FConfigExec
+    (fc-eval nil nil f-new bInitial (cons (fk-let ft-handle (f-delete zero)) nil))
+    ft-unit
+m233LetValueResidual = fStepPreservesConfigExec m233LetDropConfigExec f-step-let
+
+m233LetDoneResidual :
+  FConfigExec
+    (fc-done nil nil (fv-handle zero) btState1
+      (cons (fk-let ft-handle (f-delete zero)) nil)) ft-unit
+m233LetDoneResidual =
+  fStepPreservesConfigExec m233LetValueResidual
+    (f-step-new notMemZeroNil notMemZeroNil)
+
+m233LetBodyResidual :
+  FConfigExec
+    (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-delete zero)
+      btState1 (cons (fk-let-body nil nil) nil)) ft-unit
+m233LetBodyResidual =
+  fStepPreservesConfigExec m233LetDoneResidual
+    (f-step-let-value f-let-binding-handle fvs-handle)
+
+m233LetBodyDoneResidual :
+  FConfigExec
+    (fc-done (cons fbind-owned nil) (cons (fs-deleted zero) nil) fv-unit btState2
+      (cons (fk-let-body nil nil) nil)) ft-unit
+m233LetBodyDoneResidual =
+  fStepPreservesConfigExec m233LetBodyResidual
+    (f-step-delete f-at-zero (mem-head, notMemZeroNil) no-active-loan-nil)
+
+m233LetClean :
+  FLetClean (fs-owned zero) fv-unit btState1
+    (cons (resource-event (ev-drop zero)) nil) btState2
+m233LetClean =
+  flc-drop f-different-unit (mem-head, notMemZeroNil) no-active-loan-nil
+
+m233LetReturnResidual :
+  FConfigExec (fc-done nil nil fv-unit btState2 nil) ft-unit
+m233LetReturnResidual =
+  fStepPreservesConfigExec m233LetBodyDoneResidual (f-step-let-body m233LetClean)
+
+m233IfTyped :
+  FExecHasType nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial
+    nil nil (fv-int 1) bInitial ft-int
+unfolding append
+m233IfTyped =
+  fex-if-true (fex-bool {value = b-true}) fth-int (fex-int {value = 1})
+
+m233IfConfigExec :
+  FConfigExec
+    (fc-eval nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial nil) ft-int
+m233IfConfigExec = fExecHasTypeConfigExec m233IfTyped m230InitialContext
+
+m233IfCondResidual :
+  FConfigExec
+    (fc-eval nil nil (f-bool b-true) bInitial
+      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+m233IfCondResidual = fStepPreservesConfigExec m233IfConfigExec f-step-if
+
+m233IfCondDoneResidual :
+  FConfigExec
+    (fc-done nil nil (fv-bool b-true) bInitial
+      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+m233IfCondDoneResidual =
+  fStepPreservesConfigExec m233IfCondResidual (f-step-bool {value = b-true})
+
+m233IfBranchResidual :
+  FConfigExec (fc-eval nil nil (f-int 1) bInitial nil) ft-int
+m233IfBranchResidual =
+  fStepPreservesConfigExec m233IfCondDoneResidual
+    (f-step-if-true {elseExpr = f-int 2})
+
+m233ApplyFuncResidual :
+  FConfigExec
+    (fc-eval nil nil (f-lambda ft-int ft-int m228IdentityBody) bInitial
+      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+m233ApplyFuncResidual = fStepPreservesConfigExec m233IdentityConfigExec f-step-apply
+
+m233ApplyFuncDoneResidual :
+  FConfigExec
+    (fc-done nil nil (fv-function ft-int ft-int m228IdentityBody) bInitial
+      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+m233ApplyFuncDoneResidual =
+  fStepPreservesConfigExec m233ApplyFuncResidual
+    (f-step-lambda {arg = ft-int} {res = ft-int} {body = m228IdentityBody})
+
+m233ApplyArgResidual :
+  FConfigExec
+    (fc-eval nil nil (f-int 42) bInitial
+      (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
+m233ApplyArgResidual =
+  fStepPreservesConfigExec m233ApplyFuncDoneResidual
+    (f-step-apply-func {argument = f-int 42} {arg = ft-int} {res = ft-int}
+      {body = m228IdentityBody})
+
+m233ApplyArgDoneResidual :
+  FConfigExec
+    (fc-done nil nil (fv-int 42) bInitial
+      (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
+m233ApplyArgDoneResidual =
+  fStepPreservesConfigExec m233ApplyArgResidual (f-step-int {value = 42})
+
+m233CalleeResidual :
+  FConfigExec
+    (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+      bInitial (cons (fk-apply-return nil nil) nil)) ft-int
+m233CalleeResidual =
+  fStepPreservesConfigExec m233ApplyArgDoneResidual
+    (f-step-apply-arg {body = m228IdentityBody} {state = bInitial}
+      {bindings = nil} {ctx = nil} {kont = nil} {res = ft-int}
+      fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
+
+m233CalleeDoneResidual :
+  FConfigExec
+    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+      (cons (fk-apply-return nil nil) nil)) ft-int
+m233CalleeDoneResidual =
+  fStepPreservesConfigExec m233CalleeResidual
+    (f-step-var-copy f-at-zero (fsv-int {value = 42}) fcopy-int)
+
+m233CallReturnResidual :
+  FConfigExec (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+m233CallReturnResidual =
+  fStepPreservesConfigExec m233CalleeDoneResidual
+    (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
+      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+
+m233MovedVarNoConfigExec :
+  FConfigExec
+    (fc-eval (cons fbind-owned nil) (cons (fs-moved zero) nil) (f-var zero)
+      btState1 nil) ft-handle → ⊥
+m233MovedVarNoConfigExec typed = elim typed [ ]
+
+m233DeletedVarNoConfigExec :
+  FConfigExec
+    (fc-eval (cons fbind-owned nil) (cons (fs-deleted zero) nil) (f-var zero)
+      btState2 nil) ft-handle → ⊥
+m233DeletedVarNoConfigExec typed = elim typed [ ]
+
+m233WrongDoneTypeNoConfigExec :
+  FConfigExec (fc-done nil nil fv-unit bInitial nil) ft-int → ⊥
+m233WrongDoneTypeNoConfigExec typed = elim typed [ ]
+
+m233DeadHandleNoConfigExec :
+  FConfigExec (fc-done nil nil (fv-handle zero) btState2 nil) ft-handle → ⊥
+m233DeadHandleNoConfigExec typed = elim typed [ ]
+
+m233IllTypedApplyArgNoConfigExec :
+  FConfigExec
+    (fc-done nil nil (fv-int 42) bInitial
+      (cons (fk-apply-arg (fv-function ft-int ft-int f-unit)) nil)) ft-int → ⊥
+m233IllTypedApplyArgNoConfigExec typed = elim typed [ ]
+
+m233IllTypedApplyArgSteps :
+  FSteps (fc-eval nil nil m231IllTypedBody bInitial nil) nil
+    (fc-done nil nil (fv-int 42) bInitial
+      (cons (fk-apply-arg (fv-function ft-int ft-int f-unit)) nil))
+unfolding append
+m233IllTypedApplyArgSteps =
+  f-steps-cons
+    f-step-apply
+    (f-steps-cons
+      (f-step-lambda {arg = ft-int} {res = ft-int} {body = f-unit})
+      (f-steps-cons
+        (f-step-apply-func {argument = f-int 42} {arg = ft-int} {res = ft-int}
+          {body = f-unit})
+        (f-steps-cons (f-step-int {value = 42}) f-steps-nil)))
