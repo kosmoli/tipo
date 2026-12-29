@@ -17933,6 +17933,43 @@ fEvalDeterministic first second =
   let doneEq = fDoneConfigInj runEq.1 in
   (runEq.0, doneEq.0, doneEq.1, doneEq.2)
 
+fEvalOutputRespect :
+  {bindings : List FBinding} {inputCtx : List FSlot} {expr : FExpr}
+    {state : BState} {events events' : List BEvent}
+    {firstCtx secondCtx : List FSlot} {value value' : FValue}
+    {final final' : BState} →
+  Id (List BEvent) events events' → Id (List FSlot) firstCtx secondCtx →
+  Id FValue value value' → Id BState final final' →
+  FEval bindings inputCtx expr state events firstCtx value final →
+  FEval bindings inputCtx expr state events' secondCtx value' final'
+fEvalOutputRespect {bindings = bindings} {inputCtx = inputCtx} {expr = expr}
+  {state = state} {events = events} {events' = events'}
+  {firstCtx = firstCtx} {secondCtx = secondCtx} {value = value}
+  {value' = value'} {final = final} {final' = final'}
+  eventsEq ctxEq valueEq finalEq evaluated =
+  fIdSubst {P = λ current. FEval bindings inputCtx expr state current secondCtx value' final'}
+    eventsEq
+    (fIdSubst {P = λ current. FEval bindings inputCtx expr state events current value' final'}
+      ctxEq
+      (fIdSubst {P = λ current. FEval bindings inputCtx expr state events firstCtx current final'}
+        valueEq
+        (fIdSubst {P = λ current. FEval bindings inputCtx expr state events firstCtx value current}
+          finalEq evaluated)))
+
+fConfigExecStepsEval :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} {ty : FType} →
+  FConfigExec (fc-eval bindings ctx expr state nil) ty →
+  FSteps (fc-eval bindings ctx expr state nil) events
+    (fc-done bindings ctx' value final nil) →
+  FEval bindings ctx expr state events ctx' value final
+fConfigExecStepsEval (fcx-eval input evaluated remaining) steps =
+  let canonical = fExecHasTypeExecutes evaluated input in
+  let aligned = fStepsTerminalDeterministic
+    (fEvalSteps canonical) steps f-terminal-done f-terminal-done in
+  let doneEq = fDoneConfigInj aligned.1 in
+  fEvalOutputRespect aligned.0 doneEq.0 doneEq.1 doneEq.2 canonical
+
 fApplyResultSound :
   {funcType found ty : FType} →
   Id (TOption FType) (fApplyResult funcType found) (to-some ty) →
