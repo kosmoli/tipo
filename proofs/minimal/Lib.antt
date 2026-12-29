@@ -17736,3 +17736,146 @@ m231IdentityProgress :
   FProgress (fc-eval nil nil m228IdentityApply bInitial nil)
 m231IdentityProgress =
   fExecHasTypeProgress m230IdentityExec m230InitialContext
+
+-- M2.32 determinism probes.
+m232UnitStepDeterministic :
+  Id (List BEvent) nil nil ×
+    Id FConfig (fc-done nil nil fv-unit bInitial nil)
+      (fc-done nil nil fv-unit bInitial nil)
+m232UnitStepDeterministic = fStepDeterministic f-step-unit f-step-unit
+
+m232CopyStepDeterministic :
+  Id (List BEvent) nil nil ×
+    Id FConfig
+      (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial nil)
+      (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial nil)
+m232CopyStepDeterministic =
+  fStepDeterministic
+    (f-step-var-copy f-at-zero fsv-int fcopy-int)
+    (f-step-var-copy f-at-zero fsv-int fcopy-int)
+
+m232MoveStepDeterministic :
+  Id (List BEvent) nil nil ×
+    Id FConfig
+      (fc-done (cons fbind-owned nil) (cons (fs-moved zero) nil)
+        (fv-handle zero) btState1 nil)
+      (fc-done (cons fbind-owned nil) (cons (fs-moved zero) nil)
+        (fv-handle zero) btState1 nil)
+m232MoveStepDeterministic =
+  fStepDeterministic
+    (f-step-var-move f-at-zero (mem-head, notMemZeroNil))
+    (f-step-var-move f-at-zero (mem-head, notMemZeroNil))
+
+m232DeleteStepDeterministic :
+  Id (List BEvent) (cons (resource-event (ev-delete zero)) nil)
+      (cons (resource-event (ev-delete zero)) nil) ×
+    Id FConfig
+      (fc-done (cons fbind-owned nil) (cons (fs-deleted zero) nil) fv-unit btState2 nil)
+      (fc-done (cons fbind-owned nil) (cons (fs-deleted zero) nil) fv-unit btState2 nil)
+m232DeleteStepDeterministic =
+  fStepDeterministic
+    (f-step-delete f-at-zero (mem-head, notMemZeroNil) no-active-loan-nil)
+    (f-step-delete f-at-zero (mem-head, notMemZeroNil) no-active-loan-nil)
+
+m232LetValueStepDeterministic :
+  Id (List BEvent) nil nil ×
+    Id FConfig
+      (fc-eval (cons fbind-int (cons fbind-int nil))
+        (cons (fs-int 42) (cons (fs-int 42) nil)) (f-var zero) bInitial
+        (cons (fk-let-body nil nil) nil))
+      (fc-eval (cons fbind-int (cons fbind-int nil))
+        (cons (fs-int 42) (cons (fs-int 42) nil)) (f-var zero) bInitial
+        (cons (fk-let-body nil nil) nil))
+m232LetValueStepDeterministic =
+  fStepDeterministic
+    (f-step-let-value f-let-binding-int fvs-int)
+    (f-step-let-value f-let-binding-int fvs-int)
+
+m232LetBodyStepDeterministic :
+  Id (List BEvent) nil nil ×
+    Id FConfig
+      (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial nil)
+      (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial nil)
+m232LetBodyStepDeterministic =
+  fStepDeterministic
+    (f-step-let-body flc-int)
+    (f-step-let-body flc-int)
+
+m232ApplyArgStepDeterministic :
+  Id (List BEvent) nil nil ×
+    Id FConfig
+      (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+        bInitial (cons (fk-apply-return nil nil) nil))
+      (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+        bInitial (cons (fk-apply-return nil nil) nil))
+m232ApplyArgStepDeterministic =
+  fStepDeterministic
+    (f-step-apply-arg fb-int fvht-int f-let-binding-int fvs-int)
+    (f-step-apply-arg fb-int fvht-int f-let-binding-int fvs-int)
+
+m232ApplyReturnStepDeterministic :
+  Id (List BEvent) nil nil ×
+    Id FConfig (fc-done nil nil (fv-int 42) bInitial nil)
+      (fc-done nil nil (fv-int 42) bInitial nil)
+m232ApplyReturnStepDeterministic =
+  fStepDeterministic
+    (f-step-apply-return {baseArg = fb-int} flc-int)
+    (f-step-apply-return {baseArg = fb-int} flc-int)
+
+m232IfTrueStepDeterministic :
+  Id (List BEvent) nil nil ×
+    Id FConfig (fc-eval nil nil (f-int 1) bInitial nil)
+      (fc-eval nil nil (f-int 1) bInitial nil)
+m232IfTrueStepDeterministic =
+  fStepDeterministic f-step-if-true f-step-if-true
+
+m232IfFalseStepDeterministic :
+  Id (List BEvent) nil nil ×
+    Id FConfig (fc-eval nil nil (f-int 2) bInitial nil)
+      (fc-eval nil nil (f-int 2) bInitial nil)
+m232IfFalseStepDeterministic =
+  fStepDeterministic f-step-if-false f-step-if-false
+
+m232TerminalZeroDeterministic :
+  Id (List BEvent) nil nil ×
+    Id FConfig (fc-done nil nil fv-unit bInitial nil)
+      (fc-done nil nil fv-unit bInitial nil)
+m232TerminalZeroDeterministic =
+  fStepsTerminalDeterministic
+    (f-steps-nil {config = fc-done nil nil fv-unit bInitial nil})
+    (f-steps-nil {config = fc-done nil nil fv-unit bInitial nil})
+    f-terminal-done f-terminal-done
+
+m232TerminalOneDeterministic :
+  Id (List BEvent) nil nil ×
+    Id FConfig (fc-done nil nil fv-unit bInitial nil)
+      (fc-done nil nil fv-unit bInitial nil)
+m232TerminalOneDeterministic =
+  fStepsTerminalDeterministic m231OneStep m231OneStep
+    f-terminal-done f-terminal-done
+
+m232IdentityEvalDeterministic :
+  Id (List BEvent) nil nil × Id (List FSlot) nil nil ×
+    Id FValue (fv-int 42) (fv-int 42) × Id BState bInitial bInitial
+m232IdentityEvalDeterministic =
+  fEvalDeterministic m228IdentityEval m228IdentityEval
+
+m232LetDropEvalDeterministic :
+  Id (List BEvent)
+      (cons (resource-event (ev-allocate zero))
+        (cons (resource-event (ev-drop zero)) nil))
+      (cons (resource-event (ev-allocate zero))
+        (cons (resource-event (ev-drop zero)) nil)) ×
+    Id (List FSlot) nil nil × Id FValue fv-unit fv-unit × Id BState btState2 btState2
+m232LetDropEvalDeterministic =
+  fEvalDeterministic
+    (fExecHasTypeExecutes m230LetDropExec m230InitialContext)
+    (fExecHasTypeExecutes m230LetDropExec m230InitialContext)
+
+m232CopyableOwnedImpossible :
+  {id : Nat} → FCopyableSlot (fs-owned id) → ⊥
+m232CopyableOwnedImpossible copyable = elim copyable [ ]
+
+m232DifferentSameHandleImpossible :
+  {id : Nat} → FDifferent id (fv-handle id) → ⊥
+m232DifferentSameHandleImpossible (f-different-handle neq) = neq eq-refl
