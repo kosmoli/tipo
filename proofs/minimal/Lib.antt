@@ -12209,6 +12209,24 @@ tCheckCertificateIllTypedRejected :
 tCheckCertificateIllTypedRejected h =
   tipoIllTypedDeleteNoProofCoreSafety (tCheckCertificateCommittedSound h)
 
+abbrev m225DisjointTailRecord : TRunRecord
+m225DisjointTailRecord =
+  tr-cons m220UnitInitial nil m220UnitFinal
+    (tr-cons m220UnitInitial nil m220UnitFinal (tr-init m220UnitFinal))
+
+abbrev m225DisjointTailCertificate : ProofCoreCertificate
+m225DisjointTailCertificate =
+  mk-proof-core-certificate m225UnitCommitment m225DisjointTailRecord
+
+tCheckCertificateDisjointTailRefl :
+  Id BBool (tCheckCertificate m225DisjointTailCertificate) b-false
+unfolding tCheckCertificate tAndB tInferCertB tOptionTypeEqB tInfer pcExpr pcResult
+  tTypeEqB tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
+  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
+  tContsEqB tEventsEqB tEventEqB tCheckRunB tStepMatchesB tStepResultMatchesB tStepF
+  tValueEqB pcValue pcFinal append pcEvents
+tCheckCertificateDisjointTailRefl = Prim.refl
+
 abbrev m225BadReadRecord : TRunRecord
 m225BadReadRecord =
   tr-cons m220UnitInitial (cons (borrow-read zero zero) nil)
