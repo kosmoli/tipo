@@ -14821,6 +14821,16 @@ fCtxLinearConsValue linear (fvu-handle noOwned) fvs-handle = fcl-owned noOwned l
 fCtxLinearConsValue linear fvu-function (fvs-function baseArg baseRes bodyTyped) =
   fcl-function linear
 
+fCtxLinearSingleton :
+  {binding : FBinding} {slot : FSlot} {value : FValue} →
+  FValueSlot value binding slot → FCtxLinear (cons slot nil)
+fCtxLinearSingleton fvs-unit = fcl-unit fcl-nil
+fCtxLinearSingleton fvs-bool = fcl-bool fcl-nil
+fCtxLinearSingleton fvs-int = fcl-int fcl-nil
+fCtxLinearSingleton fvs-handle = fcl-owned fno-nil fcl-nil
+fCtxLinearSingleton (fvs-function baseArg baseRes bodyTyped) =
+  fcl-function fcl-nil
+
 fValueUnaliasTail :
   {slot : FSlot} {ctx : List FSlot} {value : FValue} →
   FValueUnalias (cons slot ctx) value → FValueUnalias ctx value
@@ -14859,6 +14869,36 @@ fCtxConsistentTail (fcc-owned live noLoan rest) = rest
 fCtxConsistentTail (fcc-moved mem rest) = rest
 fCtxConsistentTail (fcc-deleted mem rest) = rest
 fCtxConsistentTail (fcc-function typed rest) = rest
+
+fSlotValueLive :
+  {ctx : List FSlot} {state : BState} {index : Nat} {slot : FSlot}
+    {value : FValue} →
+  FCtxConsistent ctx state → FAt FSlot index ctx slot → FSlotValue slot value →
+  FValueLive value state
+fSlotValueLive fcc-nil at slotValue = elim at [ ]
+fSlotValueLive (fcc-unit rest) t-at-zero fsv-unit = flv-unit
+fSlotValueLive (fcc-bool rest) t-at-zero fsv-bool = flv-bool
+fSlotValueLive (fcc-int rest) t-at-zero fsv-int = flv-int
+fSlotValueLive (fcc-owned live noLoan rest) t-at-zero fsv-handle =
+  flv-handle live
+fSlotValueLive (fcc-moved mem rest) t-at-zero slotValue = elim slotValue [ ]
+fSlotValueLive (fcc-deleted mem rest) t-at-zero slotValue = elim slotValue [ ]
+fSlotValueLive (fcc-function typed rest) t-at-zero
+  (fsv-function baseArg baseRes bodyTyped) = flv-function
+fSlotValueLive (fcc-unit rest) (t-at-suc at) slotValue =
+  fSlotValueLive rest at slotValue
+fSlotValueLive (fcc-bool rest) (t-at-suc at) slotValue =
+  fSlotValueLive rest at slotValue
+fSlotValueLive (fcc-int rest) (t-at-suc at) slotValue =
+  fSlotValueLive rest at slotValue
+fSlotValueLive (fcc-owned live noLoan rest) (t-at-suc at) slotValue =
+  fSlotValueLive rest at slotValue
+fSlotValueLive (fcc-moved mem rest) (t-at-suc at) slotValue =
+  fSlotValueLive rest at slotValue
+fSlotValueLive (fcc-deleted mem rest) (t-at-suc at) slotValue =
+  fSlotValueLive rest at slotValue
+fSlotValueLive (fcc-function typed rest) (t-at-suc at) slotValue =
+  fSlotValueLive rest at slotValue
 
 fCtxConsistentCons :
   {ctx : List FSlot} {state : BState} {binding : FBinding}
@@ -15029,6 +15069,611 @@ fValueLiveAfterDelete f-different-int flv-int = flv-int
 fValueLiveAfterDelete f-different-function flv-function = flv-function
 fValueLiveAfterDelete (f-different-handle neq) (flv-handle live) =
   flv-handle (live.0, notMemConsNe neq live.1)
+
+fLetCleanTraceSafe :
+  {slot : FSlot} {value : FValue} {state final : BState}
+    {events : List BEvent} →
+  FLetClean slot value state events final → BorrowTraceSafeFrom state events final
+fLetCleanTraceSafe flc-unit = bts-nil
+fLetCleanTraceSafe flc-bool = bts-nil
+fLetCleanTraceSafe flc-int = bts-nil
+fLetCleanTraceSafe flc-function = bts-nil
+fLetCleanTraceSafe flc-moved = bts-nil
+fLetCleanTraceSafe flc-deleted = bts-nil
+fLetCleanTraceSafe flc-keep = bts-nil
+fLetCleanTraceSafe (flc-drop different live noLoan) =
+  bts-drop live.0 live.1 noLoan bts-nil
+
+fLetCleanPreservesWellFormed :
+  {slot : FSlot} {value : FValue} {state final : BState}
+    {events : List BEvent} →
+  TStateWellFormed state → FLetClean slot value state events final →
+  TStateWellFormed final
+fLetCleanPreservesWellFormed wf flc-unit = wf
+fLetCleanPreservesWellFormed wf flc-bool = wf
+fLetCleanPreservesWellFormed wf flc-int = wf
+fLetCleanPreservesWellFormed wf flc-function = wf
+fLetCleanPreservesWellFormed wf flc-moved = wf
+fLetCleanPreservesWellFormed wf flc-deleted = wf
+fLetCleanPreservesWellFormed wf flc-keep = wf
+fLetCleanPreservesWellFormed wf (flc-drop different live noLoan) =
+  tStateWellFormedDelete live wf
+
+fLetCleanPreservesLive :
+  {slot : FSlot} {value : FValue} {state final : BState}
+    {events : List BEvent} →
+  FLetClean slot value state events final → FValueLive value state →
+  FValueLive value final
+fLetCleanPreservesLive flc-unit live = live
+fLetCleanPreservesLive flc-bool live = live
+fLetCleanPreservesLive flc-int live = live
+fLetCleanPreservesLive flc-function live = live
+fLetCleanPreservesLive flc-moved live = live
+fLetCleanPreservesLive flc-deleted live = live
+fLetCleanPreservesLive flc-keep live = live
+fLetCleanPreservesLive (flc-drop different liveOwned noLoan) live =
+  fValueLiveAfterDelete different live
+
+fLetCleanActive :
+  {slot : FSlot} {value : FValue} {state mid : BState}
+    {events : List BEvent} →
+  FLetClean slot value state events mid → Id (List Loan) state.active mid.active
+fLetCleanActive flc-unit = Prim.refl
+fLetCleanActive flc-bool = Prim.refl
+fLetCleanActive flc-int = Prim.refl
+fLetCleanActive flc-function = Prim.refl
+fLetCleanActive flc-moved = Prim.refl
+fLetCleanActive flc-deleted = Prim.refl
+fLetCleanActive flc-keep = Prim.refl
+fLetCleanActive (flc-drop different live noLoan) = Prim.refl
+
+fEvalActive :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} →
+  FEval bindings ctx expr state events ctx' value final →
+  Id (List Loan) state.active final.active
+fEvalActive fe-unit = Prim.refl
+fEvalActive fe-bool = Prim.refl
+fEvalActive fe-int = Prim.refl
+fEvalActive (fe-new notAllocated notDeleted) = Prim.refl
+fEvalActive (fe-var-copy at slotValue copyable) = Prim.refl
+fEvalActive (fe-var-move at live) = Prim.refl
+fEvalActive (fe-let valueEval letBinding valueSlot bodyEval clean) =
+  idTrans (fEvalActive valueEval)
+    (idTrans (fEvalActive bodyEval) (fLetCleanActive clean))
+fEvalActive (fe-if-true condEval thenEval) =
+  idTrans (fEvalActive condEval) (fEvalActive thenEval)
+fEvalActive (fe-if-false condEval elseEval) =
+  idTrans (fEvalActive condEval) (fEvalActive elseEval)
+fEvalActive (fe-move at live) = Prim.refl
+fEvalActive (fe-delete at live noLoan) = Prim.refl
+fEvalActive fe-lambda = Prim.refl
+fEvalActive (fe-apply baseArg funcEval argumentEval bodyTyped resultEq
+  evalFuncTyped argumentType letBinding valueSlot bodyEval clean) =
+  idTrans (idTrans (idTrans (fEvalActive funcEval) (fEvalActive argumentEval))
+    (fEvalActive bodyEval)) (fLetCleanActive clean)
+
+fEvalNoLoans :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} →
+  Id (List Loan) state.active nil →
+  FEval bindings ctx expr state events ctx' value final →
+  Id (List Loan) final.active nil
+fEvalNoLoans noLoans evaluated =
+  idTrans (idSym (fEvalActive evaluated)) noLoans
+
+fCtxDisjointConsValue :
+  {outer ctx : List FSlot} {binding : FBinding} {slot : FSlot} {value : FValue} →
+  FCtxDisjoint outer ctx → FValueUnalias outer value → FValueSlot value binding slot →
+  FCtxDisjoint outer (cons slot ctx)
+fCtxDisjointConsValue disjoint fvu-unit fvs-unit = fcd-unit-right disjoint
+fCtxDisjointConsValue disjoint fvu-bool fvs-bool = fcd-bool-right disjoint
+fCtxDisjointConsValue disjoint fvu-int fvs-int = fcd-int-right disjoint
+fCtxDisjointConsValue disjoint (fvu-handle noOwned) fvs-handle =
+  fcd-owned-right noOwned disjoint
+fCtxDisjointConsValue disjoint fvu-function (fvs-function baseArg baseRes bodyTyped) =
+  fcd-function-right disjoint
+
+fCtxDisjointNoOwned :
+  {outer ctx : List FSlot} {index id : Nat} →
+  FCtxDisjoint outer ctx → FAt FSlot index ctx (fs-owned id) → FNoOwned id outer
+fCtxDisjointNoOwned (fcd-nil-left {right = right}) at = fno-nil
+fCtxDisjointNoOwned (fcd-nil-right {left = left}) at = elim at [ ]
+fCtxDisjointNoOwned (fcd-unit-left {ctx = ctx} {right = right} disjoint) at =
+  fno-unit (fCtxDisjointNoOwned disjoint at)
+fCtxDisjointNoOwned (fcd-bool-left {ctx = ctx} {right = right} disjoint) at =
+  fno-bool (fCtxDisjointNoOwned disjoint at)
+fCtxDisjointNoOwned (fcd-int-left {ctx = ctx} {right = right} disjoint) at =
+  fno-int (fCtxDisjointNoOwned disjoint at)
+fCtxDisjointNoOwned (fcd-function-left {ctx = ctx} {right = right} disjoint) at =
+  fno-function (fCtxDisjointNoOwned disjoint at)
+fCtxDisjointNoOwned (fcd-moved-left {ctx = ctx} {right = right} disjoint) at =
+  fno-moved (fCtxDisjointNoOwned disjoint at)
+fCtxDisjointNoOwned (fcd-deleted-left {ctx = ctx} {right = right} disjoint) at =
+  fno-deleted (fCtxDisjointNoOwned disjoint at)
+fCtxDisjointNoOwned {id = id} (fcd-owned-left {id = other} {ctx = ctx} {right = right}
+  noOwnedRight disjoint) at =
+  let neq = λ (eq : NatEq other id).
+    fNoOwnedAt (fNoOwnedRespect (fNatEqToId eq) noOwnedRight) at in
+  fno-owned neq (fCtxDisjointNoOwned disjoint at)
+fCtxDisjointNoOwned (fcd-owned-right {left = left} {ctx = ctx} noOwnedLeft disjoint)
+  t-at-zero = noOwnedLeft
+fCtxDisjointNoOwned (fcd-unit-right {left = left} {ctx = ctx} disjoint) (t-at-suc at) =
+  fCtxDisjointNoOwned disjoint at
+fCtxDisjointNoOwned (fcd-bool-right {left = left} {ctx = ctx} disjoint) (t-at-suc at) =
+  fCtxDisjointNoOwned disjoint at
+fCtxDisjointNoOwned (fcd-int-right {left = left} {ctx = ctx} disjoint) (t-at-suc at) =
+  fCtxDisjointNoOwned disjoint at
+fCtxDisjointNoOwned (fcd-function-right {left = left} {ctx = ctx} disjoint) (t-at-suc at) =
+  fCtxDisjointNoOwned disjoint at
+fCtxDisjointNoOwned (fcd-moved-right {left = left} {ctx = ctx} disjoint) (t-at-suc at) =
+  fCtxDisjointNoOwned disjoint at
+fCtxDisjointNoOwned (fcd-deleted-right {left = left} {ctx = ctx} disjoint) (t-at-suc at) =
+  fCtxDisjointNoOwned disjoint at
+fCtxDisjointNoOwned (fcd-owned-right {left = left} {ctx = ctx} noOwnedLeft disjoint)
+  (t-at-suc at) = fCtxDisjointNoOwned disjoint at
+
+fCtxDisjointNilLeftSetMoved :
+  {ctx : List FSlot} {index id : Nat} →
+  FAt FSlot index ctx (fs-owned id) →
+  FCtxDisjoint nil (fSetAt FSlot index (fs-moved id) ctx)
+unfolding fSetAt
+fCtxDisjointNilLeftSetMoved {ctx = nil} at = elim at [ ]
+fCtxDisjointNilLeftSetMoved {ctx = cons (fs-owned id) tail} t-at-zero =
+  fcd-moved-right fcd-nil-left
+fCtxDisjointNilLeftSetMoved {ctx = cons fs-unit tail} (t-at-suc at) =
+  fcd-unit-right (fCtxDisjointNilLeftSetMoved {ctx = tail} at)
+fCtxDisjointNilLeftSetMoved {ctx = cons (fs-bool _) tail} (t-at-suc at) =
+  fcd-bool-right (fCtxDisjointNilLeftSetMoved {ctx = tail} at)
+fCtxDisjointNilLeftSetMoved {ctx = cons (fs-int _) tail} (t-at-suc at) =
+  fcd-int-right (fCtxDisjointNilLeftSetMoved {ctx = tail} at)
+fCtxDisjointNilLeftSetMoved {ctx = cons (fs-function _ _ _) tail} (t-at-suc at) =
+  fcd-function-right (fCtxDisjointNilLeftSetMoved {ctx = tail} at)
+fCtxDisjointNilLeftSetMoved {ctx = cons (fs-moved _) tail} (t-at-suc at) =
+  fcd-moved-right (fCtxDisjointNilLeftSetMoved {ctx = tail} at)
+fCtxDisjointNilLeftSetMoved {ctx = cons (fs-deleted _) tail} (t-at-suc at) =
+  fcd-deleted-right (fCtxDisjointNilLeftSetMoved {ctx = tail} at)
+fCtxDisjointNilLeftSetMoved {ctx = cons (fs-owned other) tail} (t-at-suc at) =
+  fcd-owned-right fno-nil (fCtxDisjointNilLeftSetMoved {ctx = tail} at)
+
+fCtxDisjointSetMoved :
+  {outer ctx : List FSlot} {index id : Nat} →
+  FCtxDisjoint outer ctx → FAt FSlot index ctx (fs-owned id) →
+  FCtxDisjoint outer (fSetAt FSlot index (fs-moved id) ctx)
+unfolding fSetAt
+fCtxDisjointSetMoved {outer = nil} disjoint at = fCtxDisjointNilLeftSetMoved at
+fCtxDisjointSetMoved {outer = cons fs-unit outerTail} (fcd-unit-left disjoint) at =
+  fcd-unit-left (fCtxDisjointSetMoved {outer = outerTail} disjoint at)
+fCtxDisjointSetMoved {outer = cons (fs-bool _) outerTail} (fcd-bool-left disjoint) at =
+  fcd-bool-left (fCtxDisjointSetMoved {outer = outerTail} disjoint at)
+fCtxDisjointSetMoved {outer = cons (fs-int _) outerTail} (fcd-int-left disjoint) at =
+  fcd-int-left (fCtxDisjointSetMoved {outer = outerTail} disjoint at)
+fCtxDisjointSetMoved {outer = cons (fs-function _ _ _) outerTail}
+  (fcd-function-left disjoint) at =
+  fcd-function-left (fCtxDisjointSetMoved {outer = outerTail} disjoint at)
+fCtxDisjointSetMoved {outer = cons (fs-moved _) outerTail} (fcd-moved-left disjoint) at =
+  fcd-moved-left (fCtxDisjointSetMoved {outer = outerTail} disjoint at)
+fCtxDisjointSetMoved {outer = cons (fs-deleted _) outerTail} (fcd-deleted-left disjoint) at =
+  fcd-deleted-left (fCtxDisjointSetMoved {outer = outerTail} disjoint at)
+fCtxDisjointSetMoved {outer = cons (fs-owned _) outerTail} (fcd-owned-left noOwned disjoint) at =
+  fcd-owned-left (fNoOwnedSetMoved noOwned at) (fCtxDisjointSetMoved {outer = outerTail} disjoint at)
+fCtxDisjointSetMoved {outer = cons _ outerTail} fcd-nil-right at = elim at [ ]
+fCtxDisjointSetMoved {outer = outer} {ctx = cons fs-unit tail}
+  (fcd-unit-right disjoint) (t-at-suc at) =
+  fcd-unit-right (fCtxDisjointSetMoved {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetMoved {outer = outer} {ctx = cons (fs-bool _) tail}
+  (fcd-bool-right disjoint) (t-at-suc at) =
+  fcd-bool-right (fCtxDisjointSetMoved {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetMoved {outer = outer} {ctx = cons (fs-int _) tail}
+  (fcd-int-right disjoint) (t-at-suc at) =
+  fcd-int-right (fCtxDisjointSetMoved {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetMoved {outer = outer} {ctx = cons (fs-function _ _ _) tail}
+  (fcd-function-right disjoint) (t-at-suc at) =
+  fcd-function-right (fCtxDisjointSetMoved {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetMoved {outer = outer} {ctx = cons (fs-moved _) tail}
+  (fcd-moved-right disjoint) (t-at-suc at) =
+  fcd-moved-right (fCtxDisjointSetMoved {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetMoved {outer = outer} {ctx = cons (fs-deleted _) tail}
+  (fcd-deleted-right disjoint) (t-at-suc at) =
+  fcd-deleted-right (fCtxDisjointSetMoved {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetMoved {outer = outer} {ctx = cons (fs-owned id) tail}
+  (fcd-owned-right noOwned disjoint) t-at-zero = fcd-moved-right disjoint
+fCtxDisjointSetMoved {outer = outer} {ctx = cons (fs-owned other) tail}
+  (fcd-owned-right noOwned disjoint) (t-at-suc at) =
+  fcd-owned-right noOwned (fCtxDisjointSetMoved {outer = outer} {ctx = tail} disjoint at)
+
+fCtxDisjointNilLeftSetDeleted :
+  {ctx : List FSlot} {index id : Nat} →
+  FAt FSlot index ctx (fs-owned id) →
+  FCtxDisjoint nil (fSetAt FSlot index (fs-deleted id) ctx)
+unfolding fSetAt
+fCtxDisjointNilLeftSetDeleted {ctx = nil} at = elim at [ ]
+fCtxDisjointNilLeftSetDeleted {ctx = cons (fs-owned id) tail} t-at-zero =
+  fcd-deleted-right fcd-nil-left
+fCtxDisjointNilLeftSetDeleted {ctx = cons fs-unit tail} (t-at-suc at) =
+  fcd-unit-right (fCtxDisjointNilLeftSetDeleted {ctx = tail} at)
+fCtxDisjointNilLeftSetDeleted {ctx = cons (fs-bool _) tail} (t-at-suc at) =
+  fcd-bool-right (fCtxDisjointNilLeftSetDeleted {ctx = tail} at)
+fCtxDisjointNilLeftSetDeleted {ctx = cons (fs-int _) tail} (t-at-suc at) =
+  fcd-int-right (fCtxDisjointNilLeftSetDeleted {ctx = tail} at)
+fCtxDisjointNilLeftSetDeleted {ctx = cons (fs-function _ _ _) tail} (t-at-suc at) =
+  fcd-function-right (fCtxDisjointNilLeftSetDeleted {ctx = tail} at)
+fCtxDisjointNilLeftSetDeleted {ctx = cons (fs-moved _) tail} (t-at-suc at) =
+  fcd-moved-right (fCtxDisjointNilLeftSetDeleted {ctx = tail} at)
+fCtxDisjointNilLeftSetDeleted {ctx = cons (fs-deleted _) tail} (t-at-suc at) =
+  fcd-deleted-right (fCtxDisjointNilLeftSetDeleted {ctx = tail} at)
+fCtxDisjointNilLeftSetDeleted {ctx = cons (fs-owned other) tail} (t-at-suc at) =
+  fcd-owned-right fno-nil (fCtxDisjointNilLeftSetDeleted {ctx = tail} at)
+
+fCtxDisjointSetDeleted :
+  {outer ctx : List FSlot} {index id : Nat} →
+  FCtxDisjoint outer ctx → FAt FSlot index ctx (fs-owned id) →
+  FCtxDisjoint outer (fSetAt FSlot index (fs-deleted id) ctx)
+unfolding fSetAt
+fCtxDisjointSetDeleted {outer = nil} disjoint at = fCtxDisjointNilLeftSetDeleted at
+fCtxDisjointSetDeleted {outer = cons fs-unit outerTail} (fcd-unit-left disjoint) at =
+  fcd-unit-left (fCtxDisjointSetDeleted {outer = outerTail} disjoint at)
+fCtxDisjointSetDeleted {outer = cons (fs-bool _) outerTail} (fcd-bool-left disjoint) at =
+  fcd-bool-left (fCtxDisjointSetDeleted {outer = outerTail} disjoint at)
+fCtxDisjointSetDeleted {outer = cons (fs-int _) outerTail} (fcd-int-left disjoint) at =
+  fcd-int-left (fCtxDisjointSetDeleted {outer = outerTail} disjoint at)
+fCtxDisjointSetDeleted {outer = cons (fs-function _ _ _) outerTail}
+  (fcd-function-left disjoint) at =
+  fcd-function-left (fCtxDisjointSetDeleted {outer = outerTail} disjoint at)
+fCtxDisjointSetDeleted {outer = cons (fs-moved _) outerTail} (fcd-moved-left disjoint) at =
+  fcd-moved-left (fCtxDisjointSetDeleted {outer = outerTail} disjoint at)
+fCtxDisjointSetDeleted {outer = cons (fs-deleted _) outerTail} (fcd-deleted-left disjoint) at =
+  fcd-deleted-left (fCtxDisjointSetDeleted {outer = outerTail} disjoint at)
+fCtxDisjointSetDeleted {outer = cons (fs-owned _) outerTail} (fcd-owned-left noOwned disjoint) at =
+  fcd-owned-left (fNoOwnedSetDeleted noOwned at) (fCtxDisjointSetDeleted {outer = outerTail} disjoint at)
+fCtxDisjointSetDeleted {outer = cons _ outerTail} fcd-nil-right at = elim at [ ]
+fCtxDisjointSetDeleted {outer = outer} {ctx = cons fs-unit tail}
+  (fcd-unit-right disjoint) (t-at-suc at) =
+  fcd-unit-right (fCtxDisjointSetDeleted {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetDeleted {outer = outer} {ctx = cons (fs-bool _) tail}
+  (fcd-bool-right disjoint) (t-at-suc at) =
+  fcd-bool-right (fCtxDisjointSetDeleted {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetDeleted {outer = outer} {ctx = cons (fs-int _) tail}
+  (fcd-int-right disjoint) (t-at-suc at) =
+  fcd-int-right (fCtxDisjointSetDeleted {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetDeleted {outer = outer} {ctx = cons (fs-function _ _ _) tail}
+  (fcd-function-right disjoint) (t-at-suc at) =
+  fcd-function-right (fCtxDisjointSetDeleted {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetDeleted {outer = outer} {ctx = cons (fs-moved _) tail}
+  (fcd-moved-right disjoint) (t-at-suc at) =
+  fcd-moved-right (fCtxDisjointSetDeleted {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetDeleted {outer = outer} {ctx = cons (fs-deleted _) tail}
+  (fcd-deleted-right disjoint) (t-at-suc at) =
+  fcd-deleted-right (fCtxDisjointSetDeleted {outer = outer} {ctx = tail} disjoint at)
+fCtxDisjointSetDeleted {outer = outer} {ctx = cons (fs-owned id) tail}
+  (fcd-owned-right noOwned disjoint) t-at-zero = fcd-deleted-right disjoint
+fCtxDisjointSetDeleted {outer = outer} {ctx = cons (fs-owned other) tail}
+  (fcd-owned-right noOwned disjoint) (t-at-suc at) =
+  fcd-owned-right noOwned (fCtxDisjointSetDeleted {outer = outer} {ctx = tail} disjoint at)
+
+fCopyableValueUnalias :
+  {ctx : List FSlot} {slot : FSlot} {value : FValue} →
+  FCopyableSlot slot → FSlotValue slot value → FValueUnalias ctx value
+fCopyableValueUnalias fcopy-unit fsv-unit = fvu-unit
+fCopyableValueUnalias fcopy-bool fsv-bool = fvu-bool
+fCopyableValueUnalias fcopy-int fsv-int = fvu-int
+fCopyableValueUnalias fcopy-function (fsv-function baseArg baseRes bodyTyped) =
+  fvu-function
+
+fCtxDisjointSingleton :
+  {ctx : List FSlot} {binding : FBinding} {slot : FSlot} {value : FValue} →
+  FValueUnalias ctx value → FValueSlot value binding slot →
+  FCtxDisjoint ctx (cons slot nil)
+fCtxDisjointSingleton fvu-unit fvs-unit = fcd-unit-right fcd-nil-right
+fCtxDisjointSingleton fvu-bool fvs-bool = fcd-bool-right fcd-nil-right
+fCtxDisjointSingleton fvu-int fvs-int = fcd-int-right fcd-nil-right
+fCtxDisjointSingleton (fvu-handle noOwned) fvs-handle =
+  fcd-owned-right noOwned fcd-nil-right
+fCtxDisjointSingleton fvu-function (fvs-function baseArg baseRes bodyTyped) =
+  fcd-function-right fcd-nil-right
+
+fCtxDisjointTailRight :
+  {outer : List FSlot} {slot : FSlot} {ctx : List FSlot} →
+  FCtxDisjoint outer (cons slot ctx) → FCtxDisjoint outer ctx
+fCtxDisjointTailRight (fcd-nil-left {right = ctx}) = fcd-nil-left
+fCtxDisjointTailRight (fcd-unit-left {ctx = tail} {right = cons slot ctx} disjoint) =
+  fcd-unit-left (fCtxDisjointTailRight disjoint)
+fCtxDisjointTailRight (fcd-bool-left {ctx = tail} {right = cons slot ctx} disjoint) =
+  fcd-bool-left (fCtxDisjointTailRight disjoint)
+fCtxDisjointTailRight (fcd-int-left {ctx = tail} {right = cons slot ctx} disjoint) =
+  fcd-int-left (fCtxDisjointTailRight disjoint)
+fCtxDisjointTailRight (fcd-function-left {ctx = tail} {right = cons slot ctx} disjoint) =
+  fcd-function-left (fCtxDisjointTailRight disjoint)
+fCtxDisjointTailRight (fcd-moved-left {ctx = tail} {right = cons slot ctx} disjoint) =
+  fcd-moved-left (fCtxDisjointTailRight disjoint)
+fCtxDisjointTailRight (fcd-deleted-left {ctx = tail} {right = cons slot ctx} disjoint) =
+  fcd-deleted-left (fCtxDisjointTailRight disjoint)
+fCtxDisjointTailRight (fcd-owned-left {ctx = tail} {right = cons slot ctx}
+  noOwned disjoint) =
+  fcd-owned-left (fNoOwnedTail noOwned) (fCtxDisjointTailRight disjoint)
+fCtxDisjointTailRight (fcd-unit-right {ctx = ctx} disjoint) = disjoint
+fCtxDisjointTailRight (fcd-bool-right {ctx = ctx} disjoint) = disjoint
+fCtxDisjointTailRight (fcd-int-right {ctx = ctx} disjoint) = disjoint
+fCtxDisjointTailRight (fcd-function-right {ctx = ctx} disjoint) = disjoint
+fCtxDisjointTailRight (fcd-moved-right {ctx = ctx} disjoint) = disjoint
+fCtxDisjointTailRight (fcd-deleted-right {ctx = ctx} disjoint) = disjoint
+fCtxDisjointTailRight (fcd-owned-right {ctx = ctx} noOwned disjoint) = disjoint
+
+fLetCleanTailConsistent :
+  {slot : FSlot} {ctx : List FSlot} {value : FValue}
+    {state final : BState} {events : List BEvent} →
+  FCtxConsistent (cons slot ctx) state → FCtxLinear (cons slot ctx) →
+  FLetClean slot value state events final → FCtxConsistent ctx final
+fLetCleanTailConsistent ctxCons linear flc-unit = fCtxConsistentTail ctxCons
+fLetCleanTailConsistent ctxCons linear flc-bool = fCtxConsistentTail ctxCons
+fLetCleanTailConsistent ctxCons linear flc-int = fCtxConsistentTail ctxCons
+fLetCleanTailConsistent ctxCons linear flc-function = fCtxConsistentTail ctxCons
+fLetCleanTailConsistent ctxCons linear flc-moved = fCtxConsistentTail ctxCons
+fLetCleanTailConsistent ctxCons linear flc-deleted = fCtxConsistentTail ctxCons
+fLetCleanTailConsistent ctxCons linear flc-keep = fCtxConsistentTail ctxCons
+fLetCleanTailConsistent ctxCons linear (flc-drop {id = id} different live noLoan) =
+  fCtxConsistentDeleteNotOwned (fCtxConsistentTail ctxCons)
+    (fLinearOwnedTail linear)
+
+fLetCleanOuterConsistent :
+  {outer : List FSlot} {slot : FSlot} {ctx : List FSlot}
+    {value : FValue} {state final : BState} {events : List BEvent} →
+  FCtxConsistent outer state → FCtxDisjoint outer (cons slot ctx) →
+  FLetClean slot value state events final → FCtxConsistent outer final
+fLetCleanOuterConsistent outerCons disjoint flc-unit = outerCons
+fLetCleanOuterConsistent outerCons disjoint flc-bool = outerCons
+fLetCleanOuterConsistent outerCons disjoint flc-int = outerCons
+fLetCleanOuterConsistent outerCons disjoint flc-function = outerCons
+fLetCleanOuterConsistent outerCons disjoint flc-moved = outerCons
+fLetCleanOuterConsistent outerCons disjoint flc-deleted = outerCons
+fLetCleanOuterConsistent outerCons disjoint flc-keep = outerCons
+fLetCleanOuterConsistent {ctx = ctx} outerCons disjoint (flc-drop {id = id} different live noLoan) =
+  fCtxConsistentDeleteNotOwned outerCons
+    (fCtxDisjointNoOwned {ctx = cons (fs-owned id) ctx} disjoint f-at-zero)
+
+fEvalSafeFrame :
+  {bindings : List FBinding} {ctx outer ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} →
+  FCtxConsistent ctx state → FCtxConsistent outer state →
+  FCtxDisjoint outer ctx → FCtxLinear ctx → FCtxLinear outer →
+  TStateWellFormed state → Id (List Loan) state.active nil →
+  FEval bindings ctx expr state events ctx' value final →
+  FResourceReport state events outer ctx' value final
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans fe-unit =
+  record {
+    trace = bts-nil;
+    wellFormed = wf;
+    consistent = ctxCons;
+    outerConsistent = outerCons;
+    disjoint = disjoint;
+    linear = linear;
+    live = flv-unit;
+    unalias = fvu-unit;
+    outerUnalias = fvu-unit;
+    noLoans = noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans fe-bool =
+  record {
+    trace = bts-nil;
+    wellFormed = wf;
+    consistent = ctxCons;
+    outerConsistent = outerCons;
+    disjoint = disjoint;
+    linear = linear;
+    live = flv-bool;
+    unalias = fvu-bool;
+    outerUnalias = fvu-bool;
+    noLoans = noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans fe-int =
+  record {
+    trace = bts-nil;
+    wellFormed = wf;
+    consistent = ctxCons;
+    outerConsistent = outerCons;
+    disjoint = disjoint;
+    linear = linear;
+    live = flv-int;
+    unalias = fvu-int;
+    outerUnalias = fvu-int;
+    noLoans = noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
+  (fe-new notAllocated notDeleted) =
+  record {
+    trace = bts-allocate bts-nil;
+    wellFormed = tStateWellFormedAlloc wf notAllocated notDeleted;
+    consistent = fCtxConsistentAlloc ctxCons;
+    outerConsistent = fCtxConsistentAlloc outerCons;
+    disjoint = disjoint;
+    linear = linear;
+    live = flv-handle (mem-head, notDeleted);
+    unalias = fvu-handle (fCtxNoOwnedFresh ctxCons notAllocated);
+    outerUnalias = fvu-handle (fCtxNoOwnedFresh outerCons notAllocated);
+    noLoans = noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
+  (fe-var-copy at slotValue copyable) =
+  record {
+    trace = bts-nil;
+    wellFormed = wf;
+    consistent = ctxCons;
+    outerConsistent = outerCons;
+    disjoint = disjoint;
+    linear = linear;
+    live = fSlotValueLive ctxCons at slotValue;
+    unalias = fCopyableValueUnalias copyable slotValue;
+    outerUnalias = fCopyableValueUnalias copyable slotValue;
+    noLoans = noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
+  (fe-var-move at live) =
+  record {
+    trace = bts-nil;
+    wellFormed = wf;
+    consistent = fCtxConsistentSetMoved ctxCons at;
+    outerConsistent = outerCons;
+    disjoint = fCtxDisjointSetMoved disjoint at;
+    linear = fCtxLinearSetMoved linear at;
+    live = flv-handle live;
+    unalias = fvu-handle (fNoOwnedSetMovedOfLinear linear at);
+    outerUnalias = fvu-handle (fCtxDisjointNoOwned disjoint at);
+    noLoans = noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
+  (fe-let valueEval letBinding valueSlot bodyEval clean) =
+  let valueSafe = fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear
+    wf noLoans valueEval in
+  let bodyDisjoint = fCtxDisjointConsValue valueSafe.disjoint valueSafe.outerUnalias
+    valueSlot in
+  let bodyLinear = fCtxLinearConsValue valueSafe.linear valueSafe.unalias valueSlot in
+  let bodyCtx = fCtxConsistentCons valueSafe.consistent valueSafe.live valueSafe.noLoans
+    valueSlot in
+  let bodySafe = fEvalSafeFrame bodyCtx valueSafe.outerConsistent bodyDisjoint bodyLinear
+    outerLinear valueSafe.wellFormed valueSafe.noLoans bodyEval in
+  let cleanTrace = fLetCleanTraceSafe clean in
+  let cleanWf = fLetCleanPreservesWellFormed bodySafe.wellFormed clean in
+  let cleanLive = fLetCleanPreservesLive clean bodySafe.live in
+  record {
+    trace = borrowTraceSafeAppend valueSafe.trace
+      (borrowTraceSafeAppend bodySafe.trace cleanTrace);
+    wellFormed = cleanWf;
+    consistent = fLetCleanTailConsistent bodySafe.consistent bodySafe.linear clean;
+    outerConsistent = fLetCleanOuterConsistent bodySafe.outerConsistent bodySafe.disjoint
+      clean;
+    disjoint = fCtxDisjointTailRight bodySafe.disjoint;
+    linear = fCtxLinearTail bodySafe.linear;
+    live = cleanLive;
+    unalias = fValueUnaliasTail bodySafe.unalias;
+    outerUnalias = bodySafe.outerUnalias;
+    noLoans = idTrans (idSym (fLetCleanActive clean)) bodySafe.noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
+  (fe-if-true condEval thenEval) =
+  let condSafe = fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear
+    wf noLoans condEval in
+  let thenSafe = fEvalSafeFrame condSafe.consistent condSafe.outerConsistent
+    condSafe.disjoint condSafe.linear outerLinear condSafe.wellFormed condSafe.noLoans
+    thenEval in
+  record {
+    trace = borrowTraceSafeAppend condSafe.trace thenSafe.trace;
+    wellFormed = thenSafe.wellFormed;
+    consistent = thenSafe.consistent;
+    outerConsistent = thenSafe.outerConsistent;
+    disjoint = thenSafe.disjoint;
+    linear = thenSafe.linear;
+    live = thenSafe.live;
+    unalias = thenSafe.unalias;
+    outerUnalias = thenSafe.outerUnalias;
+    noLoans = thenSafe.noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
+  (fe-if-false condEval elseEval) =
+  let condSafe = fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear
+    wf noLoans condEval in
+  let elseSafe = fEvalSafeFrame condSafe.consistent condSafe.outerConsistent
+    condSafe.disjoint condSafe.linear outerLinear condSafe.wellFormed condSafe.noLoans
+    elseEval in
+  record {
+    trace = borrowTraceSafeAppend condSafe.trace elseSafe.trace;
+    wellFormed = elseSafe.wellFormed;
+    consistent = elseSafe.consistent;
+    outerConsistent = elseSafe.outerConsistent;
+    disjoint = elseSafe.disjoint;
+    linear = elseSafe.linear;
+    live = elseSafe.live;
+    unalias = elseSafe.unalias;
+    outerUnalias = elseSafe.outerUnalias;
+    noLoans = elseSafe.noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
+  (fe-move at live) =
+  record {
+    trace = bts-nil;
+    wellFormed = wf;
+    consistent = fCtxConsistentSetMoved ctxCons at;
+    outerConsistent = outerCons;
+    disjoint = fCtxDisjointSetMoved disjoint at;
+    linear = fCtxLinearSetMoved linear at;
+    live = flv-handle live;
+    unalias = fvu-handle (fNoOwnedSetMovedOfLinear linear at);
+    outerUnalias = fvu-handle (fCtxDisjointNoOwned disjoint at);
+    noLoans = noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
+  (fe-delete at live noLoan) =
+  record {
+    trace = bts-delete live.0 live.1 noLoan bts-nil;
+    wellFormed = tStateWellFormedDelete live wf;
+    consistent = fCtxConsistentSetDeleted ctxCons linear at;
+    outerConsistent = fCtxConsistentDeleteNotOwned outerCons
+      (fCtxDisjointNoOwned disjoint at);
+    disjoint = fCtxDisjointSetDeleted disjoint at;
+    linear = fCtxLinearSetDeleted linear at;
+    live = flv-unit;
+    unalias = fvu-unit;
+    outerUnalias = fvu-unit;
+    noLoans = noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans fe-lambda =
+  record {
+    trace = bts-nil;
+    wellFormed = wf;
+    consistent = ctxCons;
+    outerConsistent = outerCons;
+    disjoint = disjoint;
+    linear = linear;
+    live = flv-function;
+    unalias = fvu-function;
+    outerUnalias = fvu-function;
+    noLoans = noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
+  (fe-apply baseArg funcEval argumentEval bodyTyped resultEq evalFuncTyped
+    argumentType letBinding valueSlot bodyEval clean) =
+  let funcSafe = fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear
+    wf noLoans funcEval in
+  let argSafe = fEvalSafeFrame funcSafe.consistent funcSafe.outerConsistent
+    funcSafe.disjoint funcSafe.linear outerLinear funcSafe.wellFormed funcSafe.noLoans
+    argumentEval in
+  let bodyCtx = fCtxConsistentCons fcc-nil argSafe.live argSafe.noLoans valueSlot in
+  let bodyLinear = fCtxLinearSingleton valueSlot in
+  let bodyDisjointOuter = fCtxDisjointSingleton argSafe.outerUnalias valueSlot in
+  let bodyDisjointCaller = fCtxDisjointSingleton argSafe.unalias valueSlot in
+  let bodySafeOuter = fEvalSafeFrame bodyCtx argSafe.outerConsistent bodyDisjointOuter
+    bodyLinear outerLinear argSafe.wellFormed argSafe.noLoans bodyEval in
+  let bodySafeCaller = fEvalSafeFrame bodyCtx argSafe.consistent bodyDisjointCaller
+    bodyLinear argSafe.linear argSafe.wellFormed argSafe.noLoans bodyEval in
+  let cleanTrace = fLetCleanTraceSafe clean in
+  let cleanWf = fLetCleanPreservesWellFormed bodySafeOuter.wellFormed clean in
+  let cleanLive = fLetCleanPreservesLive clean bodySafeOuter.live in
+  record {
+    trace = borrowTraceSafeAppend funcSafe.trace
+      (borrowTraceSafeAppend argSafe.trace
+        (borrowTraceSafeAppend bodySafeOuter.trace cleanTrace));
+    wellFormed = cleanWf;
+    consistent = fLetCleanOuterConsistent bodySafeCaller.outerConsistent
+      bodySafeCaller.disjoint clean;
+    outerConsistent = fLetCleanOuterConsistent bodySafeOuter.outerConsistent
+      bodySafeOuter.disjoint clean;
+    disjoint = argSafe.disjoint;
+    linear = argSafe.linear;
+    live = cleanLive;
+    unalias = bodySafeCaller.outerUnalias;
+    outerUnalias = bodySafeOuter.outerUnalias;
+    noLoans = idTrans (idSym (fLetCleanActive clean)) bodySafeOuter.noLoans;
+  }
+
+fEvalSafe :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {ty : FType} {state final : BState} {events : List BEvent} {value : FValue} →
+  FHasType bindings expr ty → FCtxMatches bindings ctx → FCtxConsistent ctx state →
+  FCtxLinear ctx → TStateWellFormed state → Id (List Loan) state.active nil →
+  FEval bindings ctx expr state events ctx' value final →
+  FResourceReport state events nil ctx' value final × FValueHasType value ty
+fEvalSafe typed matches ctxCons linear wf noLoans evaluated =
+  (fEvalSafeFrame ctxCons fcc-nil fcd-nil-left linear fcl-nil wf noLoans evaluated,
+    fEvalTypeSound typed matches evaluated)
 
 fArgumentUseBSound :
   {ty : FType} {expr : FExpr} →
@@ -16029,7 +16674,7 @@ m229IdentitySafe :
     FValueHasType (fv-int 42) ft-int
 m229IdentitySafe =
   fEvalSafe m228IdentityTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
-    no-active-loans-nil m228IdentityEval
+    Prim.refl m228IdentityEval
 
 m229ConsumeSafe :
   FResourceReport bInitial
@@ -16038,7 +16683,7 @@ m229ConsumeSafe :
     nil nil fv-unit btState2 × FValueHasType fv-unit ft-unit
 m229ConsumeSafe =
   fEvalSafe m228ConsumeTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
-    no-active-loans-nil m228ConsumeEval
+    Prim.refl m228ConsumeEval
 
 m229NestedCallSafe :
   FResourceReport bInitial
@@ -16046,4 +16691,39 @@ m229NestedCallSafe :
     nil nil (fv-handle zero) btState1 × FValueHasType (fv-handle zero) ft-handle
 m229NestedCallSafe =
   fEvalSafe m228NestedCallTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
-    no-active-loans-nil m228NestedCallEval
+    Prim.refl m228NestedCallEval
+
+m229LetFunctionSafe :
+  FResourceReport bInitial nil nil nil (fv-int 7) bInitial ×
+    FValueHasType (fv-int 7) ft-int
+m229LetFunctionSafe =
+  fEvalSafe m228LetFunctionTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
+    Prim.refl m228LetFunctionEval
+
+m229ReturnHandleSafe :
+  FResourceReport bInitial
+    (cons (resource-event (ev-allocate zero)) nil)
+    nil nil (fv-handle zero) btState1 × FValueHasType (fv-handle zero) ft-handle
+m229ReturnHandleSafe =
+  fEvalSafe m228ReturnHandleTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
+    Prim.refl m228ReturnHandleEval
+
+m229DeleteHandleSafe :
+  FResourceReport bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-delete zero)) nil))
+    nil nil fv-unit btState2 × FValueHasType fv-unit ft-unit
+m229DeleteHandleSafe =
+  fEvalSafe m228DeleteHandleTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
+    Prim.refl m228DeleteHandleEval
+
+m229DifferentHandleSafe :
+  FResourceReport bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-allocate (suc zero)))
+        (cons (resource-event (ev-drop zero)) nil)))
+    nil nil (fv-handle (suc zero)) m228TwoAllocDropZero ×
+    FValueHasType (fv-handle (suc zero)) ft-handle
+m229DifferentHandleSafe =
+  fEvalSafe m228DifferentHandleTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
+    Prim.refl m228DifferentHandleEval
