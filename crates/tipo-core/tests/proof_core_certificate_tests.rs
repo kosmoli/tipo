@@ -1,11 +1,8 @@
-use tipo_core::proof_core::{
-    run, ProofConfig, ProofExpr, ProofState, ProofType, ProofValue,
-};
+use tipo_core::proof_core::{run, ProofConfig, ProofExpr, ProofState, ProofType, ProofValue};
 use tipo_core::proof_core_certificate::{
     check_proof_core_certificate, check_proof_core_certificate_source,
-    emit_proof_core_certificate_source, proof_core_certificate_from_run,
-    ProofCoreCertificate, ProofCoreCertificateError, PROOF_CORE_CERTIFICATE_VERSION,
-    PROOF_CORE_CERTIFICATE_THEOREM,
+    emit_proof_core_certificate_source, proof_core_certificate_from_run, ProofCoreCertificate,
+    ProofCoreCertificateError, PROOF_CORE_CERTIFICATE_THEOREM, PROOF_CORE_CERTIFICATE_VERSION,
 };
 use tipo_core::{ResourceId, TraceEvent};
 
@@ -55,7 +52,11 @@ fn borrow_certificate() -> ProofCoreCertificate {
 
 #[test]
 fn unit_delete_and_borrow_certificates_are_accepted() {
-    for certificate in [unit_certificate(), delete_certificate(), borrow_certificate()] {
+    for certificate in [
+        unit_certificate(),
+        delete_certificate(),
+        borrow_certificate(),
+    ] {
         assert_eq!(certificate.version, PROOF_CORE_CERTIFICATE_VERSION);
         let report = check_proof_core_certificate(&certificate).unwrap();
         assert_eq!(report.step_count, certificate.run.step_events.len());
@@ -78,7 +79,10 @@ fn certificate_rejects_wrong_version_and_malformed_record_shapes() {
     certificate.version = 2;
     assert!(matches!(
         check_proof_core_certificate(&certificate),
-        Err(ProofCoreCertificateError::VersionMismatch { expected: 1, found: 2 })
+        Err(ProofCoreCertificateError::VersionMismatch {
+            expected: 1,
+            found: 2
+        })
     ));
 
     let mut certificate = unit_certificate();
@@ -93,7 +97,10 @@ fn certificate_rejects_wrong_version_and_malformed_record_shapes() {
     certificate.run.step_events.clear();
     assert!(matches!(
         check_proof_core_certificate(&certificate),
-        Err(ProofCoreCertificateError::ShapeMismatch { steps: 2, step_events: 0 })
+        Err(ProofCoreCertificateError::ShapeMismatch {
+            steps: 2,
+            step_events: 0
+        })
     ));
 }
 
@@ -120,7 +127,10 @@ fn certificate_rejects_wrong_endpoints_and_flattened_events() {
     ));
 
     let mut certificate = unit_certificate();
-    certificate.commitment.events.push(TraceEvent::Allocate(ResourceId(0)));
+    certificate
+        .commitment
+        .events
+        .push(TraceEvent::Allocate(ResourceId(0)));
     assert!(matches!(
         check_proof_core_certificate(&certificate),
         Err(ProofCoreCertificateError::FlattenedEventsMismatch)
@@ -131,7 +141,10 @@ fn certificate_rejects_wrong_endpoints_and_flattened_events() {
 fn certificate_rejects_forged_steps_and_extra_terminal_steps() {
     let mut certificate = unit_certificate();
     certificate.run.step_events[0].push(TraceEvent::Allocate(ResourceId(0)));
-    certificate.commitment.events.push(TraceEvent::Allocate(ResourceId(0)));
+    certificate
+        .commitment
+        .events
+        .push(TraceEvent::Allocate(ResourceId(0)));
     assert!(matches!(
         check_proof_core_certificate(&certificate),
         Err(ProofCoreCertificateError::StepMismatch { index: 0, .. })
@@ -158,7 +171,10 @@ fn certificate_rejects_ill_typed_input_and_unsupported_events() {
     ));
 
     let mut certificate = unit_certificate();
-    certificate.commitment.events.push(TraceEvent::Move(ResourceId(0)));
+    certificate
+        .commitment
+        .events
+        .push(TraceEvent::Move(ResourceId(0)));
     certificate.run.step_events[0].push(TraceEvent::Move(ResourceId(0)));
     assert!(matches!(
         check_proof_core_certificate(&certificate),

@@ -172,7 +172,7 @@ pub(crate) fn render_state(state: &ProofState) -> String {
     )
 }
 
-fn render_event(event: &TraceEvent) -> Result<String, ProofCoreError> {
+pub(crate) fn render_event(event: &TraceEvent) -> Result<String, ProofCoreError> {
     match event {
         TraceEvent::Allocate(resource) => Ok(format!(
             "(resource-event (ev-allocate {}))",

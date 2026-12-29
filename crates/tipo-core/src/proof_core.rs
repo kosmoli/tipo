@@ -13,7 +13,7 @@ pub enum ProofType {
     Ref,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProofValue {
     Unit,
     Bool(bool),
@@ -33,7 +33,7 @@ pub enum ProofBinding {
     Borrowed,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProofSlot {
     Unit,
     Bool(bool),
@@ -68,13 +68,13 @@ pub enum ProofExpr {
     Read(usize),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProofLoan {
     pub resource: ResourceId,
     pub loan: LoanId,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProofState {
     pub next_id: u64,
     pub next_loan: u64,
@@ -102,7 +102,7 @@ impl ProofState {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProofCont {
     Let {
         ctx: Vec<ProofSlot>,
@@ -131,7 +131,7 @@ pub enum ProofCont {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProofConfig {
     Eval {
         ctx: Vec<ProofSlot>,

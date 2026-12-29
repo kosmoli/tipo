@@ -12243,7 +12243,945 @@ tCheckCertificateBadReadRejected :
 tCheckCertificateBadReadRejected h =
   tipoBadReadNoProofCoreSafety (tCheckCertificateCommittedSound h)
 
+-- M2.26 Rust-shaped certificate model and vector checker.
+data RProofCoreCommitment : Type 0 where
+  mk-r-proof-core-commitment :
+    TExpr → TType → List BEvent → TValue → BState → RProofCoreCommitment
+
+data RProofRunRecord : Type 0 where
+  mk-r-proof-run-record : List TConfig → List (List BEvent) → RProofRunRecord
+
+data RProofCoreCertificate : Type 0 where
+  mk-r-proof-core-certificate :
+    Nat → RProofCoreCommitment → RProofRunRecord → RProofCoreCertificate
+
+rExpr : RProofCoreCommitment → TExpr
+rExpr (mk-r-proof-core-commitment expr result events value final) = expr
+
+rResult : RProofCoreCommitment → TType
+rResult (mk-r-proof-core-commitment expr result events value final) = result
+
+rEvents : RProofCoreCommitment → List BEvent
+rEvents (mk-r-proof-core-commitment expr result events value final) = events
+
+rValue : RProofCoreCommitment → TValue
+rValue (mk-r-proof-core-commitment expr result events value final) = value
+
+rFinal : RProofCoreCommitment → BState
+rFinal (mk-r-proof-core-commitment expr result events value final) = final
+
+rSteps : RProofRunRecord → List TConfig
+rSteps (mk-r-proof-run-record steps stepEvents) = steps
+
+rStepEvents : RProofRunRecord → List (List BEvent)
+rStepEvents (mk-r-proof-run-record steps stepEvents) = stepEvents
+
+rRecordToRun : List TConfig → List (List BEvent) → TOption TRunRecord
+rRecordToRun nil nil = to-none
+rRecordToRun nil (cons events rest) = to-none
+rRecordToRun (cons config nil) nil = to-some (tr-init config)
+rRecordToRun (cons config nil) (cons events rest) = to-none
+rRecordToRun (cons config (cons after rest)) nil = to-none
+rRecordToRun (cons before (cons after rest)) (cons events restEvents) =
+  tOptionBind (rRecordToRun (cons after rest) restEvents)
+    (λ tail. to-some (tr-cons before events after tail))
+
+rVersionedCertificateToAnTT :
+  BBool → RProofCoreCommitment → RProofRunRecord → TOption ProofCoreCertificate
+rVersionedCertificateToAnTT b-false commitment run = to-none
+rVersionedCertificateToAnTT b-true commitment run =
+  tOptionBind (rRecordToRun (rSteps run) (rStepEvents run))
+    (λ runRecord.
+      to-some
+        (mk-proof-core-certificate
+          (mk-proof-core-commitment
+            (rExpr commitment) (rResult commitment) (rEvents commitment)
+            (rValue commitment) (rFinal commitment))
+          runRecord))
+
+rCertificateToAnTT : RProofCoreCertificate → TOption ProofCoreCertificate
+rCertificateToAnTT
+  (mk-r-proof-core-certificate version commitment run) =
+  rVersionedCertificateToAnTT (tNatEqB version (suc zero)) commitment run
+
+rFlattenEvents : List (List BEvent) → List BEvent
+rFlattenEvents nil = nil
+rFlattenEvents (cons events rest) = append BEvent events (rFlattenEvents rest)
+
+rCheckTransitionsB : List TConfig → List (List BEvent) → BBool
+rCheckTransitionsB (cons before nil) nil = b-true
+rCheckTransitionsB (cons before (cons after rest)) (cons events restEvents) =
+  tAndB (tStepMatchesB before events after)
+    (rCheckTransitionsB (cons after rest) restEvents)
+rCheckTransitionsB steps stepEvents = b-false
+
+rHeadConfig : List TConfig → TOption TConfig
+rHeadConfig nil = to-none
+rHeadConfig (cons config rest) = to-some config
+
+rLastConfig : List TConfig → TOption TConfig
+rLastConfig nil = to-none
+rLastConfig (cons config nil) = to-some config
+rLastConfig (cons config rest) = rLastConfig rest
+
+rHeadMatchesB : TOption TConfig → TConfig → BBool
+rHeadMatchesB to-none expected = b-false
+rHeadMatchesB (to-some actual) expected = tConfigEqB actual expected
+
+rInitialMatchesB : RProofCoreCommitment → List TConfig → BBool
+rInitialMatchesB commitment steps =
+  rHeadMatchesB (rHeadConfig steps) (pcInitial
+    (mk-proof-core-commitment
+      (rExpr commitment) (rResult commitment) (rEvents commitment)
+      (rValue commitment) (rFinal commitment)))
+
+rCurrentMatchesB : RProofCoreCommitment → List TConfig → BBool
+rCurrentMatchesB commitment steps =
+  rHeadMatchesB (rLastConfig steps) (pcTerminal
+    (mk-proof-core-commitment
+      (rExpr commitment) (rResult commitment) (rEvents commitment)
+      (rValue commitment) (rFinal commitment)))
+
+rCheckGateB : BBool → TOption ProofCoreCertificate → TOption ProofCoreCertificate
+rCheckGateB b-true converted = converted
+rCheckGateB b-false converted = to-none
+
+rCheckCertificate : RProofCoreCertificate → TOption ProofCoreCertificate
+rCheckCertificate
+  (mk-r-proof-core-certificate version commitment run) =
+  rCheckGateB
+    (tAndB (tNatEqB version (suc zero))
+      (tAndB (tInferCertB (rExpr commitment) (rResult commitment))
+        (tAndB (rInitialMatchesB commitment (rSteps run))
+          (tAndB (rCurrentMatchesB commitment (rSteps run))
+            (tAndB
+              (tEventsEqB (rFlattenEvents (rStepEvents run)) (rEvents commitment))
+              (rCheckTransitionsB (rSteps run) (rStepEvents run)))))))
+    (rCertificateToAnTT (mk-r-proof-core-certificate version commitment run))
+
+data CanonicalRun : TRunRecord → Type 0 where
+  canonical-init : {config : TConfig} → CanonicalRun (tr-init config)
+  canonical-cons :
+    {before after : TConfig} {events : List BEvent} {rest : TRunRecord} →
+    Id TConfig (tRunInitial rest) after → CanonicalRun rest →
+    CanonicalRun (tr-cons before events after rest)
+
+rStepsTail : TRunRecord → List TConfig
+rStepsTail (tr-init _) = nil
+rStepsTail (tr-cons _ _ next rest) = cons next (rStepsTail rest)
+
+rStepEventsTail : TRunRecord → List (List BEvent)
+rStepEventsTail (tr-init _) = nil
+rStepEventsTail (tr-cons _ events _ rest) = cons events (rStepEventsTail rest)
+
+rStepsFrom : TConfig → TRunRecord → List TConfig
+rStepsFrom current run = cons current (rStepsTail run)
+
+rStepEventsFrom : TConfig → TRunRecord → List (List BEvent)
+rStepEventsFrom current run = rStepEventsTail run
+
+rStepsOfRun : TRunRecord → List TConfig
+rStepsOfRun run = rStepsFrom (tRunInitial run) run
+
+rStepEventsOfRun : TRunRecord → List (List BEvent)
+rStepEventsOfRun run = rStepEventsFrom (tRunInitial run) run
+
+rCertificateOf : ProofCoreCertificate → RProofCoreCertificate
+rCertificateOf (mk-proof-core-certificate commitment run) =
+  mk-r-proof-core-certificate (suc zero)
+    (mk-r-proof-core-commitment
+      (pcExpr commitment) (pcResult commitment) (pcEvents commitment)
+      (pcValue commitment) (pcFinal commitment))
+    (mk-r-proof-run-record (rStepsOfRun run) (rStepEventsOfRun run))
+
+tNatEqBTrueIdOfEq :
+  {first second : Nat} → Id Nat first second → Id BBool (tNatEqB first second) b-true
+tNatEqBTrueIdOfEq Prim.refl = tNatEqBRefl
+
+tOptionConfigRespect :
+  {first second : TConfig} → Id TConfig first second →
+  Id (TOption TConfig) (to-some first) (to-some second)
+tOptionConfigRespect Prim.refl = Prim.refl
+
+tOptionProofCoreCertificateRespect :
+  {first second : ProofCoreCertificate} → Id ProofCoreCertificate first second →
+  Id (TOption ProofCoreCertificate) (to-some first) (to-some second)
+tOptionProofCoreCertificateRespect Prim.refl = Prim.refl
+
+tsOptionInj :
+  {A : Type 0} {first second : A} →
+  Id (TOption A) (to-some first) (to-some second) → Id A first second
+tsOptionInj Prim.refl = Prim.refl
+
+tSafeConfigRespect :
+  {first second : TConfig} → Id TConfig first second →
+  TSafeConfig first → TSafeConfig second
+tSafeConfigRespect Prim.refl safe = safe
+
+tIdSymm :
+  {A : Type 0} {first second : A} → Id A first second → Id A second first
+tIdSymm Prim.refl = Prim.refl
+
+rHeadConfigDefault : List TConfig → TConfig
+rHeadConfigDefault nil = tc-eval nil t-unit bInitial nil
+rHeadConfigDefault (cons config rest) = config
+
+rHeadConfigSafe :
+  {steps : List TConfig} {expr : TExpr} →
+  Id (TOption TConfig) (rHeadConfig steps)
+    (to-some (tc-eval nil expr bInitial nil)) →
+  TSafeConfig (rHeadConfigDefault steps)
+unfolding rHeadConfig rHeadConfigDefault
+rHeadConfigSafe {steps = nil} eq = elim eq [ ]
+rHeadConfigSafe {steps = cons config rest} eq =
+  tSafeConfigRespect (tIdSymm (tsOptionInj eq)) (tsafe-eval tInitialWellFormed)
+
+rHeadMatchesBSound :
+  {option : TOption TConfig} {expected : TConfig} →
+  Id BBool (rHeadMatchesB option expected) b-true →
+  Id (TOption TConfig) option (to-some expected)
+unfolding rHeadMatchesB
+rHeadMatchesBSound {option = to-none} h = elim h [ ]
+rHeadMatchesBSound {option = to-some actual} h =
+  tOptionConfigRespect (tConfigEqBSound h)
+
+rHeadMatchesBComplete :
+  {option : TOption TConfig} {expected : TConfig} →
+  Id (TOption TConfig) option (to-some expected) →
+  Id BBool (rHeadMatchesB option expected) b-true
+unfolding rHeadMatchesB
+rHeadMatchesBComplete {option = to-none} eq = elim eq [ ]
+rHeadMatchesBComplete {option = to-some actual} eq =
+  tConfigEqBTrueOfEq (tsOptionInj eq)
+
+data RTransitionsOK : List TConfig → List (List BEvent) → Type 0 where
+  r-transitions-one :
+    {config : TConfig} → RTransitionsOK (cons config nil) nil
+  r-transitions-cons :
+    {before after : TConfig} {events : List BEvent}
+    {rest : List TConfig} {restEvents : List (List BEvent)} →
+    TStep before events after → RTransitionsOK (cons after rest) restEvents →
+    RTransitionsOK (cons before (cons after rest)) (cons events restEvents)
+
+rCheckTransitionsBSound :
+  {steps : List TConfig} {stepEvents : List (List BEvent)} →
+  Id BBool (rCheckTransitionsB steps stepEvents) b-true → RTransitionsOK steps stepEvents
+unfolding rCheckTransitionsB
+rCheckTransitionsBSound {steps = cons config nil} {stepEvents = nil} h =
+  r-transitions-one
+rCheckTransitionsBSound
+  {steps = cons before (cons after rest)}
+  {stepEvents = cons events restEvents} h =
+  let parts = tAndBTrue h in
+  r-transitions-cons (tStepFSound (tStepMatchesBSound parts.0)) (rCheckTransitionsBSound parts.1)
+rCheckTransitionsBSound {steps = steps} {stepEvents = stepEvents} h = elim h [ ]
+
+rCheckTransitionsBComplete :
+  {steps : List TConfig} {stepEvents : List (List BEvent)} →
+  TSafeConfig (rHeadConfigDefault steps) → RTransitionsOK steps stepEvents →
+  Id BBool (rCheckTransitionsB steps stepEvents) b-true
+unfolding rCheckTransitionsB tAndB rHeadConfigDefault
+rCheckTransitionsBComplete safe r-transitions-one = Prim.refl
+rCheckTransitionsBComplete safe (r-transitions-cons step rest) =
+  tAndBRespect
+    (tStepMatchesBComplete (tStepFComplete step (tSafeConfigWellFormed safe)))
+    (rCheckTransitionsBComplete (tStepSafe safe step).1 rest)
+
+tIdTrans :
+  {A : Type 0} {first second third : A} → Id A first second → Id A second third →
+  Id A first third
+tIdTrans Prim.refl eq = eq
+
+rLastConfigDefault : List TConfig → TConfig
+rLastConfigDefault nil = tc-done nil tv-unit bInitial nil
+rLastConfigDefault (cons config nil) = config
+rLastConfigDefault (cons config rest) = rLastConfigDefault rest
+
+rHeadConfigMatchesDefault :
+  {steps : List TConfig} {stepEvents : List (List BEvent)} →
+  RTransitionsOK steps stepEvents →
+  Id (TOption TConfig) (rHeadConfig steps) (to-some (rHeadConfigDefault steps))
+unfolding rHeadConfig rHeadConfigDefault
+rHeadConfigMatchesDefault r-transitions-one = Prim.refl
+rHeadConfigMatchesDefault (r-transitions-cons step rest) = Prim.refl
+
+rLastConfigMatchesDefault :
+  {steps : List TConfig} {stepEvents : List (List BEvent)} →
+  RTransitionsOK steps stepEvents →
+  Id (TOption TConfig) (rLastConfig steps) (to-some (rLastConfigDefault steps))
+unfolding rLastConfig rLastConfigDefault
+rLastConfigMatchesDefault r-transitions-one = Prim.refl
+rLastConfigMatchesDefault (r-transitions-cons step rest) =
+  rLastConfigMatchesDefault rest
+
+data RProofCoreCertificateOK :
+  RProofCoreCertificate → ProofCoreCertificate → Type 0 where
+  r-proof-core-certificate-ok :
+    {version : Nat} {commitment : RProofCoreCommitment} {run : RProofRunRecord}
+    {antt : ProofCoreCertificate} →
+    Id Nat version (suc zero) →
+    THasType nil (rExpr commitment) (rResult commitment) →
+    Id TConfig (rHeadConfigDefault (rSteps run))
+      (pcInitial
+        (mk-proof-core-commitment
+          (rExpr commitment) (rResult commitment) (rEvents commitment)
+          (rValue commitment) (rFinal commitment))) →
+    Id TConfig (rLastConfigDefault (rSteps run))
+      (pcTerminal
+        (mk-proof-core-commitment
+          (rExpr commitment) (rResult commitment) (rEvents commitment)
+          (rValue commitment) (rFinal commitment))) →
+    Id (List BEvent) (rFlattenEvents (rStepEvents run)) (rEvents commitment) →
+    RTransitionsOK (rSteps run) (rStepEvents run) →
+    Id (TOption ProofCoreCertificate)
+      (rCertificateToAnTT (mk-r-proof-core-certificate version commitment run))
+      (to-some antt) →
+    RProofCoreCertificateOK (mk-r-proof-core-certificate version commitment run) antt
+
+rCheckGateBSound :
+  {gates : BBool} {converted : TOption ProofCoreCertificate}
+  {antt : ProofCoreCertificate} →
+  Id (TOption ProofCoreCertificate) (rCheckGateB gates converted) (to-some antt) →
+  Id BBool gates b-true × Id (TOption ProofCoreCertificate) converted (to-some antt)
+unfolding rCheckGateB
+rCheckGateBSound {gates = b-true} h = (Prim.refl, h)
+rCheckGateBSound {gates = b-false} h = elim h [ ]
+
+rCheckGateBComplete :
+  {gates : BBool} {converted : TOption ProofCoreCertificate}
+  {antt : ProofCoreCertificate} →
+  Id BBool gates b-true → Id (TOption ProofCoreCertificate) converted (to-some antt) →
+  Id (TOption ProofCoreCertificate) (rCheckGateB gates converted) (to-some antt)
+unfolding rCheckGateB
+rCheckGateBComplete {gates = b-true} gatesEq convertedEq = convertedEq
+rCheckGateBComplete {gates = b-false} gatesEq convertedEq = elim gatesEq [ ]
+
+rCheckCertificateSoundRel :
+  {certificate : RProofCoreCertificate} {antt : ProofCoreCertificate} →
+  Id (TOption ProofCoreCertificate) (rCheckCertificate certificate) (to-some antt) →
+  RProofCoreCertificateOK certificate antt
+unfolding rCheckCertificate rHeadMatchesB rInitialMatchesB rLastConfig rCurrentMatchesB
+rCheckCertificateSoundRel
+  {certificate = mk-r-proof-core-certificate version commitment run} h =
+  let gateParts = rCheckGateBSound h in
+  let one = tAndBTrue gateParts.0 in
+  let two = tAndBTrue one.1 in
+  let three = tAndBTrue two.1 in
+  let four = tAndBTrue three.1 in
+  let five = tAndBTrue four.1 in
+  r-proof-core-certificate-ok
+    (tNatEqBTrueId one.0)
+    (tInferCertBSound two.0)
+    (tsOptionInj
+      (tIdTrans (tIdSymm (rHeadConfigMatchesDefault (rCheckTransitionsBSound five.1)))
+        (rHeadMatchesBSound three.0)))
+    (tsOptionInj
+      (tIdTrans (tIdSymm (rLastConfigMatchesDefault (rCheckTransitionsBSound five.1)))
+        (rHeadMatchesBSound four.0)))
+    (tEventsEqBSound five.0)
+    (rCheckTransitionsBSound five.1)
+    gateParts.1
+
+rCheckCertificateCompleteRel :
+  {certificate : RProofCoreCertificate} {antt : ProofCoreCertificate} →
+  RProofCoreCertificateOK certificate antt →
+  Id (TOption ProofCoreCertificate) (rCheckCertificate certificate) (to-some antt)
+unfolding rCheckCertificate pcInitial tAndB rInitialMatchesB rHeadMatchesB
+  rCurrentMatchesB rLastConfig
+rCheckCertificateCompleteRel
+  (r-proof-core-certificate-ok {version = version} {commitment = commitment}
+    {run = run} {antt = antt}
+    versionEq typed initialEq currentEq eventsEq
+    transitions converted) =
+  rCheckGateBComplete
+    (tAndBRespect (tNatEqBTrueIdOfEq {first = version} {second = suc zero} versionEq)
+      (tAndBRespect (tInferCertBComplete typed)
+        (tAndBRespect (rHeadMatchesBComplete
+          (tIdTrans (rHeadConfigMatchesDefault transitions)
+            (tOptionConfigRespect initialEq)))
+          (tAndBRespect (rHeadMatchesBComplete
+            (tIdTrans (rLastConfigMatchesDefault transitions)
+              (tOptionConfigRespect currentEq)))
+            (tAndBRespect (tEventsEqBTrueOfEq eventsEq)
+              (rCheckTransitionsBComplete
+                (rHeadConfigSafe
+                  (tIdTrans (rHeadConfigMatchesDefault transitions)
+                    (tOptionConfigRespect initialEq)))
+                transitions))))))
+    converted
+
+tsProofCoreCertificateInj :
+  {firstCommitment secondCommitment : ProofCoreCommitment}
+  {firstRun secondRun : TRunRecord} →
+  Id ProofCoreCertificate
+    (mk-proof-core-certificate firstCommitment firstRun)
+    (mk-proof-core-certificate secondCommitment secondRun) →
+  Id ProofCoreCommitment firstCommitment secondCommitment ×
+  Id TRunRecord firstRun secondRun
+tsProofCoreCertificateInj Prim.refl = (Prim.refl, Prim.refl)
+
+record OptionBindSomeWitness
+  (A B : Type 0) (option : TOption A)
+  (next : A → TOption B) (value : B) : Type 0 where
+  witness : A
+  optionEq : Id (TOption A) option (to-some witness)
+  nextEq : Id (TOption B) (next witness) (to-some value)
+
+tOptionBindSomeWitness :
+  {A B : Type 0} {option : TOption A} {next : A → TOption B} {value : B} →
+  Id (TOption B) (tOptionBind option next) (to-some value) →
+  OptionBindSomeWitness A B option next value
+unfolding tOptionBind
+tOptionBindSomeWitness {option = to-none} h = elim h [ ]
+tOptionBindSomeWitness {option = to-some witness} h =
+  record { witness = witness; optionEq = Prim.refl; nextEq = h }
+
+tOptionBindRespect :
+  {A B : Type 0} {first second : TOption A}
+  {firstNext secondNext : A → TOption B} →
+  Id (TOption A) first second →
+  ((value : A) → Id (TOption B) (firstNext value) (secondNext value)) →
+  Id (TOption B) (tOptionBind first firstNext) (tOptionBind second secondNext)
+unfolding tOptionBind
+tOptionBindRespect {first = to-none} Prim.refl nextEq = Prim.refl
+tOptionBindRespect {first = to-some value} Prim.refl nextEq = nextEq value
+
+rStepsFromListRespect :
+  {first second : TConfig} {run : TRunRecord} → Id TConfig first second →
+  Id (List TConfig) (rStepsFrom first run) (rStepsFrom second run)
+rStepsFromListRespect Prim.refl = Prim.refl
+
+rStepsFromRespect :
+  {first second : TConfig} {run : TRunRecord} → Id TConfig first second →
+  RTransitionsOK (rStepsFrom first run) (rStepEventsFrom first run) →
+  RTransitionsOK (rStepsFrom second run) (rStepEventsFrom second run)
+rStepsFromRespect Prim.refl transitions = transitions
+
+rTransitionsConsFrom :
+  {before mid : TConfig} {events : List BEvent} {run : TRunRecord} →
+  TStep before events mid →
+  RTransitionsOK (rStepsFrom mid run) (rStepEventsFrom mid run) →
+  RTransitionsOK (cons before (rStepsFrom mid run))
+    (cons events (rStepEventsFrom mid run))
+unfolding rStepsFrom rStepEventsFrom
+rTransitionsConsFrom {run = tr-init rest} step transitions =
+  r-transitions-cons step transitions
+rTransitionsConsFrom {run = tr-cons first firstEvents next tail} step transitions =
+  r-transitions-cons step transitions
+
+rTransitionsOKOfComputed :
+  {before final : TConfig} {run : TRunRecord} →
+  TComputedRecordedSteps before final run →
+  RTransitionsOK (rStepsFrom before run) (rStepEventsFrom before run)
+unfolding rStepsFrom rStepEventsFrom rStepsTail rStepEventsTail
+rTransitionsOKOfComputed tcrs-nil = r-transitions-one
+rTransitionsOKOfComputed
+  (tcrs-cons {before = before} {mid = mid} {events = events} {tail = tail} step rest) =
+  rTransitionsConsFrom (tStepFSound step) (rTransitionsOKOfComputed rest)
+
+rTransitionsOKOfComputedRun :
+  {before final : TConfig} {run : TRunRecord} →
+  Id TConfig before (tRunInitial run) → TComputedRecordedSteps before final run →
+  RTransitionsOK (rStepsOfRun run) (rStepEventsOfRun run)
+unfolding rStepsOfRun rStepEventsOfRun
+rTransitionsOKOfComputedRun initialEq computed =
+  rStepsFromRespect initialEq (rTransitionsOKOfComputed computed)
+
+tRunInitialRespect :
+  {first second : TRunRecord} → Id TRunRecord first second →
+  Id TConfig (tRunInitial first) (tRunInitial second)
+tRunInitialRespect Prim.refl = Prim.refl
+
+tRunCurrentRespect :
+  {first second : TRunRecord} → Id TRunRecord first second →
+  Id TConfig (tRunCurrent first) (tRunCurrent second)
+tRunCurrentRespect Prim.refl = Prim.refl
+
+tRunEventsRespect :
+  {first second : TRunRecord} → Id TRunRecord first second →
+  Id (List BEvent) (tRunEvents first) (tRunEvents second)
+tRunEventsRespect Prim.refl = Prim.refl
+
+rRecordToRunInitialSome :
+  {before : TConfig} {rest : List TConfig} {stepEvents : List (List BEvent)}
+  {run : TRunRecord} →
+  Id (TOption TRunRecord) (rRecordToRun (cons before rest) stepEvents) (to-some run) →
+  Id TConfig (tRunInitial run) before
+unfolding rRecordToRun tOptionBind tRunInitial
+rRecordToRunInitialSome {rest = nil} {stepEvents = nil} h =
+  tRunInitialRespect (tIdSymm (tsOptionInj h))
+rRecordToRunInitialSome {rest = nil} {stepEvents = cons events restEvents} h = elim h [ ]
+rRecordToRunInitialSome {rest = cons after tail} {stepEvents = nil} h = elim h [ ]
+rRecordToRunInitialSome {before = before} {rest = cons after tail}
+  {stepEvents = cons events restEvents} {run = run} h =
+  let inverted =
+    tOptionBindSomeWitness
+      {A = TRunRecord}
+      {option = rRecordToRun (cons after tail) restEvents}
+      {next = λ tailRun. to-some (tr-cons before events after tailRun)}
+      {value = run} h in
+  tRunInitialRespect (tIdSymm (tsOptionInj inverted.nextEq))
+
+tComputedRecordedStepsRunRespect :
+  {first second : TRunRecord} {before final : TConfig} →
+  Id TRunRecord first second → TComputedRecordedSteps before final first →
+  TComputedRecordedSteps before final second
+tComputedRecordedStepsRunRespect Prim.refl recorded = recorded
+
+rRecordToRunComputed :
+  {result : TType} {steps : List TConfig}
+  {stepEvents : List (List BEvent)} {run : TRunRecord} →
+  TConfigHasType (rHeadConfigDefault steps) result →
+  TSafeConfig (rHeadConfigDefault steps) →
+  RTransitionsOK steps stepEvents →
+  Id (TOption TRunRecord) (rRecordToRun steps stepEvents) (to-some run) →
+  TComputedRecordedSteps (tRunInitial run) (tRunCurrent run) run
+unfolding rRecordToRun tOptionBind tRunInitial tRunCurrent rHeadConfigDefault
+  tOptionBindSomeWitness
+rRecordToRunComputed typed safe r-transitions-one Prim.refl = tcrs-nil
+rRecordToRunComputed typed safe
+  (r-transitions-cons {before = before} {after = after} {events = events}
+    {rest = rest} {restEvents = restEvents} step tail) h =
+  let inverted = tOptionBindSomeWitness h in
+  let runEq = tsOptionInj inverted.nextEq in
+  let tailComputed =
+    rRecordToRunComputed (tStepPreservesType typed step)
+      (tStepSafe safe step).1 tail inverted.optionEq in
+  let tailInitialEq =
+    rRecordToRunInitialSome {before = after} {rest = rest}
+      {stepEvents = restEvents} {run = inverted.witness} inverted.optionEq in
+  tComputedRecordedStepsRespect (tRunInitialRespect runEq) (tRunCurrentRespect runEq)
+    (tComputedRecordedStepsRunRespect runEq
+      (tcrs-cons (tStepFComplete step (tSafeConfigWellFormed safe))
+        (tComputedRecordedStepsRespect tailInitialEq Prim.refl tailComputed)))
+
+record RustToAnTTWitness
+  (converted : TOption TRunRecord) (rustCommitment : RProofCoreCommitment)
+  (anttCommitment : ProofCoreCommitment) (anttRun : TRunRecord) : Type 0 where
+  run : TRunRecord
+  optionEq : Id (TOption TRunRecord) converted (to-some run)
+  commitmentEq :
+    Id ProofCoreCommitment
+      (mk-proof-core-commitment
+        (rExpr rustCommitment) (rResult rustCommitment) (rEvents rustCommitment)
+        (rValue rustCommitment) (rFinal rustCommitment))
+      anttCommitment
+  runEq : Id TRunRecord run anttRun
+
+tOptionBindSomeNormalize :
+  {A B : Type 0} {value : A} {next : A → TOption B} {result : B} →
+  Id (TOption B) (tOptionBind (to-some value) next) (to-some result) →
+  Id (TOption B) (next value) (to-some result)
+unfolding tOptionBind
+tOptionBindSomeNormalize h = h
+
+rTrueCertificateToAnTTInj :
+  {converted : TOption TRunRecord} {rustCommitment : RProofCoreCommitment}
+  {anttCommitment : ProofCoreCommitment} {anttRun : TRunRecord} →
+  Id (TOption ProofCoreCertificate)
+    (tOptionBind converted
+      (λ run.
+        to-some
+          (mk-proof-core-certificate
+            (mk-proof-core-commitment
+              (rExpr rustCommitment) (rResult rustCommitment) (rEvents rustCommitment)
+              (rValue rustCommitment) (rFinal rustCommitment))
+            run)))
+    (to-some (mk-proof-core-certificate anttCommitment anttRun)) →
+  RustToAnTTWitness converted rustCommitment anttCommitment anttRun
+unfolding tOptionBind
+rTrueCertificateToAnTTInj {converted = to-none} h = elim h [ ]
+rTrueCertificateToAnTTInj {converted = to-some run}
+  {rustCommitment = rustCommitment} {anttCommitment = anttCommitment}
+  {anttRun = anttRun} h =
+  let parts =
+    tsProofCoreCertificateInj
+      (tsOptionInj
+        (tOptionBindSomeNormalize
+          {value = run}
+          {next = λ tail.
+            to-some
+              (mk-proof-core-certificate
+                (mk-proof-core-commitment
+                  (rExpr rustCommitment) (rResult rustCommitment) (rEvents rustCommitment)
+                  (rValue rustCommitment) (rFinal rustCommitment))
+                tail)}
+          {result = mk-proof-core-certificate anttCommitment anttRun} h)) in
+  record {
+    run = run;
+    optionEq = Prim.refl;
+    commitmentEq = parts.0;
+    runEq = parts.1
+  }
+
+rVersionedCertificateToAnTTInj :
+  {versionOk : BBool} {rustCommitment : RProofCoreCommitment} {rustRun : RProofRunRecord}
+  {anttCommitment : ProofCoreCommitment} {anttRun : TRunRecord} →
+  Id (TOption ProofCoreCertificate)
+    (rVersionedCertificateToAnTT versionOk rustCommitment rustRun)
+    (to-some (mk-proof-core-certificate anttCommitment anttRun)) →
+  Id BBool versionOk b-true ×
+  RustToAnTTWitness (rRecordToRun (rSteps rustRun) (rStepEvents rustRun))
+    rustCommitment anttCommitment anttRun
+unfolding rVersionedCertificateToAnTT
+rVersionedCertificateToAnTTInj {versionOk = b-false} h = elim h [ ]
+rVersionedCertificateToAnTTInj {versionOk = b-true} h =
+  (Prim.refl, rTrueCertificateToAnTTInj h)
+
+record CertificateToAnTTWitness
+  (version : Nat) (rustCommitment : RProofCoreCommitment) (rustRun : RProofRunRecord)
+  (anttCommitment : ProofCoreCommitment) (anttRun : TRunRecord) : Type 0 where
+  versionEq : Id Nat version (suc zero)
+  converted :
+    RustToAnTTWitness (rRecordToRun (rSteps rustRun) (rStepEvents rustRun))
+      rustCommitment anttCommitment anttRun
+
+rCertificateToAnTTInj :
+  {version : Nat} {rustCommitment : RProofCoreCommitment} {rustRun : RProofRunRecord}
+  {anttCommitment : ProofCoreCommitment} {anttRun : TRunRecord} →
+  Id (TOption ProofCoreCertificate)
+    (rCertificateToAnTT (mk-r-proof-core-certificate version rustCommitment rustRun))
+    (to-some (mk-proof-core-certificate anttCommitment anttRun)) →
+  CertificateToAnTTWitness version rustCommitment rustRun anttCommitment anttRun
+unfolding rCertificateToAnTT
+rCertificateToAnTTInj h =
+  let parts = rVersionedCertificateToAnTTInj h in
+  record { versionEq = tNatEqBTrueId parts.0; converted = parts.1 }
+
+rRecordToRunInitialDefault :
+  {steps : List TConfig} {stepEvents : List (List BEvent)} {run : TRunRecord} →
+  RTransitionsOK steps stepEvents →
+  Id (TOption TRunRecord) (rRecordToRun steps stepEvents) (to-some run) →
+  Id TConfig (tRunInitial run) (rHeadConfigDefault steps)
+unfolding rRecordToRun tOptionBind tRunInitial rHeadConfigDefault
+rRecordToRunInitialDefault r-transitions-one Prim.refl = Prim.refl
+rRecordToRunInitialDefault
+  {steps = cons before (cons after rest)}
+  {stepEvents = cons events restEvents} {run = run}
+  (r-transitions-cons step tail) h =
+  let inverted =
+    tOptionBindSomeWitness
+      {A = TRunRecord}
+      {option = rRecordToRun (cons after rest) restEvents}
+      {next = λ tailRun. to-some (tr-cons before events after tailRun)}
+      {value = run} h in
+  tIdSymm (tRunInitialRespect (tsOptionInj inverted.nextEq))
+
+rRecordToRunCurrentSome :
+  {steps : List TConfig} {stepEvents : List (List BEvent)} {run : TRunRecord} →
+  RTransitionsOK steps stepEvents →
+  Id (TOption TRunRecord) (rRecordToRun steps stepEvents) (to-some run) →
+  Id (TOption TConfig) (rLastConfig steps) (to-some (tRunCurrent run))
+unfolding rRecordToRun tOptionBind tRunCurrent rLastConfig tOptionBindSomeWitness
+rRecordToRunCurrentSome r-transitions-one Prim.refl = Prim.refl
+rRecordToRunCurrentSome
+  {steps = cons before (cons after rest)}
+  {stepEvents = cons events restEvents} {run = run}
+  (r-transitions-cons step tail) h =
+  let inverted =
+    tOptionBindSomeWitness
+      {A = TRunRecord}
+      {option = rRecordToRun (cons after rest) restEvents}
+      {next = λ tailRun. to-some (tr-cons before events after tailRun)}
+      {value = run} h in
+  let runEq = tsOptionInj inverted.nextEq in
+  tIdTrans
+    (rRecordToRunCurrentSome tail inverted.optionEq)
+    (tOptionConfigRespect (tRunCurrentRespect runEq))
+
+rRecordToRunEventsSome :
+  {steps : List TConfig} {stepEvents : List (List BEvent)} {run : TRunRecord} →
+  RTransitionsOK steps stepEvents →
+  Id (TOption TRunRecord) (rRecordToRun steps stepEvents) (to-some run) →
+  Id (List BEvent) (tRunEvents run) (rFlattenEvents stepEvents)
+unfolding rRecordToRun tOptionBind tRunEvents rFlattenEvents append tOptionBindSomeWitness
+rRecordToRunEventsSome r-transitions-one Prim.refl = Prim.refl
+rRecordToRunEventsSome
+  {steps = cons before (cons after rest)}
+  {stepEvents = cons events restEvents} {run = run}
+  (r-transitions-cons step tail) h =
+  let inverted =
+    tOptionBindSomeWitness
+      {A = TRunRecord}
+      {option = rRecordToRun (cons after rest) restEvents}
+      {next = λ tailRun. to-some (tr-cons before events after tailRun)}
+      {value = run} h in
+  let runEq = tsOptionInj inverted.nextEq in
+  tIdTrans
+    (tIdSymm (tRunEventsRespect runEq))
+    (tAppendRespect Prim.refl (rRecordToRunEventsSome tail inverted.optionEq))
+
+pcInitialRespect :
+  {first second : ProofCoreCommitment} → Id ProofCoreCommitment first second →
+  Id TConfig (pcInitial first) (pcInitial second)
+pcInitialRespect Prim.refl = Prim.refl
+
+pcTerminalRespect :
+  {first second : ProofCoreCommitment} → Id ProofCoreCommitment first second →
+  Id TConfig (pcTerminal first) (pcTerminal second)
+pcTerminalRespect Prim.refl = Prim.refl
+
+pcEventsRespect :
+  {first second : ProofCoreCommitment} → Id ProofCoreCommitment first second →
+  Id (List BEvent) (pcEvents first) (pcEvents second)
+pcEventsRespect Prim.refl = Prim.refl
+
+tConfigHasTypeRespect :
+  {first second : TConfig} {result : TType} → Id TConfig first second →
+  TConfigHasType first result → TConfigHasType second result
+tConfigHasTypeRespect Prim.refl typed = typed
+
+tProofCoreCommitmentTypingRespect :
+  {first second : ProofCoreCommitment} → Id ProofCoreCommitment first second →
+  THasType nil (pcExpr first) (pcResult first) →
+  THasType nil (pcExpr second) (pcResult second)
+tProofCoreCommitmentTypingRespect Prim.refl typed = typed
+
+tProofCoreCertificateRespect :
+  {firstCommitment secondCommitment : ProofCoreCommitment}
+  {firstRun secondRun : TRunRecord} →
+  Id ProofCoreCommitment firstCommitment secondCommitment →
+  Id TRunRecord firstRun secondRun →
+  Id ProofCoreCertificate
+    (mk-proof-core-certificate firstCommitment firstRun)
+    (mk-proof-core-certificate secondCommitment secondRun)
+tProofCoreCertificateRespect Prim.refl Prim.refl = Prim.refl
+
+tProofCoreCertificateOKRespect :
+  {first second : ProofCoreCertificate} → Id ProofCoreCertificate first second →
+  ProofCoreCertificateOK first → ProofCoreCertificateOK second
+tProofCoreCertificateOKRespect Prim.refl accepted = accepted
+
+rRelToAnTTOK :
+  {certificate : RProofCoreCertificate} {antt : ProofCoreCertificate} →
+  RProofCoreCertificateOK certificate antt → ProofCoreCertificateOK antt
+unfolding rSteps rStepEvents rCertificateToAnTTInj rRecordToRun tRunCurrent
+  rLastConfigDefault pcTerminal rVersionedCertificateToAnTTInj tNatEqB
+  rEvents pcEvents tRunEvents rFlattenEvents tBindings rExpr rResult pcInitial
+  pcExpr pcResult
+rRelToAnTTOK
+  {certificate = mk-r-proof-core-certificate version commitment run}
+  {antt = mk-proof-core-certificate anttCommitment anttRun}
+  (r-proof-core-certificate-ok versionEq typed initialEq currentEq eventsEq
+    transitions converted) =
+  let inverted = rCertificateToAnTTInj converted in
+  let commitmentEq = inverted.converted.commitmentEq in
+  let runEq = inverted.converted.runEq in
+  let initialLinked = rRecordToRunInitialDefault transitions inverted.converted.optionEq in
+  let currentOption = rRecordToRunCurrentSome transitions inverted.converted.optionEq in
+  let currentDefaultEq =
+    tsOptionInj
+      (tIdTrans (tIdSymm (rLastConfigMatchesDefault transitions)) currentOption) in
+  let eventsLinked = rRecordToRunEventsSome transitions inverted.converted.optionEq in
+  let initialWitness =
+    tIdTrans initialLinked (tIdTrans initialEq (pcInitialRespect commitmentEq)) in
+  let currentWitness =
+    tIdTrans (tIdSymm currentDefaultEq)
+      (tIdTrans currentEq (pcTerminalRespect commitmentEq)) in
+  let eventsWitness =
+    tIdTrans eventsLinked (tIdTrans eventsEq (pcEventsRespect commitmentEq)) in
+  let typedConfig =
+    tConfigHasTypeRespect (tIdSymm initialEq) (tc-has-eval typed kst-nil) in
+  let safeConfig =
+    tSafeConfigRespect (tIdSymm initialEq) (tsafe-eval tInitialWellFormed) in
+  let computed = rRecordToRunComputed typedConfig safeConfig transitions inverted.converted.optionEq in
+  let acceptedWitness =
+    proof-core-certificate-ok
+      {commitment = anttCommitment} {run = inverted.converted.run}
+      (tProofCoreCommitmentTypingRespect commitmentEq typed)
+      initialWitness currentWitness eventsWitness
+      (tComputedRecordedStepsRespect initialWitness currentWitness computed) in
+  tProofCoreCertificateOKRespect
+    (tProofCoreCertificateRespect Prim.refl runEq) acceptedWitness
+
+rCheckCertificateSound :
+  {certificate : RProofCoreCertificate} {antt : ProofCoreCertificate} →
+  Id (TOption ProofCoreCertificate) (rCheckCertificate certificate) (to-some antt) →
+  Id BBool (tCheckCertificate antt) b-true × ProofCoreCertificateOK antt
+rCheckCertificateSound h =
+  let accepted = rRelToAnTTOK (rCheckCertificateSoundRel h) in
+  (tCheckCertificateComplete accepted, accepted)
+
+rCheckCertificateCommittedSound :
+  {certificate : RProofCoreCertificate} {expr : TExpr} {result : TType}
+  {events : List BEvent} {value : TValue} {final : BState} {run : TRunRecord} →
+  Id (TOption ProofCoreCertificate)
+    (rCheckCertificate certificate)
+    (to-some
+      (mk-proof-core-certificate
+        (mk-proof-core-commitment expr result events value final) run)) →
+  CommittedProofCoreSafety
+    (mk-proof-core-commitment expr result events value final)
+    expr result events value final
+rCheckCertificateCommittedSound h =
+  tCheckCertificateCommittedSoundFromOK
+    (rRelToAnTTOK (rCheckCertificateSoundRel h))
+
+tOptionRespect :
+  {A : Type 0} {first second : A} → Id A first second →
+  Id (TOption A) (to-some first) (to-some second)
+tOptionRespect Prim.refl = Prim.refl
+
+tTrInitRespect :
+  {first second : TConfig} → Id TConfig first second →
+  Id TRunRecord (tr-init first) (tr-init second)
+tTrInitRespect Prim.refl = Prim.refl
+
+tTrConsRespect :
+  {first second : TConfig} {events : List BEvent} {next : TConfig} {tail : TRunRecord} →
+  Id TConfig first second →
+  Id TRunRecord (tr-cons first events next tail) (tr-cons second events next tail)
+tTrConsRespect Prim.refl = Prim.refl
+
+rRecordToRunConsNormalize :
+  {before after : TConfig} {rest : List TConfig}
+  {events : List BEvent} {restEvents : List (List BEvent)} →
+  Id (TOption TRunRecord)
+    (rRecordToRun (cons before (cons after rest)) (cons events restEvents))
+    (tOptionBind (rRecordToRun (cons after rest) restEvents)
+      (λ tail. to-some (tr-cons before events after tail)))
+unfolding rRecordToRun tOptionBind
+rRecordToRunConsNormalize = Prim.refl
+
+rRecordToRunFrom :
+  {current : TConfig} {run : TRunRecord} → CanonicalRun run →
+  Id TConfig (tRunInitial run) current →
+  Id (TOption TRunRecord)
+    (rRecordToRun (rStepsFrom current run) (rStepEventsFrom current run))
+    (to-some run)
+unfolding rStepsFrom rStepEventsFrom rRecordToRun tOptionBind tRunInitial
+  rStepsTail rStepEventsTail
+rRecordToRunFrom {current = current} {run = tr-init config} canonical-init link =
+  tOptionRespect (tTrInitRespect (tIdSymm link))
+rRecordToRunFrom {current = current} {run = tr-cons before events after tail}
+  (canonical-cons linkTail canonicalTail) link =
+  tIdTrans
+    (rRecordToRunConsNormalize
+      {before = current} {after = after} {rest = rStepsTail tail}
+      {events = events} {restEvents = rStepEventsFrom after tail})
+    (tOptionBindRespect (rRecordToRunFrom canonicalTail linkTail)
+      (λ tailRun.
+        tOptionRespect
+          (tTrConsRespect {events = events} {next = after} {tail = tailRun}
+            (tIdSymm link))))
+
+rRecordToRunOfRun :
+  {run : TRunRecord} → CanonicalRun run →
+  Id (TOption TRunRecord)
+    (rRecordToRun (rStepsOfRun run) (rStepEventsOfRun run)) (to-some run)
+unfolding rStepsOfRun rStepsFrom rStepEventsOfRun rStepEventsFrom
+rRecordToRunOfRun canonical = rRecordToRunFrom canonical Prim.refl
+
+rCertificateRoundTrip :
+  {expr : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} {run : TRunRecord} → CanonicalRun run →
+  Id (TOption ProofCoreCertificate)
+    (rCertificateToAnTT
+      (rCertificateOf
+        (mk-proof-core-certificate
+          (mk-proof-core-commitment expr result events value final) run)))
+    (to-some
+      (mk-proof-core-certificate
+        (mk-proof-core-commitment expr result events value final) run))
+unfolding rCertificateOf rCertificateToAnTT rVersionedCertificateToAnTT tOptionBind
+  pcExpr pcResult pcEvents pcValue pcFinal rExpr rResult rEvents rValue rFinal
+  rSteps rStepEvents rStepsOfRun rStepsFrom rStepsTail rStepEventsOfRun rStepEventsFrom
+  rStepEventsTail tNatEqB
+rCertificateRoundTrip canonical =
+  tOptionBindRespect (rRecordToRunOfRun canonical) (λ run. Prim.refl)
+
+tComputedRecordedStepsCanonical :
+  {before final : TConfig} {run : TRunRecord} →
+  TComputedRecordedSteps before final run → CanonicalRun run
+tComputedRecordedStepsCanonical tcrs-nil = canonical-init
+tComputedRecordedStepsCanonical (tcrs-cons {mid = mid} {tail = tail} step rest) =
+  canonical-cons (tComputedRecordedStepsInitial rest)
+    (tComputedRecordedStepsCanonical rest)
+
+rHeadConfigDefaultStepsOfRun :
+  {run : TRunRecord} →
+  Id TConfig (rHeadConfigDefault (rStepsOfRun run)) (tRunInitial run)
+unfolding rStepsOfRun rStepsFrom rStepsTail rHeadConfigDefault tRunInitial
+rHeadConfigDefaultStepsOfRun {run = tr-init config} = Prim.refl
+rHeadConfigDefaultStepsOfRun {run = tr-cons before events after rest} = Prim.refl
+
+rLastConfigDefaultFrom :
+  {current : TConfig} {run : TRunRecord} → CanonicalRun run →
+  Id TConfig current (tRunInitial run) →
+  Id TConfig (rLastConfigDefault (rStepsFrom current run)) (tRunCurrent run)
+unfolding rStepsFrom rStepsTail rLastConfigDefault tRunCurrent tRunInitial
+rLastConfigDefaultFrom {current = current} {run = tr-init config} canonical-init link =
+  link
+rLastConfigDefaultFrom {current = current} {run = tr-cons before events after rest}
+  (canonical-cons linkTail canonicalTail) link =
+  rLastConfigDefaultFrom {current = after} {run = rest} canonicalTail
+    (tIdSymm linkTail)
+
+rLastConfigDefaultStepsOfRun :
+  {run : TRunRecord} → CanonicalRun run →
+  Id TConfig (rLastConfigDefault (rStepsOfRun run)) (tRunCurrent run)
+unfolding rStepsOfRun rStepsFrom
+rLastConfigDefaultStepsOfRun {run = run} canonical =
+  rLastConfigDefaultFrom {current = tRunInitial run} {run = run} canonical Prim.refl
+
+rFlattenEventsFrom :
+  {current : TConfig} {run : TRunRecord} →
+  Id (List BEvent) (rFlattenEvents (rStepEventsFrom current run)) (tRunEvents run)
+unfolding rStepEventsFrom rStepEventsTail rFlattenEvents tRunEvents append
+rFlattenEventsFrom {current = current} {run = tr-init config} = Prim.refl
+rFlattenEventsFrom {current = current} {run = tr-cons before events after rest} =
+  tAppendRespect Prim.refl
+    (rFlattenEventsFrom {current = after} {run = rest})
+
+rFlattenEventsStepEventsOfRun :
+  {run : TRunRecord} →
+  Id (List BEvent) (rFlattenEvents (rStepEventsOfRun run)) (tRunEvents run)
+unfolding rStepEventsOfRun rStepEventsFrom
+rFlattenEventsStepEventsOfRun {run = run} =
+  rFlattenEventsFrom {current = tRunInitial run} {run = run}
+
+rCertificateOfOK :
+  {expr : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} {run : TRunRecord} →
+  ProofCoreCertificateOK
+    (mk-proof-core-certificate
+      (mk-proof-core-commitment expr result events value final) run) →
+  RProofCoreCertificateOK
+    (rCertificateOf
+      (mk-proof-core-certificate
+        (mk-proof-core-commitment expr result events value final) run))
+    (mk-proof-core-certificate
+      (mk-proof-core-commitment expr result events value final) run)
+unfolding rCertificateOf rStepsOfRun rStepEventsOfRun pcExpr pcResult pcEvents
+  pcValue pcFinal rExpr rResult rEvents rValue rFinal rSteps rStepEvents
+rCertificateOfOK {expr = expr} {result = result} {events = events}
+  {value = value} {final = final} {run = run}
+  (proof-core-certificate-ok typed initialEq currentEq eventsEq computed) =
+  r-proof-core-certificate-ok
+    {commitment = mk-r-proof-core-commitment expr result events value final}
+    Prim.refl typed
+    (tIdTrans (rHeadConfigDefaultStepsOfRun {run = run}) initialEq)
+    (tIdTrans
+      (rLastConfigDefaultStepsOfRun (tComputedRecordedStepsCanonical computed))
+      currentEq)
+    (tIdTrans (rFlattenEventsStepEventsOfRun {run = run}) eventsEq)
+    (rTransitionsOKOfComputedRun (tIdSymm initialEq) computed)
+    (rCertificateRoundTrip (tComputedRecordedStepsCanonical computed))
+
+rCheckCertificateCompleteCanonical :
+  {antt : ProofCoreCertificate} → ProofCoreCertificateOK antt →
+  Id (TOption ProofCoreCertificate)
+    (rCheckCertificate (rCertificateOf antt)) (to-some antt)
+rCheckCertificateCompleteCanonical
+  (proof-core-certificate-ok
+    {commitment = mk-proof-core-commitment expr result events value final}
+    {run = run} typed initialEq currentEq eventsEq computed) =
+  rCheckCertificateCompleteRel
+    (rCertificateOfOK
+      (proof-core-certificate-ok typed initialEq currentEq eventsEq computed))
+
 -- M2.26 Rust-shaped certificate checker probes.
+
 abbrev m226UnitCommitment : RProofCoreCommitment
 m226UnitCommitment =
   mk-r-proof-core-commitment t-unit tt-unit nil tv-unit bInitial
@@ -12261,11 +13199,14 @@ m226UnitCertificate =
 m226CertificateChecked :
   Id (TOption ProofCoreCertificate) (rCheckCertificate m226UnitCertificate)
     (to-some m225UnitCertificate)
-unfolding rCheckCertificate rCertificateToAnTT rRecordToRun rCheckTransitionsB
-  rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF tInferCertB tOptionTypeEqB
-  tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
-  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
-  tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
+unfolding rCheckCertificate rCertificateToAnTT rVersionedCertificateToAnTT rRecordToRun
+  rCheckTransitionsB rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF
+  tInferCertB tOptionTypeEqB tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents
+  pcInitial pcTerminal tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB
+  tLoansEqB tLoanEqB tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal
+  append pcEvents rCheckGateB tAndB rExpr tTypeEqB rResult rInitialMatchesB
+  rHeadMatchesB rHeadConfig rSteps pcExpr rCurrentMatchesB rLastConfig rValue rFinal
+  rStepEvents rEvents tOptionBind eqDec eqDecSuc
 m226CertificateChecked = Prim.refl
 
 m226UnitSafety :
@@ -12276,7 +13217,12 @@ m226RoundTrip :
   Id (TOption ProofCoreCertificate)
     (rCertificateToAnTT (rCertificateOf m225UnitCertificate))
     (to-some m225UnitCertificate)
-m226RoundTrip = rCertificateRoundTrip
+unfolding tRunInitial
+m226RoundTrip =
+  rCertificateRoundTrip
+    (canonical-cons
+      {before = m220UnitInitial} {after = m220UnitFinal} {events = nil}
+      {rest = tr-init m220UnitFinal} Prim.refl canonical-init)
 
 m226Complete :
   Id (TOption ProofCoreCertificate)
@@ -12292,11 +13238,14 @@ m226WrongResultCertificate =
 
 m226WrongResultRefl :
   Id (TOption ProofCoreCertificate) (rCheckCertificate m226WrongResultCertificate) to-none
-unfolding rCheckCertificate rCertificateToAnTT rRecordToRun rCheckTransitionsB
-  rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF tInferCertB tOptionTypeEqB
-  tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
-  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
-  tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
+unfolding rCheckCertificate rCertificateToAnTT rVersionedCertificateToAnTT rRecordToRun
+  rCheckTransitionsB rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF
+  tInferCertB tOptionTypeEqB tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents
+  pcInitial pcTerminal tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB
+  tLoansEqB tLoanEqB tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal
+  append pcEvents rCheckGateB tAndB rExpr tTypeEqB rResult rInitialMatchesB
+  rHeadMatchesB rHeadConfig rSteps pcExpr rCurrentMatchesB rLastConfig rValue rFinal
+  rStepEvents rEvents tOptionBind eqDec eqDecSuc
 m226WrongResultRefl = Prim.refl
 
 abbrev m226ForgedStepCertificate : RProofCoreCertificate
@@ -12310,11 +13259,14 @@ m226ForgedStepCertificate =
 
 m226ForgedStepRefl :
   Id (TOption ProofCoreCertificate) (rCheckCertificate m226ForgedStepCertificate) to-none
-unfolding rCheckCertificate rCertificateToAnTT rRecordToRun rCheckTransitionsB
-  rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF tInferCertB tOptionTypeEqB
-  tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
-  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
-  tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
+unfolding rCheckCertificate rCertificateToAnTT rVersionedCertificateToAnTT rRecordToRun
+  rCheckTransitionsB rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF
+  tInferCertB tOptionTypeEqB tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents
+  pcInitial pcTerminal tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB
+  tLoansEqB tLoanEqB tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal
+  append pcEvents rCheckGateB tAndB rExpr tTypeEqB rResult rInitialMatchesB
+  rHeadMatchesB rHeadConfig rSteps pcExpr rCurrentMatchesB rLastConfig rValue rFinal
+  rStepEvents rEvents tOptionBind eqDec eqDecSuc
 m226ForgedStepRefl = Prim.refl
 
 abbrev m226ExtraTerminalCertificate : RProofCoreCertificate
@@ -12326,11 +13278,14 @@ m226ExtraTerminalCertificate =
 
 m226ExtraTerminalRefl :
   Id (TOption ProofCoreCertificate) (rCheckCertificate m226ExtraTerminalCertificate) to-none
-unfolding rCheckCertificate rCertificateToAnTT rRecordToRun rCheckTransitionsB
-  rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF tInferCertB tOptionTypeEqB
-  tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
-  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
-  tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
+unfolding rCheckCertificate rCertificateToAnTT rVersionedCertificateToAnTT rRecordToRun
+  rCheckTransitionsB rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF
+  tInferCertB tOptionTypeEqB tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents
+  pcInitial pcTerminal tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB
+  tLoansEqB tLoanEqB tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal
+  append pcEvents rCheckGateB tAndB rExpr tTypeEqB rResult rInitialMatchesB
+  rHeadMatchesB rHeadConfig rSteps pcExpr rCurrentMatchesB rLastConfig rValue rFinal
+  rStepEvents rEvents tOptionBind eqDec eqDecSuc
 m226ExtraTerminalRefl = Prim.refl
 
 abbrev m226IllTypedCertificate : RProofCoreCertificate
@@ -12344,9 +13299,13 @@ m226IllTypedCertificate =
 
 m226IllTypedRefl :
   Id (TOption ProofCoreCertificate) (rCheckCertificate m226IllTypedCertificate) to-none
-unfolding rCheckCertificate rCertificateToAnTT rRecordToRun rCheckTransitionsB
-  rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF tInferCertB tOptionTypeEqB
-  tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
-  tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
-  tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
+unfolding rCheckCertificate rCertificateToAnTT rVersionedCertificateToAnTT rRecordToRun
+  rCheckTransitionsB rFlattenEvents tStepMatchesB tStepResultMatchesB tStepF
+  tInferCertB tOptionTypeEqB tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents
+  pcInitial pcTerminal tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB
+  tLoansEqB tLoanEqB tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal
+  append pcEvents rCheckGateB tAndB rExpr tTypeEqB rResult rInitialMatchesB
+  rHeadMatchesB rHeadConfig rSteps pcExpr rCurrentMatchesB rLastConfig rValue rFinal
+  rStepEvents rEvents tOptionBind eqDec eqDecSuc
+  tBindingAt
 m226IllTypedRefl = Prim.refl

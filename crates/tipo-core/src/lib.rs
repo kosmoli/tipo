@@ -16,6 +16,7 @@ mod module_contract;
 mod ownership;
 mod parser;
 pub mod proof_core;
+pub mod proof_core_certificate;
 pub mod proof_core_correspondence;
 mod resolve;
 mod safety;
