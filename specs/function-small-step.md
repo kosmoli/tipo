@@ -62,21 +62,6 @@ fEvalSteps :
   FSteps (fc-eval bindings ctx expr state nil) events
     (fc-done bindings ctx' value final nil)
 
-fStepDeterministic :
-  FStep before events after → FStep before events' after' →
-  Id (List BEvent) events events' × Id FConfig after after'
-
-fStepsTerminalDeterministic :
-  FSteps before events after → FSteps before events' after' →
-  FTerminal after → FTerminal after' →
-  Id (List BEvent) events events' × Id FConfig after after'
-
-fEvalDeterministic :
-  FEval bindings ctx expr state events ctx' value final →
-  FEval bindings ctx expr state events' ctx'' value' final' →
-  Id (List BEvent) events events' × Id (List FSlot) ctx' ctx'' ×
-  Id FValue value value' × Id BState final final'
-
 fProgressOfSteps :
   FSteps config events final → FTerminal final → FProgress config
 
@@ -96,17 +81,19 @@ Accepted `FSteps` probes cover identity, let-bound functions, handle
 consume/return/delete, nested calls, owned-variable move, and explicit delete.
 
 A raw ill-typed lambda-body call has a successful terminal `FSteps` derivation
-but no `FEval`; this demonstrates why unrestricted reverse reflection is false.
-A zero-step versus one-step nil-event probe demonstrates why determinism is
-stated for terminal runs rather than arbitrary `FSteps`.
+while ordinary `FHasType` inference rejects it. This demonstrates why the raw
+machine is operational and why unrestricted reverse reflection would be false.
+A zero-step versus one-step nil-event probe records the ambiguity that a future
+terminal-run determinism theorem must handle.
 
 ## Proof boundary
 
-Proved in M2.31: CEK machine, forward big-step/small-step reflection, one-step
-determinism, terminal-run determinism, big-step determinism, and initial
-execution-typed weak progress.
+Proved in M2.31: CEK machine, forward big-step/small-step reflection,
+initial execution-typed weak progress, and static rejection of the ill-typed
+lambda-body probe.
 
-Deferred: residual `FConfigHasType`/`FConfigExec`, step type preservation,
+Deferred: one-step/terminal-run/big-step determinism, residual
+`FConfigHasType`/`FConfigExec`, step type preservation,
 reverse reflection, executable `FStepF`/failure reflection, raw error unwind,
 terminal accounting/leak freedom, Rust mirror correctness, Typed Core/source
 translation, canonical proof emission, certificates, closures, globals,

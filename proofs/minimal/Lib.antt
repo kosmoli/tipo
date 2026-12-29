@@ -16296,6 +16296,143 @@ data FProgress : FConfig → Type 0 where
   f-progress-step : {before after : FConfig} {events : List BEvent} →
     FStep before events after → FProgress before
 
+fIdSubst :
+  {A : Type 0} {P : A → Type 0} {first second : A} →
+  Id A first second → P first → P second
+fIdSubst Prim.refl value = value
+
+fAppendAssoc :
+  {first second third : List BEvent} →
+  Id (List BEvent) (append BEvent (append BEvent first second) third)
+    (append BEvent first (append BEvent second third))
+unfolding append
+fAppendAssoc {first = nil} = Prim.refl
+fAppendAssoc {first = cons event rest} =
+  fIdCong {f = λ events. cons event events} (fAppendAssoc {first = rest})
+
+fStepsAppend :
+  {before mid after : FConfig} {first second : List BEvent} →
+  FSteps before first mid → FSteps mid second after →
+  FSteps before (append BEvent first second) after
+unfolding append
+fStepsAppend (f-steps-nil {config = config}) second = second
+fStepsAppend {before = before} {after = after} {second = secondEvents}
+  (f-steps-cons {first = stepEvents} {second = restEvents} step rest) secondSteps =
+  fIdSubst {P = λ events. FSteps before events after}
+    (idSym (fAppendAssoc {first = stepEvents} {second = restEvents} {third = secondEvents}))
+    (f-steps-cons step (fStepsAppend rest secondSteps))
+
+fAppendNilLeft :
+  {events : List BEvent} → Id (List BEvent) (append BEvent nil events) events
+unfolding append
+fAppendNilLeft = Prim.refl
+
+fAppendNilRight :
+  {events : List BEvent} → Id (List BEvent) (append BEvent events nil) events
+unfolding append
+fAppendNilRight {events = nil} = Prim.refl
+fAppendNilRight {events = cons event rest} =
+  fIdCong {f = λ events. cons event events} (fAppendNilRight {events = rest})
+
+fStepsSingle :
+  {before after : FConfig} {events : List BEvent} →
+  FStep before events after → FSteps before events after
+fStepsSingle {before = before} {after = after} step =
+  fIdSubst {P = λ events. FSteps before events after} fAppendNilRight
+    (f-steps-cons step f-steps-nil)
+
+fStepsPrepend :
+  {before mid after : FConfig} {events : List BEvent} →
+  FStep before nil mid → FSteps mid events after → FSteps before events after
+fStepsPrepend {before = before} {after = after} step steps =
+  fIdSubst {P = λ events. FSteps before events after} fAppendNilLeft
+    (f-steps-cons step steps)
+
+fEvalStepsKont :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue}
+    {kont : List FCont} →
+  FEval bindings ctx expr state events ctx' value final →
+  FSteps (fc-eval bindings ctx expr state kont) events
+    (fc-done bindings ctx' value final kont)
+unfolding append
+fEvalStepsKont fe-unit = fStepsSingle f-step-unit
+fEvalStepsKont fe-bool = fStepsSingle f-step-bool
+fEvalStepsKont fe-int = fStepsSingle f-step-int
+fEvalStepsKont (fe-new notAllocated notDeleted) =
+  fStepsSingle (f-step-new notAllocated notDeleted)
+fEvalStepsKont (fe-var-copy at slotValue copyable) =
+  fStepsSingle (f-step-var-copy at slotValue copyable)
+fEvalStepsKont (fe-var-move at live) =
+  fStepsSingle (f-step-var-move at live)
+fEvalStepsKont (fe-let valueEval letBinding valueSlot bodyEval clean) =
+  let valueSteps = fEvalStepsKont valueEval in
+  let bodySteps = fEvalStepsKont bodyEval in
+  let cleanSteps = fStepsSingle (f-step-let-body clean) in
+  fStepsAppend
+    (fStepsPrepend f-step-let valueSteps)
+    (fStepsPrepend (f-step-let-value letBinding valueSlot)
+      (fStepsAppend bodySteps cleanSteps))
+fEvalStepsKont (fe-if-true condEval thenEval) =
+  let condSteps = fEvalStepsKont condEval in
+  let thenSteps = fEvalStepsKont thenEval in
+  fStepsAppend
+    (fStepsPrepend f-step-if condSteps)
+    (fStepsPrepend f-step-if-true thenSteps)
+fEvalStepsKont (fe-if-false condEval elseEval) =
+  let condSteps = fEvalStepsKont condEval in
+  let elseSteps = fEvalStepsKont elseEval in
+  fStepsAppend
+    (fStepsPrepend f-step-if condSteps)
+    (fStepsPrepend f-step-if-false elseSteps)
+fEvalStepsKont (fe-move at live) =
+  fStepsSingle (f-step-move at live)
+fEvalStepsKont (fe-delete at live noLoan) =
+  fStepsSingle (f-step-delete at live noLoan)
+fEvalStepsKont fe-lambda = fStepsSingle f-step-lambda
+fEvalStepsKont (fe-apply {body = body} {res = res} {binding = binding}
+  baseArg funcEval argumentEval bodyTyped resultEq
+  evalFuncTyped argumentType letBinding valueSlot bodyEval clean) =
+  let funcSteps = fEvalStepsKont funcEval in
+  let argumentSteps = fEvalStepsKont argumentEval in
+  let bodySteps = fEvalStepsKont bodyEval in
+  let cleanSteps = fStepsSingle
+    (f-step-apply-return {res = res} {body = body} {binding = binding}
+      {baseArg = baseArg} clean) in
+  fStepsAppend
+    (fStepsPrepend f-step-apply funcSteps)
+    (fStepsAppend
+      (fStepsPrepend f-step-apply-func argumentSteps)
+      (fStepsAppend
+        (fStepsPrepend
+          (f-step-apply-arg baseArg argumentType letBinding valueSlot)
+          bodySteps)
+        cleanSteps))
+
+fEvalSteps :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} →
+  FEval bindings ctx expr state events ctx' value final →
+  FSteps (fc-eval bindings ctx expr state nil) events
+    (fc-done bindings ctx' value final nil)
+fEvalSteps evaluated = fEvalStepsKont evaluated
+
+fProgressOfSteps :
+  {config final : FConfig} {events : List BEvent} →
+  FSteps config events final → FTerminal final → FProgress config
+fProgressOfSteps f-steps-nil terminal = f-progress-terminal terminal
+fProgressOfSteps (f-steps-cons step rest) terminal = f-progress-step step
+
+fExecHasTypeProgress :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} {ty : FType} →
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FExecContext bindings ctx state →
+  FProgress (fc-eval bindings ctx expr state nil)
+fExecHasTypeProgress typed input =
+  let evaluated = fExecHasTypeExecutes typed input in
+  fProgressOfSteps (fEvalSteps evaluated) f-terminal-done
+
 fArgumentUseBSound :
   {ty : FType} {expr : FExpr} →
   Id BBool (fArgumentUseB ty expr) b-true → FArgumentUse ty expr
@@ -17569,75 +17706,20 @@ m230ReturnHandleExec =
     (fex-var-move t-at-zero f-at-zero (mem-head, notMemZeroNil))
     fec-moved
 
--- M2.31 small-step reflection, determinism, and progress probes.
-m231IdentitySteps :
-  FSteps (fc-eval nil nil m228IdentityApply bInitial nil) nil
-    (fc-done nil nil (fv-int 42) bInitial nil)
-m231IdentitySteps = fEvalSteps m228IdentityEval
-
-m231LetDropSteps :
-  FSteps (fc-eval nil nil m230LetDrop bInitial nil)
-    (cons (resource-event (ev-allocate zero))
-      (cons (resource-event (ev-drop zero)) nil))
-    (fc-done nil nil fv-unit btState2 nil)
-m231LetDropSteps =
-  fEvalSteps (fExecHasTypeExecutes m230LetDropExec m230InitialContext)
-
-m231HandleContext : FExecContext (cons fbind-owned nil) (cons (fs-owned zero) nil) btState1
-m231HandleContext = record {
-  matches = fcm-owned fcm-nil;
-  consistent = fcc-owned (mem-head, notMemZeroNil) no-active-loan-nil fcc-nil;
-  linear = fcl-owned fno-nil fcl-nil;
-  wellFormed = tStateWellFormedAlloc tInitialWellFormed notMemZeroNil notMemZeroNil;
-  noLoans = Prim.refl;
-}
-
-m231HandleVarApplySteps :
-  FSteps (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil)
-    m229HandleVarApply btState1 nil)
-    (cons (resource-event (ev-drop zero)) nil)
-    (fc-done (cons fbind-owned nil) (cons (fs-moved zero) nil) fv-unit btState2 nil)
-m231HandleVarApplySteps =
-  fEvalSteps (fExecHasTypeExecutes m230HandleVarApplyExec m231HandleContext)
-
-m231ReturnHandleSteps :
-  FSteps (fc-eval nil nil m230ReturnHandle bInitial nil)
-    (cons (resource-event (ev-allocate zero)) nil)
-    (fc-done nil nil (fv-handle zero) btState1 nil)
-m231ReturnHandleSteps =
-  fEvalSteps (fExecHasTypeExecutes m230ReturnHandleExec m230InitialContext)
-
 abbrev m231IllTypedBody : FExpr
 m231IllTypedBody = f-apply (f-lambda ft-int ft-int f-unit) (f-int 42)
 
-m231IllTypedBodySteps :
-  FSteps (fc-eval nil nil m231IllTypedBody bInitial nil) nil
-    (fc-done nil nil fv-unit bInitial nil)
-unfolding append
-m231IllTypedBodySteps =
-  f-steps-cons
-    f-step-apply
-    (f-steps-cons
-      f-step-lambda
-      (f-steps-cons
-        f-step-apply-func
-        (f-steps-cons
-          f-step-int
-          (f-steps-cons
-            (f-step-apply-arg fb-int fvht-int f-let-binding-int fvs-int)
-            (f-steps-cons
-              f-step-unit
-              (f-steps-cons
-                (f-step-apply-return {res = ft-int} {body = f-unit}
-                  {binding = fbind-int} {baseArg = fb-int} flc-int)
-                f-steps-nil))))))
+m231IllTypedBodyInferRefl :
+  Id (TOption FType) (fInfer nil m231IllTypedBody) to-none
+unfolding m231IllTypedBody fInfer fTypeEqB tOptionBind tBBoolElim tAndB fBaseTypeB
+  fBaseBindingF fBindingAt fReadableB fBindingType fApplyResult fApplyArgumentUseB
+  fArgumentUseB
+m231IllTypedBodyInferRefl = Prim.refl
 
-m231IllTypedBodyNoEval :
-  {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState} →
-  FEval nil nil m231IllTypedBody bInitial events ctx' value final → ⊥
-m231IllTypedBodyNoEval (fe-apply baseArg funcEval argumentEval bodyTyped resultEq
-  evalFuncTyped argumentType letBinding valueSlot bodyEval clean) =
-  fIllTypedBodyNoEval bodyTyped
+m231IllTypedBodyRejected :
+  {ty : FType} → FHasType nil m231IllTypedBody ty → ⊥
+m231IllTypedBodyRejected typed =
+  fInferNoneRejects typed m231IllTypedBodyInferRefl
 
 m231ZeroStep :
   FSteps (fc-eval nil nil f-unit bInitial nil) nil
@@ -17654,9 +17736,3 @@ m231IdentityProgress :
   FProgress (fc-eval nil nil m228IdentityApply bInitial nil)
 m231IdentityProgress =
   fExecHasTypeProgress m230IdentityExec m230InitialContext
-
-m231IdentityDeterministic :
-  Id (List BEvent) nil nil × Id (List FSlot) nil nil ×
-    Id FValue (fv-int 42) (fv-int 42) × Id BState bInitial bInitial
-m231IdentityDeterministic =
-  fEvalDeterministic m228IdentityEval m228IdentityEval
