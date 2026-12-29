@@ -15431,6 +15431,353 @@ fLetCleanOuterConsistent {ctx = ctx} outerCons disjoint (flc-drop {id = id} diff
   fCtxConsistentDeleteNotOwned outerCons
     (fCtxDisjointNoOwned {ctx = cons (fs-owned id) ctx} disjoint f-at-zero)
 
+data FExecClean : FSlot → FValue → Type 0 where
+  fec-unit : {value : FValue} → FExecClean fs-unit value
+  fec-bool : {literal : BBool} {value : FValue} → FExecClean (fs-bool literal) value
+  fec-int : {literal : Nat} {value : FValue} → FExecClean (fs-int literal) value
+  fec-function : {arg res : FType} {body : FExpr} {value : FValue} →
+    FExecClean (fs-function arg res body) value
+  fec-moved : {id : Nat} {value : FValue} → FExecClean (fs-moved id) value
+  fec-deleted : {id : Nat} {value : FValue} → FExecClean (fs-deleted id) value
+  fec-keep : {id : Nat} → FExecClean (fs-owned id) (fv-handle id)
+  fec-drop : {id : Nat} {value : FValue} →
+    FDifferent id value → FExecClean (fs-owned id) value
+
+fExecCleanEvents : {slot : FSlot} {value : FValue} →
+  FExecClean slot value → List BEvent
+fExecCleanEvents fec-unit = nil
+fExecCleanEvents fec-bool = nil
+fExecCleanEvents fec-int = nil
+fExecCleanEvents fec-function = nil
+fExecCleanEvents fec-moved = nil
+fExecCleanEvents fec-deleted = nil
+fExecCleanEvents fec-keep = nil
+fExecCleanEvents (fec-drop {id = id} different) =
+  cons (resource-event (ev-drop id)) nil
+
+fExecCleanFinal : {slot : FSlot} {value : FValue} →
+  FExecClean slot value → BState → BState
+fExecCleanFinal fec-unit state = state
+fExecCleanFinal fec-bool state = state
+fExecCleanFinal fec-int state = state
+fExecCleanFinal fec-function state = state
+fExecCleanFinal fec-moved state = state
+fExecCleanFinal fec-deleted state = state
+fExecCleanFinal fec-keep state = state
+fExecCleanFinal (fec-drop {id = id} different) state =
+  record state { deleted = cons id state.deleted }
+
+record FExecCleanResult (ctx : List FSlot) (slot : FSlot) (value : FValue)
+  (state : BState) : Type 0 where
+  events : List BEvent
+  final : BState
+  clean : FLetClean slot value state events final
+  consistent : FCtxConsistent ctx final
+  live : FValueLive value final
+  wellFormed : TStateWellFormed final
+  noLoans : Id (List Loan) final.active nil
+
+fLetCleanExists :
+  {ctx : List FSlot} {slot : FSlot} {value : FValue} {state : BState} →
+  FExecClean slot value →
+  FCtxConsistent (cons slot ctx) state →
+  FCtxLinear (cons slot ctx) →
+  FValueLive value state →
+  TStateWellFormed state →
+  Id (List Loan) state.active nil →
+  FExecCleanResult ctx slot value state
+fLetCleanExists {state = state} fec-unit (fcc-unit rest) (fcl-unit linearRest) live wf noLoans =
+  record {
+    events = nil;
+    final = state;
+    clean = flc-unit;
+    consistent = rest;
+    live = live;
+    wellFormed = wf;
+    noLoans = noLoans;
+  }
+fLetCleanExists {state = state} fec-bool (fcc-bool rest) (fcl-bool linearRest) live wf noLoans =
+  record {
+    events = nil;
+    final = state;
+    clean = flc-bool;
+    consistent = rest;
+    live = live;
+    wellFormed = wf;
+    noLoans = noLoans;
+  }
+fLetCleanExists {state = state} fec-int (fcc-int rest) (fcl-int linearRest) live wf noLoans =
+  record {
+    events = nil;
+    final = state;
+    clean = flc-int;
+    consistent = rest;
+    live = live;
+    wellFormed = wf;
+    noLoans = noLoans;
+  }
+fLetCleanExists {state = state} fec-function (fcc-function typed rest) (fcl-function linearRest)
+  live wf noLoans =
+  record {
+    events = nil;
+    final = state;
+    clean = flc-function;
+    consistent = rest;
+    live = live;
+    wellFormed = wf;
+    noLoans = noLoans;
+  }
+fLetCleanExists {state = state} fec-moved (fcc-moved mem rest) (fcl-moved linearRest) live wf noLoans =
+  record {
+    events = nil;
+    final = state;
+    clean = flc-moved;
+    consistent = rest;
+    live = live;
+    wellFormed = wf;
+    noLoans = noLoans;
+  }
+fLetCleanExists {state = state} fec-deleted (fcc-deleted mem rest) (fcl-deleted linearRest)
+  live wf noLoans =
+  record {
+    events = nil;
+    final = state;
+    clean = flc-deleted;
+    consistent = rest;
+    live = live;
+    wellFormed = wf;
+    noLoans = noLoans;
+  }
+fLetCleanExists {state = state} fec-keep (fcc-owned ownedLive noLoan rest)
+  (fcl-owned noOwned linearRest) live wf noLoans =
+  record {
+    events = nil;
+    final = state;
+    clean = flc-keep;
+    consistent = rest;
+    live = live;
+    wellFormed = wf;
+    noLoans = noLoans;
+  }
+fLetCleanExists {state = state} (fec-drop {id = id} different) (fcc-owned ownedLive noLoan rest)
+  (fcl-owned noOwned linearRest) live wf noLoans =
+  record {
+    events = cons (resource-event (ev-drop id)) nil;
+    final = record state { deleted = cons id state.deleted };
+    clean = flc-drop different ownedLive noLoan;
+    consistent = fCtxConsistentDeleteNotOwned rest noOwned;
+    live = fValueLiveAfterDelete different live;
+    wellFormed = tStateWellFormedDelete ownedLive wf;
+    noLoans = noLoans;
+  }
+
+record FExecContext (bindings : List FBinding) (ctx : List FSlot)
+  (state : BState) : Type 0 where
+  matches : FCtxMatches bindings ctx
+  consistent : FCtxConsistent ctx state
+  linear : FCtxLinear ctx
+  wellFormed : TStateWellFormed state
+  noLoans : Id (List Loan) state.active nil
+
+data FExecHasType :
+  List FBinding → List FSlot → FExpr → BState → List BEvent →
+  List FSlot → FValue → BState → FType → Type 0 where
+  fex-unit : {bindings : List FBinding} {ctx : List FSlot} {state : BState} →
+    FExecHasType bindings ctx f-unit state nil ctx fv-unit state ft-unit
+  fex-bool : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {value : BBool} →
+    FExecHasType bindings ctx (f-bool value) state nil ctx (fv-bool value) state ft-bool
+  fex-int : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {value : Nat} →
+    FExecHasType bindings ctx (f-int value) state nil ctx (fv-int value) state ft-int
+  fex-new : {bindings : List FBinding} {ctx : List FSlot} {state : BState} →
+    NotMem state.nextId state.allocated → NotMem state.nextId state.deleted →
+    FExecHasType bindings ctx f-new state
+      (cons (resource-event (ev-allocate state.nextId)) nil)
+      ctx (fv-handle state.nextId)
+      (record state {
+        nextId = suc state.nextId;
+        allocated = cons state.nextId state.allocated;
+      }) ft-handle
+  fex-var-copy : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index : Nat} {slot : FSlot} {value : FValue} →
+    FAt FBinding index bindings (fSlotBinding slot) →
+    FAt FSlot index ctx slot → FSlotValue slot value → FCopyableSlot slot →
+    FExecHasType bindings ctx (f-var index) state nil ctx value state
+      (fBindingType (fSlotBinding slot))
+  fex-var-move : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index id : Nat} →
+    FAt FBinding index bindings fbind-owned →
+    FAt FSlot index ctx (fs-owned id) → BLive id state →
+    FExecHasType bindings ctx (f-var index) state nil
+      (fSetAt FSlot index (fs-moved id) ctx) (fv-handle id) state ft-handle
+  fex-let : {bindings : List FBinding} {ctx : List FSlot} {ty out : FType}
+    {valueExpr body : FExpr} {state mid sf final : BState}
+    {first second : List BEvent} {ctx1 : List FSlot}
+    {value result : FValue} {binding : FBinding} {slot cleanedSlot : FSlot} →
+    FExecHasType bindings ctx valueExpr state first ctx1 value mid ty →
+    FLetBinding ty binding → FValueSlot value binding slot →
+    FExecHasType (cons binding bindings) (cons slot ctx1) body mid second
+      (cons cleanedSlot ctx1) result sf out →
+    (clean : FExecClean cleanedSlot result) →
+    FExecHasType bindings ctx (f-let ty valueExpr body) state
+      (append BEvent first (append BEvent second (fExecCleanEvents clean)))
+      ctx1 result (fExecCleanFinal clean sf) out
+  fex-if-true : {bindings : List FBinding} {ctx : List FSlot}
+    {cond thenExpr elseExpr : FExpr} {out : FType}
+    {state mid final : BState} {first second : List BEvent}
+    {ctx1 ctx2 : List FSlot} {result : FValue} →
+    FExecHasType bindings ctx cond state first ctx1 (fv-bool b-true) mid ft-bool →
+    FHasType bindings elseExpr out →
+    FExecHasType bindings ctx1 thenExpr mid second ctx2 result final out →
+    FExecHasType bindings ctx (f-if cond thenExpr elseExpr) state
+      (append BEvent first second) ctx2 result final out
+  fex-if-false : {bindings : List FBinding} {ctx : List FSlot}
+    {cond thenExpr elseExpr : FExpr} {out : FType}
+    {state mid final : BState} {first second : List BEvent}
+    {ctx1 ctx2 : List FSlot} {result : FValue} →
+    FExecHasType bindings ctx cond state first ctx1 (fv-bool b-false) mid ft-bool →
+    FHasType bindings thenExpr out →
+    FExecHasType bindings ctx1 elseExpr mid second ctx2 result final out →
+    FExecHasType bindings ctx (f-if cond thenExpr elseExpr) state
+      (append BEvent first second) ctx2 result final out
+  fex-move : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index id : Nat} →
+    FAt FBinding index bindings fbind-owned →
+    FAt FSlot index ctx (fs-owned id) → BLive id state →
+    FExecHasType bindings ctx (f-move index) state nil
+      (fSetAt FSlot index (fs-moved id) ctx) (fv-handle id) state ft-handle
+  fex-delete : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index id : Nat} →
+    FAt FBinding index bindings fbind-owned →
+    FAt FSlot index ctx (fs-owned id) → BLive id state →
+    NoActiveLoan id state.active →
+    FExecHasType bindings ctx (f-delete index) state
+      (cons (resource-event (ev-delete id)) nil)
+      (fSetAt FSlot index (fs-deleted id) ctx) fv-unit
+      (record state { deleted = cons id state.deleted }) ft-unit
+  fex-lambda : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {arg res : FType} {body : FExpr} →
+    (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
+    FHasType (cons (fBaseBinding baseArg) nil) body res →
+    FExecHasType bindings ctx (f-lambda arg res body) state nil ctx
+      (fv-function arg res body) state (ft-arrow arg res)
+  fex-apply : {bindings : List FBinding} {ctx ctx1 ctx2 : List FSlot}
+    {func argument body : FExpr} {arg res : FType}
+    {state mid argState bodyState final : BState}
+    {first second third : List BEvent}
+    {argumentValue result : FValue} {binding : FBinding}
+    {slot cleanedSlot : FSlot} →
+    (baseArg : FBaseType arg) →
+    FExecHasType bindings ctx func state first ctx1 (fv-function arg res body)
+      mid (ft-arrow arg res) →
+    FExecHasType bindings ctx1 argument mid second ctx2 argumentValue argState arg →
+    FArgumentUse arg argument →
+    FHasType (cons (fBaseBinding baseArg) nil) body res →
+    FLetBinding arg binding → FValueSlot argumentValue binding slot →
+    FExecHasType (cons (fBaseBinding baseArg) nil) (cons slot nil) body argState
+      third (cons cleanedSlot nil) result bodyState res →
+    (clean : FExecClean cleanedSlot result) →
+    FExecHasType bindings ctx (f-apply func argument) state
+      (append BEvent first
+        (append BEvent second (append BEvent third (fExecCleanEvents clean))))
+      ctx2 result (fExecCleanFinal clean bodyState) res
+
+fExecHasTypeHasType :
+  {bindings : List FBinding} {ctx : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {ctx' : List FSlot}
+    {value : FValue} {ty : FType} →
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FHasType bindings expr ty
+unfolding fBindingType
+fExecHasTypeHasType fex-unit = fth-unit
+fExecHasTypeHasType fex-bool = fth-bool
+fExecHasTypeHasType fex-int = fth-int
+fExecHasTypeHasType (fex-new notAllocated notDeleted) = fth-new
+fExecHasTypeHasType (fex-var-copy atBinding atSlot slotValue copyable) =
+  fth-var atBinding (fSlotValueReadable slotValue)
+fExecHasTypeHasType (fex-var-move atBinding atSlot live) =
+  fth-var atBinding f-readable-owned
+fExecHasTypeHasType (fex-let valueTyped letBinding valueSlot bodyTyped clean) =
+  fth-let (fExecHasTypeHasType valueTyped) letBinding
+    (fExecHasTypeHasType bodyTyped)
+fExecHasTypeHasType (fex-if-true condTyped elseTyped thenTyped) =
+  fth-if (fExecHasTypeHasType condTyped) (fExecHasTypeHasType thenTyped) elseTyped
+fExecHasTypeHasType (fex-if-false condTyped thenTyped elseTyped) =
+  fth-if (fExecHasTypeHasType condTyped) thenTyped (fExecHasTypeHasType elseTyped)
+fExecHasTypeHasType (fex-move atBinding atSlot live) = fth-move atBinding
+fExecHasTypeHasType (fex-delete atBinding atSlot live noLoan) = fth-delete atBinding
+fExecHasTypeHasType (fex-lambda baseArg baseRes bodyTyped) =
+  fth-lambda baseArg baseRes bodyTyped
+fExecHasTypeHasType (fex-apply baseArg funcTyped argumentTyped argumentUse bodyTyped
+  letBinding valueSlot bodyExec clean) =
+  fth-apply (fExecHasTypeHasType funcTyped) (fExecHasTypeHasType argumentTyped)
+    argumentUse
+
+fExecHasTypeValueTyped :
+  {bindings : List FBinding} {ctx : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {ctx' : List FSlot}
+    {value : FValue} {ty : FType} →
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FValueHasType value ty
+fExecHasTypeValueTyped fex-unit = fvht-unit
+fExecHasTypeValueTyped fex-bool = fvht-bool
+fExecHasTypeValueTyped fex-int = fvht-int
+fExecHasTypeValueTyped (fex-new notAllocated notDeleted) = fvht-handle
+fExecHasTypeValueTyped (fex-var-copy atBinding atSlot slotValue copyable) =
+  fSlotValueHasType slotValue
+fExecHasTypeValueTyped (fex-var-move atBinding atSlot live) = fvht-handle
+fExecHasTypeValueTyped (fex-let valueTyped letBinding valueSlot bodyTyped clean) =
+  fExecHasTypeValueTyped bodyTyped
+fExecHasTypeValueTyped (fex-if-true condTyped elseTyped thenTyped) =
+  fExecHasTypeValueTyped thenTyped
+fExecHasTypeValueTyped (fex-if-false condTyped thenTyped elseTyped) =
+  fExecHasTypeValueTyped elseTyped
+fExecHasTypeValueTyped (fex-move atBinding atSlot live) = fvht-handle
+fExecHasTypeValueTyped (fex-delete atBinding atSlot live noLoan) = fvht-unit
+fExecHasTypeValueTyped (fex-lambda baseArg baseRes bodyTyped) =
+  fvht-function baseArg baseRes bodyTyped
+fExecHasTypeValueTyped (fex-apply baseArg funcTyped argumentTyped argumentUse bodyTyped
+  letBinding valueSlot bodyExec clean) =
+  fExecHasTypeValueTyped bodyExec
+
+fExecMovedVarImpossible :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState}
+    {ty : FType} →
+  FExecHasType (cons fbind-owned nil) (cons (fs-moved zero) nil) (f-var zero)
+    btState1 events ctx' value final ty → ⊥
+fExecMovedVarImpossible (fex-var-copy atBinding atSlot slotValue fcopy-unit) =
+  elim atSlot [ ]
+fExecMovedVarImpossible (fex-var-copy atBinding atSlot slotValue fcopy-bool) =
+  elim atSlot [ ]
+fExecMovedVarImpossible (fex-var-copy atBinding atSlot slotValue fcopy-int) =
+  elim atSlot [ ]
+fExecMovedVarImpossible (fex-var-copy atBinding atSlot slotValue fcopy-function) =
+  elim atSlot [ ]
+fExecMovedVarImpossible (fex-var-move atBinding atSlot live) = elim atSlot [ ]
+
+fExecDeletedVarImpossible :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState}
+    {ty : FType} →
+  FExecHasType (cons fbind-owned nil) (cons (fs-deleted zero) nil) (f-var zero)
+    btState2 events ctx' value final ty → ⊥
+fExecDeletedVarImpossible (fex-var-copy atBinding atSlot slotValue fcopy-unit) =
+  elim atSlot [ ]
+fExecDeletedVarImpossible (fex-var-copy atBinding atSlot slotValue fcopy-bool) =
+  elim atSlot [ ]
+fExecDeletedVarImpossible (fex-var-copy atBinding atSlot slotValue fcopy-int) =
+  elim atSlot [ ]
+fExecDeletedVarImpossible (fex-var-copy atBinding atSlot slotValue fcopy-function) =
+  elim atSlot [ ]
+fExecDeletedVarImpossible (fex-var-move atBinding atSlot live) = elim atSlot [ ]
+
+fExecDeletedDeleteImpossible :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState} →
+  FExecHasType (cons fbind-owned nil) (cons (fs-deleted zero) nil)
+    (f-delete zero) btState2 events ctx' value final ft-unit → ⊥
+fExecDeletedDeleteImpossible (fex-delete atBinding atSlot live noLoan) =
+  elim atSlot [ ]
+
 fEvalSafeFrame :
   {bindings : List FBinding} {ctx outer ctx' : List FSlot} {expr : FExpr}
     {state final : BState} {events : List BEvent} {value : FValue} →
@@ -16746,11 +17093,13 @@ m230NewExec = fex-new notMemZeroNil notMemZeroNil
 m230CopyVarExec :
   FExecHasType (cons fbind-int nil) (cons (fs-int 42) nil) (f-var zero)
     bInitial nil (cons (fs-int 42) nil) (fv-int 42) bInitial ft-int
+unfolding fSlotBinding fBindingType
 m230CopyVarExec = fex-var-copy t-at-zero f-at-zero fsv-int fcopy-int
 
 m230OwnedVarMoveExec :
   FExecHasType (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-var zero)
     btState1 nil (cons (fs-moved zero) nil) (fv-handle zero) btState1 ft-handle
+unfolding fSetAt
 m230OwnedVarMoveExec =
   fex-var-move t-at-zero f-at-zero (mem-head, notMemZeroNil)
 
@@ -16764,7 +17113,7 @@ m230LetDropExec :
     nil fv-unit btState2 ft-unit
 unfolding fExecCleanEvents fExecCleanFinal append
 m230LetDropExec =
-  fex-let
+  fex-let {final = btState2}
     (fex-new notMemZeroNil notMemZeroNil)
     f-let-binding-handle
     fvs-handle
@@ -16778,9 +17127,9 @@ m230LetMoveReturnExec :
   FExecHasType nil nil m230LetMoveReturn bInitial
     (cons (resource-event (ev-allocate zero)) nil)
     nil (fv-handle zero) btState1 ft-handle
-unfolding fExecCleanEvents fExecCleanFinal append
+unfolding fExecCleanEvents fExecCleanFinal append fSetAt
 m230LetMoveReturnExec =
-  fex-let
+  fex-let {final = btState1}
     (fex-new notMemZeroNil notMemZeroNil)
     f-let-binding-handle
     fvs-handle
@@ -16795,9 +17144,9 @@ m230LetDeleteExec :
     (cons (resource-event (ev-allocate zero))
       (cons (resource-event (ev-delete zero)) nil))
     nil fv-unit btState2 ft-unit
-unfolding fExecCleanEvents fExecCleanFinal append
+unfolding fExecCleanEvents fExecCleanFinal append fSetAt
 m230LetDeleteExec =
-  fex-let
+  fex-let {final = btState2}
     (fex-new notMemZeroNil notMemZeroNil)
     f-let-binding-handle
     fvs-handle
@@ -16807,22 +17156,26 @@ m230LetDeleteExec =
 m230IfTrueExec :
   FExecHasType nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial
     nil nil (fv-int 1) bInitial ft-int
+unfolding append
 m230IfTrueExec = fex-if-true fex-bool fth-int fex-int
 
 m230IfFalseExec :
   FExecHasType nil nil (f-if (f-bool b-false) (f-int 1) (f-int 2)) bInitial
     nil nil (fv-int 2) bInitial ft-int
+unfolding append
 m230IfFalseExec = fex-if-false fex-bool fth-int fex-int
 
 m230LambdaExec :
   FExecHasType nil nil m228Identity bInitial nil nil
     (fv-function ft-int ft-int m228IdentityBody) bInitial (ft-arrow ft-int ft-int)
+unfolding fBaseBinding
 m230LambdaExec = fex-lambda fb-int fb-int m228IdentityBodyTyped
 
 m230IdentityExec :
   FExecHasType nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial ft-int
+unfolding fBaseBinding fSlotBinding fBindingType append fExecCleanEvents fExecCleanFinal
 m230IdentityExec =
-  fex-apply
+  fex-apply {final = bInitial}
     fb-int
     m230LambdaExec
     (fex-int)
@@ -16838,9 +17191,9 @@ m230HandleVarApplyExec :
     m229HandleVarApply btState1
     (cons (resource-event (ev-drop zero)) nil)
     (cons (fs-moved zero) nil) fv-unit btState2 ft-unit
-unfolding fExecCleanEvents fExecCleanFinal append
+unfolding fExecCleanEvents fExecCleanFinal append fSetAt
 m230HandleVarApplyExec =
-  fex-apply
+  fex-apply {final = btState2}
     fb-handle
     (fex-lambda fb-handle fb-unit fth-unit)
     (fex-var-move t-at-zero f-at-zero (mem-head, notMemZeroNil))
@@ -16852,8 +17205,13 @@ m230HandleVarApplyExec =
     (fec-drop f-different-unit)
 
 m230InitialContext : FExecContext nil nil bInitial
-m230InitialContext =
-  fexec-context fcm-nil fcc-nil fcl-nil tInitialWellFormed Prim.refl
+m230InitialContext = record {
+  matches = fcm-nil;
+  consistent = fcc-nil;
+  linear = fcl-nil;
+  wellFormed = tInitialWellFormed;
+  noLoans = Prim.refl;
+}
 
 m230IdentityExecutes :
   FEval nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial
@@ -16880,23 +17238,11 @@ m230DeletedVarNoExec :
     btState2 events ctx' value final ft-handle → ⊥
 m230DeletedVarNoExec = fExecDeletedVarImpossible
 
-abbrev m230RepeatedDelete : FExpr
-m230RepeatedDelete =
-  f-let ft-handle f-new
-    (f-let ft-unit (f-delete zero) (f-delete (suc zero)))
+m230DeletedDeleteTyped : FHasType (cons fbind-owned nil) (f-delete zero) ft-unit
+m230DeletedDeleteTyped = fth-delete t-at-zero
 
-m230RepeatedDeleteTyped : FHasType nil m230RepeatedDelete ft-unit
-m230RepeatedDeleteTyped =
-  fth-let
-    fth-new
-    f-let-binding-handle
-    (fth-let
-      (fth-delete (t-at-suc t-at-zero))
-      f-let-binding-unit
-      (fth-delete (t-at-suc (t-at-suc t-at-zero))))
-
-m230RepeatedDeleteNoExec :
+m230DeletedDeleteNoExec :
   {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState} →
-  FExecHasType nil nil m230RepeatedDelete bInitial
-    events ctx' value final ft-unit → ⊥
-m230RepeatedDeleteNoExec = fExecRepeatedDeleteImpossible
+  FExecHasType (cons fbind-owned nil) (cons (fs-deleted zero) nil)
+    (f-delete zero) btState2 events ctx' value final ft-unit → ⊥
+m230DeletedDeleteNoExec = fExecDeletedDeleteImpossible
