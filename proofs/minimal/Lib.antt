@@ -13807,6 +13807,7 @@ data FArgumentUse : FType → FExpr → Type 0 where
   f-argument-int : {expr : FExpr} → FArgumentUse ft-int expr
   f-argument-handle-new : FArgumentUse ft-handle f-new
   f-argument-handle-move : {index : Nat} → FArgumentUse ft-handle (f-move index)
+  f-argument-handle-var : {index : Nat} → FArgumentUse ft-handle (f-var index)
 
 fArgumentUseB : FType → FExpr → BBool
 fArgumentUseB ft-unit expr = b-true
@@ -13814,6 +13815,7 @@ fArgumentUseB ft-bool expr = b-true
 fArgumentUseB ft-int expr = b-true
 fArgumentUseB ft-handle f-new = b-true
 fArgumentUseB ft-handle (f-move index) = b-true
+fArgumentUseB ft-handle (f-var index) = b-true
 fArgumentUseB ft-handle expr = b-false
 fArgumentUseB (ft-arrow _ _) expr = b-false
 
@@ -13878,6 +13880,13 @@ data FSlotValue : FSlot → FValue → Type 0 where
     (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
     FHasType (cons (fBaseBinding baseArg) nil) body res →
     FSlotValue (fs-function arg res body) (fv-function arg res body)
+
+data FCopyableSlot : FSlot → Type 0 where
+  fcopy-unit : FCopyableSlot fs-unit
+  fcopy-bool : {value : BBool} → FCopyableSlot (fs-bool value)
+  fcopy-int : {value : Nat} → FCopyableSlot (fs-int value)
+  fcopy-function : {arg res : FType} {body : FExpr} →
+    FCopyableSlot (fs-function arg res body)
 
 fValueType : FValue → FType
 fValueType fv-unit = ft-unit
@@ -14054,10 +14063,15 @@ data FEval :
         nextId = suc state.nextId;
         allocated = cons state.nextId state.allocated;
       })
-  fe-var : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+  fe-var-copy : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
     {index : Nat} {slot : FSlot} {value : FValue} →
-    FAt FSlot index ctx slot → FSlotValue slot value →
+    FAt FSlot index ctx slot → FSlotValue slot value → FCopyableSlot slot →
     FEval bindings ctx (f-var index) state nil ctx value state
+  fe-var-move : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index id : Nat} →
+    FAt FSlot index ctx (fs-owned id) → BLive id state →
+    FEval bindings ctx (f-var index) state nil
+      (fSetAt FSlot index (fs-moved id) ctx) (fv-handle id) state
   fe-let : {bindings : List FBinding} {ctx : List FSlot} {ty out : FType}
     {valueExpr body : FExpr} {state mid sf final : BState}
     {first second cleanup : List BEvent} {ctx1 : List FSlot}
@@ -14170,6 +14184,120 @@ data FValueLive : FValue → BState → Type 0 where
     FValueLive (fv-function arg res body) state
   flv-handle : {id : Nat} {state : BState} → BLive id state →
     FValueLive (fv-handle id) state
+
+data FNoOwned : Nat → List FSlot → Type 0 where
+  fno-nil : {id : Nat} → FNoOwned id nil
+  fno-unit : {id : Nat} {ctx : List FSlot} →
+    FNoOwned id ctx → FNoOwned id (cons fs-unit ctx)
+  fno-bool : {id : Nat} {value : BBool} {ctx : List FSlot} →
+    FNoOwned id ctx → FNoOwned id (cons (fs-bool value) ctx)
+  fno-int : {id : Nat} {value : Nat} {ctx : List FSlot} →
+    FNoOwned id ctx → FNoOwned id (cons (fs-int value) ctx)
+  fno-function : {id : Nat} {arg res : FType} {body : FExpr} {ctx : List FSlot} →
+    FNoOwned id ctx → FNoOwned id (cons (fs-function arg res body) ctx)
+  fno-owned : {id other : Nat} {ctx : List FSlot} →
+    (NatEq other id → ⊥) → FNoOwned id ctx →
+    FNoOwned id (cons (fs-owned other) ctx)
+  fno-moved : {id : Nat} {resource : Nat} {ctx : List FSlot} →
+    FNoOwned id ctx → FNoOwned id (cons (fs-moved resource) ctx)
+  fno-deleted : {id : Nat} {resource : Nat} {ctx : List FSlot} →
+    FNoOwned id ctx → FNoOwned id (cons (fs-deleted resource) ctx)
+
+data FCtxLinear : List FSlot → Type 0 where
+  fcl-nil : FCtxLinear nil
+  fcl-unit : {ctx : List FSlot} → FCtxLinear ctx → FCtxLinear (cons fs-unit ctx)
+  fcl-bool : {value : BBool} {ctx : List FSlot} →
+    FCtxLinear ctx → FCtxLinear (cons (fs-bool value) ctx)
+  fcl-int : {value : Nat} {ctx : List FSlot} →
+    FCtxLinear ctx → FCtxLinear (cons (fs-int value) ctx)
+  fcl-function : {arg res : FType} {body : FExpr} {ctx : List FSlot} →
+    FCtxLinear ctx → FCtxLinear (cons (fs-function arg res body) ctx)
+  fcl-owned : {id : Nat} {ctx : List FSlot} →
+    FNoOwned id ctx → FCtxLinear ctx → FCtxLinear (cons (fs-owned id) ctx)
+  fcl-moved : {id : Nat} {ctx : List FSlot} →
+    FCtxLinear ctx → FCtxLinear (cons (fs-moved id) ctx)
+  fcl-deleted : {id : Nat} {ctx : List FSlot} →
+    FCtxLinear ctx → FCtxLinear (cons (fs-deleted id) ctx)
+
+data FCtxDisjoint : List FSlot → List FSlot → Type 0 where
+  fcd-nil-left : {right : List FSlot} → FCtxDisjoint nil right
+  fcd-nil-right : {left : List FSlot} → FCtxDisjoint left nil
+  fcd-unit-left : {ctx right : List FSlot} →
+    FCtxDisjoint ctx right → FCtxDisjoint (cons fs-unit ctx) right
+  fcd-bool-left : {value : BBool} {ctx right : List FSlot} →
+    FCtxDisjoint ctx right → FCtxDisjoint (cons (fs-bool value) ctx) right
+  fcd-int-left : {value : Nat} {ctx right : List FSlot} →
+    FCtxDisjoint ctx right → FCtxDisjoint (cons (fs-int value) ctx) right
+  fcd-function-left : {arg res : FType} {body : FExpr} {ctx right : List FSlot} →
+    FCtxDisjoint ctx right → FCtxDisjoint (cons (fs-function arg res body) ctx) right
+  fcd-moved-left : {id : Nat} {ctx right : List FSlot} →
+    FCtxDisjoint ctx right → FCtxDisjoint (cons (fs-moved id) ctx) right
+  fcd-deleted-left : {id : Nat} {ctx right : List FSlot} →
+    FCtxDisjoint ctx right → FCtxDisjoint (cons (fs-deleted id) ctx) right
+  fcd-owned-left : {id : Nat} {ctx right : List FSlot} →
+    FNoOwned id right → FCtxDisjoint ctx right →
+    FCtxDisjoint (cons (fs-owned id) ctx) right
+  fcd-unit-right : {left ctx : List FSlot} →
+    FCtxDisjoint left ctx → FCtxDisjoint left (cons fs-unit ctx)
+  fcd-bool-right : {value : BBool} {left ctx : List FSlot} →
+    FCtxDisjoint left ctx → FCtxDisjoint left (cons (fs-bool value) ctx)
+  fcd-int-right : {value : Nat} {left ctx : List FSlot} →
+    FCtxDisjoint left ctx → FCtxDisjoint left (cons (fs-int value) ctx)
+  fcd-function-right : {arg res : FType} {body : FExpr} {left ctx : List FSlot} →
+    FCtxDisjoint left ctx → FCtxDisjoint left (cons (fs-function arg res body) ctx)
+  fcd-moved-right : {id : Nat} {left ctx : List FSlot} →
+    FCtxDisjoint left ctx → FCtxDisjoint left (cons (fs-moved id) ctx)
+  fcd-deleted-right : {id : Nat} {left ctx : List FSlot} →
+    FCtxDisjoint left ctx → FCtxDisjoint left (cons (fs-deleted id) ctx)
+  fcd-owned-right : {id : Nat} {left ctx : List FSlot} →
+    FNoOwned id left → FCtxDisjoint left ctx →
+    FCtxDisjoint left (cons (fs-owned id) ctx)
+
+data FValueUnalias : List FSlot → FValue → Type 0 where
+  fvu-unit : {ctx : List FSlot} → FValueUnalias ctx fv-unit
+  fvu-bool : {value : BBool} {ctx : List FSlot} → FValueUnalias ctx (fv-bool value)
+  fvu-int : {value : Nat} {ctx : List FSlot} → FValueUnalias ctx (fv-int value)
+  fvu-function : {arg res : FType} {body : FExpr} {ctx : List FSlot} →
+    FValueUnalias ctx (fv-function arg res body)
+  fvu-handle : {id : Nat} {ctx : List FSlot} →
+    FNoOwned id ctx → FValueUnalias ctx (fv-handle id)
+
+fDuplicateOwnedNotLinear :
+  FCtxLinear (cons (fs-owned zero) (cons (fs-owned zero) nil)) → ⊥
+fDuplicateOwnedNotLinear (fcl-owned (fno-owned neq rest) linearTail) =
+  neq eq-refl
+
+fOwnedVarCopyImpossible :
+  FEval (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-var zero) btState1
+    nil (cons (fs-owned zero) nil) (fv-handle zero) btState1 → ⊥
+unfolding fSetAt
+fOwnedVarCopyImpossible (fe-var-copy at slotValue fcopy-unit) = elim at [ ]
+fOwnedVarCopyImpossible (fe-var-copy at slotValue fcopy-bool) = elim at [ ]
+fOwnedVarCopyImpossible (fe-var-copy at slotValue fcopy-int) = elim at [ ]
+fOwnedVarCopyImpossible (fe-var-copy at slotValue fcopy-function) =
+  elim at [ ]
+
+fMovedVarEvalImpossible :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} →
+  FEval (cons fbind-owned nil) (cons (fs-moved zero) nil) (f-var zero) btState1
+    events ctx' value btState1 → ⊥
+fMovedVarEvalImpossible (fe-var-copy at slotValue fcopy-unit) = elim at [ ]
+fMovedVarEvalImpossible (fe-var-copy at slotValue fcopy-bool) = elim at [ ]
+fMovedVarEvalImpossible (fe-var-copy at slotValue fcopy-int) = elim at [ ]
+fMovedVarEvalImpossible (fe-var-copy at slotValue fcopy-function) =
+  elim at [ ]
+fMovedVarEvalImpossible (fe-var-move at live) = elim at [ ]
+
+fDeletedVarEvalImpossible :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} →
+  FEval (cons fbind-owned nil) (cons (fs-deleted zero) nil) (f-var zero) btState2
+    events ctx' value btState2 → ⊥
+fDeletedVarEvalImpossible (fe-var-copy at slotValue fcopy-unit) = elim at [ ]
+fDeletedVarEvalImpossible (fe-var-copy at slotValue fcopy-bool) = elim at [ ]
+fDeletedVarEvalImpossible (fe-var-copy at slotValue fcopy-int) = elim at [ ]
+fDeletedVarEvalImpossible (fe-var-copy at slotValue fcopy-function) =
+  elim at [ ]
+fDeletedVarEvalImpossible (fe-var-move at live) = elim at [ ]
 
 fSlotValueReadable :
   {slot : FSlot} {value : FValue} →
@@ -14289,7 +14417,9 @@ fEvalPreservesMatches matches fe-unit = matches
 fEvalPreservesMatches matches fe-bool = matches
 fEvalPreservesMatches matches fe-int = matches
 fEvalPreservesMatches matches (fe-new notAllocated notDeleted) = matches
-fEvalPreservesMatches matches (fe-var at slotValue) = matches
+fEvalPreservesMatches matches (fe-var-copy at slotValue copyable) = matches
+fEvalPreservesMatches matches (fe-var-move at live) =
+  fCtxMatchesSetMoved matches at
 fEvalPreservesMatches matches
   (fe-let valueEval letBinding valueSlot bodyEval clean) =
   let valueMatches = fEvalPreservesMatches matches valueEval in
@@ -14438,17 +14568,24 @@ fEvalTypeSound :
   FHasType bindings expr ty → FCtxMatches bindings ctx →
   FEval bindings ctx expr state events ctx' value final →
   FValueHasType value ty
+unfolding fBindingType fSlotBinding
 fEvalTypeSound fth-unit matches fe-unit = fvht-unit
 fEvalTypeSound fth-bool matches fe-bool = fvht-bool
 fEvalTypeSound fth-int matches fe-int = fvht-int
 fEvalTypeSound fth-new matches (fe-new notAllocated notDeleted) = fvht-handle
 fEvalTypeSound {bindings = bindings}
   (fth-var {index = index} {binding = binding} at readable) matches
-  (fe-var {slot = slot} atSlot slotValue) =
+  (fe-var-copy {slot = slot} atSlot slotValue copyable) =
   let atBinding = fCtxMatchesAtValue matches atSlot slotValue in
   fHasTypeValueRespect
     (fBindingTypeRespect (idSym (fAtUnique at atBinding)))
     (fSlotValueHasType slotValue)
+fEvalTypeSound {bindings = bindings}
+  (fth-var {index = index} {binding = binding} at readable) matches
+  (fe-var-move {id = id} atSlot live) =
+  let atBinding = fCtxMatchesAtValue matches atSlot fsv-handle in
+  fHasTypeValueRespect
+    (fBindingTypeRespect (idSym (fAtUnique at atBinding))) fvht-handle
 fEvalTypeSound (fth-let valueTyped letBinding bodyTyped) matches
   (fe-let valueEval evalLetBinding valueSlot bodyEval clean) =
   let valueMatches = fEvalPreservesMatches matches valueEval in
@@ -14491,6 +14628,7 @@ fArgumentUseBSound {ty = ft-bool} {expr = expr} h = f-argument-bool
 fArgumentUseBSound {ty = ft-int} {expr = expr} h = f-argument-int
 fArgumentUseBSound {ty = ft-handle} {expr = f-new} h = f-argument-handle-new
 fArgumentUseBSound {ty = ft-handle} {expr = f-move index} h = f-argument-handle-move
+fArgumentUseBSound {ty = ft-handle} {expr = f-var index} h = f-argument-handle-var
 fArgumentUseBSound {ty = ft-handle} {expr = expr} h = elim h [ ]
 fArgumentUseBSound {ty = ft-arrow _ _} {expr = expr} h = elim h [ ]
 
@@ -14503,6 +14641,7 @@ fArgumentUseBComplete (f-argument-bool {expr = expr}) = Prim.refl
 fArgumentUseBComplete (f-argument-int {expr = expr}) = Prim.refl
 fArgumentUseBComplete f-argument-handle-new = Prim.refl
 fArgumentUseBComplete (f-argument-handle-move {index = index}) = Prim.refl
+fArgumentUseBComplete (f-argument-handle-var {index = index}) = Prim.refl
 
 fApplyArgumentUseBSound :
   {funcType : FType} {argument : FExpr} →
@@ -15080,7 +15219,7 @@ m228IdentityEval =
     fvht-int
     f-let-binding-int
     fvs-int
-    (fe-var f-at-zero (fsv-int))
+    (fe-var-copy f-at-zero fsv-int fcopy-int)
     (flc-int)
 
 m228IdentityTypeSound : FValueHasType (fv-int 42) ft-int
@@ -15112,8 +15251,8 @@ m228LetFunctionEval =
     (fvs-function fb-int fb-int m228IdentityBodyTyped)
     (fe-apply
       fb-int
-      (fe-var f-at-zero
-        (fsv-function fb-int fb-int m228IdentityBodyTyped))
+      (fe-var-copy f-at-zero
+        (fsv-function fb-int fb-int m228IdentityBodyTyped) fcopy-function)
       (fe-int)
       m228IdentityBodyTyped
       Prim.refl
@@ -15121,7 +15260,7 @@ m228LetFunctionEval =
       fvht-int
       f-let-binding-int
       fvs-int
-      (fe-var f-at-zero (fsv-int))
+      (fe-var-copy f-at-zero fsv-int fcopy-int)
       (flc-int))
     (flc-function)
 
@@ -15357,15 +15496,15 @@ m228HandleVarArgument =
   f-apply (f-lambda ft-handle ft-unit f-unit) (f-var zero)
 
 m228HandleVarArgumentInferRefl :
-  Id (TOption FType) (fInfer (cons fbind-owned nil) m228HandleVarArgument) to-none
+  Id (TOption FType) (fInfer (cons fbind-owned nil) m228HandleVarArgument)
+    (to-some ft-unit)
 unfolding fInfer fTypeEqB tOptionBind tBBoolElim tAndB fBaseTypeB fBaseBindingF
   fBindingAt fReadableB fBindingType fApplyResult fApplyArgumentUseB fArgumentUseB
 m228HandleVarArgumentInferRefl = Prim.refl
 
-m228HandleVarArgumentRejected :
-  FHasType (cons fbind-owned nil) m228HandleVarArgument ft-unit → ⊥
-m228HandleVarArgumentRejected typed =
-  fInferNoneRejects typed m228HandleVarArgumentInferRefl
+m228HandleVarArgumentTyped :
+  FHasType (cons fbind-owned nil) m228HandleVarArgument ft-unit
+m228HandleVarArgumentTyped = fInferSound m228HandleVarArgumentInferRefl
 
 abbrev m228NonFunction : FExpr
 m228NonFunction = f-apply f-unit f-unit
@@ -15432,6 +15571,7 @@ m228NestedCallTypeSound =
 m229OwnedVarMove :
   FEval (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-var zero) btState1
     nil (cons (fs-moved zero) nil) (fv-handle zero) btState1
+unfolding fSetAt
 m229OwnedVarMove = fe-var-move f-at-zero (mem-head, notMemZeroNil)
 
 m229CopyVar :
@@ -15466,7 +15606,7 @@ m229HandleVarApply =
 
 m229HandleVarApplyTyped :
   FHasType (cons fbind-owned nil) m229HandleVarApply ft-unit
-unfolding fBaseBinding
+unfolding fBaseBinding fBindingType
 m229HandleVarApplyTyped =
   fth-apply
     (fth-lambda fb-handle fb-unit fth-unit)
