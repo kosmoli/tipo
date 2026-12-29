@@ -1,6 +1,6 @@
 # tipo
 
-M2.32 prototype for the tipo language: a minimal Scheme reader, Typed Core,
+M2.33 prototype for the tipo language: a minimal Scheme reader, Typed Core,
 explicit Ownership IR, cleanup coverage, untrusted certificate generation,
 independent derivation checking, closed-expression contracts, finite quantified
 function contracts, total ordered module contracts and module certificates,
@@ -25,8 +25,9 @@ It also binds persisted AnTT receipts to exact proof-core certificate claims,
 adds a parallel first-order unary-function semantics layer, proves resource
 safety for successful function evaluations, proves executability for the
 execution-aware function fragment, proves forward small-step reflection and
-initial weak progress, and proves one-step, terminal-run, and big-step output
-determinism.
+initial weak progress, proves one-step, terminal-run, and big-step output
+determinism, and proves execution-aware residual typing with step/run
+preservation and residual progress.
 
 See `specs/`, `docs/adr/decisions.md`, and `docs/toolchain.md` for the frozen
 contract and reproducible verification setup.
@@ -34,5 +35,5 @@ contract and reproducible verification setup.
 Run the full verification with:
 
 ```sh
-ANTT_BIN=/path/to/antt ./scripts/verify_m2_32.sh
+ANTT_BIN=/path/to/antt ./scripts/verify_m2_33.sh
 ```

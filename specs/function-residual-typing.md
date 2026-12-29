@@ -66,11 +66,14 @@ has a step, and every typed terminal configuration is terminal.
   the run report's final context/liveness/unalias evidence.
 - Primitive steps reuse the continuation proof unchanged.
 - Let/if/apply entry steps decompose the current `FExecHasType` derivation and
-  construct the matching continuation evidence.
+  construct the matching continuation evidence from the sub-evaluation's
+  output context.
 - Let-value and apply-argument steps construct the extended body context with
   `fExecContextCons` or `fExecContextSingleton`.
-- Cleanup returns canonicalize the relational `FLetClean` proof with
-  `fLetCleanExists` and `fLetCleanDeterministic`.
+- Cleanup returns use `fStepFLetBody` / `fStepFApplyReturn` and
+  `fStepFComplete` to identify the arbitrary relational step output with the
+  canonical computed output, then transport the continuation proof. This
+  avoids matching two cleanup proofs and therefore avoids axiom-K obligations.
 - Progress inverts the current execution evidence or continuation constructor.
 
 ## Non-vacuity

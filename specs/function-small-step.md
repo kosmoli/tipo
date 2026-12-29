@@ -91,11 +91,13 @@ terminal-run determinism theorem must handle.
 Proved in M2.31: CEK machine, forward big-step/small-step reflection, and
 initial execution-typed weak progress. M2.32 adds deterministic `fStepF`
 completeness and one-step/terminal-run/big-step output determinism; see
-`specs/function-determinism.md`.
+`specs/function-determinism.md`. M2.33 adds execution-aware residual
+configuration/continuation typing, preservation, and progress; see
+`specs/function-residual-typing.md`.
 
-Deferred: residual `FConfigHasType`/`FConfigExec`, step type preservation,
-reverse reflection, arbitrary `fStepF` soundness/failure reflection, raw error
-unwind, terminal accounting/leak freedom, Rust mirror correctness, Typed
-Core/source translation, canonical proof emission, certificates, closures,
-globals, modules, recursion, higher-order functions, borrows/Ref, effects, and
-negative integers.
+Deferred: static residual typing projection, step type preservation for the
+static judgment, reverse reflection, arbitrary `fStepF` soundness/failure
+reflection, raw error unwind, terminal accounting/leak freedom, Rust mirror
+correctness, Typed Core/source translation, canonical proof emission,
+certificates, closures, globals, modules, recursion, higher-order functions,
+borrows/Ref, effects, and negative integers.

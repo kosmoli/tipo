@@ -92,8 +92,8 @@ determinism, terminal-run output determinism, and big-step output determinism.
 
 Deferred: `fStepF` soundness for arbitrary interpreter results and structured
 failure reflection, proof irrelevance or uniqueness of typing/cleanup
-derivations, residual configuration typing, step type preservation, reverse
-reflection, termination, raw error unwind, terminal
+derivations, static residual typing projection, typed reverse reflection,
+termination, raw error unwind, terminal
 accounting/leak freedom, Rust mirror correctness, Typed Core/source translation,
 canonical proof emission, certificates, closures, globals, modules, recursion,
 higher-order functions, borrows/Ref, effects, and negative integers.

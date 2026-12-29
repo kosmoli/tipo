@@ -1,6 +1,6 @@
-# M2.32 trust model
+# M2.33 trust model
 
-Trusted in M2.32:
+Trusted in M2.33:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -65,7 +65,7 @@ Not yet trusted or implemented:
 - source-to-IR correctness for the full language;
 - infinite-domain quantified function contracts;
 - full module execution semantics and sequential global-environment correctness;
-- plain `FHasType` executability, residual configuration typing, and reverse
+- plain `FHasType` executability, static residual typing projection, and reverse
   reflection for the `F*` layer;
 - Lambda/Apply integration with the M2.14 machine, cross-declaration calls, and
   function/module elaboration;
@@ -116,10 +116,14 @@ output-indexed `FExecHasType` and proves `fExecHasTypeRun`/
 execution-aware derivation. M2.31 adds the CEK-style `FStep` machine and proves
 `fEvalSteps`, `fProgressOfSteps`, and initial `fExecHasTypeProgress`. M2.32 adds
 the total `fStepF` interpreter, `fStepFComplete`, `fStepDeterministic`,
-`fStepsTerminalDeterministic`, and `fEvalDeterministic`. Plain `FHasType`
-executability, residual configuration typing, reverse reflection, and arbitrary
-`fStepF` soundness/failure reflection remain deferred. The Rust `proof_core`
-mirror is tested against an independent oracle, not directly verified. The M2.13 derivation,
+`FStepsTerminalDeterministic`, and `fEvalDeterministic`. M2.33 adds
+`FKontExec`/`FConfigExec`, `fExecHasTypeConfigExec`,
+`fExecHasTypeDoneConfigExec`, `fStepPreservesConfigExec`,
+`fStepsPreserveConfigExec`, and `fConfigExecProgress`. Plain `FHasType`
+executability, static residual typing projection, reverse reflection, and
+arbitrary `fStepF` soundness/failure reflection remain deferred. The Rust
+`proof_core` mirror is tested against an independent oracle, not directly
+verified. The M2.13 derivation,
 contract, erasure, structural program receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,
 accounting-preservation, and raw-execution checks are executable and tested,

@@ -1,4 +1,4 @@
-# M2.32 proof interface
+# M2.33 proof interface
 
 ## Top-level checker interface
 
@@ -119,7 +119,7 @@ fEvalTypeSound :
 The fragment has first-order unary arrows, non-capturing lambdas, first-class
 local function values, call-by-value application, and explicit handle-argument
 move/fresh-allocation/owned-variable restrictions. Plain `FHasType`
-executability, residual configuration typing, reverse reflection, Rust
+executability, static residual typing projection, reverse reflection, Rust
 mirroring, and canonical proof emission remain deferred.
 
 ## First-order function resource safety
@@ -211,7 +211,7 @@ fExecHasTypeProgress :
 
 The raw machine can execute an ill-typed lambda body, while ordinary
 `FHasType` inference rejects it. Forward reflection and initial weak progress
-are proved; residual configuration typing and reverse reflection remain
+are proved; static residual typing projection and reverse reflection remain
 deferred.
 
 ## First-order function determinism
@@ -243,6 +243,39 @@ fEvalDeterministic :
 Unqualified `FSteps` determinism remains false because zero-step and one-step
 nil-event runs coexist. `fStepF` soundness for arbitrary interpreter results and
 structured failure reflection remain deferred.
+
+## First-order function residual typing
+
+`specs/function-residual-typing.md` defines execution-aware residual judgments
+for the CEK machine.
+
+```text
+FKontExec :
+  List FBinding → List FSlot → FValue → BState →
+  List FCont → FType → Type 0
+
+FConfigExec : FConfig → FType → Type 0
+
+fExecHasTypeConfigExec :
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FExecContext bindings ctx state →
+  FConfigExec (fc-eval bindings ctx expr state nil) ty
+
+fStepPreservesConfigExec :
+  FConfigExec before out → FStep before events after →
+  FConfigExec after out
+
+fStepsPreserveConfigExec :
+  FConfigExec before out → FSteps before events after →
+  FConfigExec after out
+
+fConfigExecProgress :
+  FConfigExec config out → FProgress config
+```
+
+Cleanup-return preservation uses `fStepFLetBody` / `fStepFApplyReturn` and
+`fStepFComplete` to transport arbitrary relational outputs to canonical computed
+outputs, avoiding axiom-K-prone cleanup-proof matching.
 
 ## ProgramCorrect
 
