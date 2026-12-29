@@ -17428,3 +17428,94 @@ m230ReturnHandleExec =
     fvs-handle
     (fex-var-move t-at-zero f-at-zero (mem-head, notMemZeroNil))
     fec-moved
+
+-- M2.31 small-step reflection, determinism, and progress probes.
+m231IdentitySteps :
+  FSteps (fc-eval nil nil m228IdentityApply bInitial nil) nil
+    (fc-done nil nil (fv-int 42) bInitial nil)
+m231IdentitySteps = fEvalSteps m228IdentityEval
+
+m231LetDropSteps :
+  FSteps (fc-eval nil nil m230LetDrop bInitial nil)
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
+    (fc-done nil nil fv-unit btState2 nil)
+m231LetDropSteps =
+  fEvalSteps (fExecHasTypeExecutes m230LetDropExec m230InitialContext)
+
+m231HandleContext : FExecContext (cons fbind-owned nil) (cons (fs-owned zero) nil) btState1
+m231HandleContext = record {
+  matches = fcm-owned fcm-nil;
+  consistent = fcc-owned (mem-head, notMemZeroNil) no-active-loan-nil fcc-nil;
+  linear = fcl-owned fno-nil fcl-nil;
+  wellFormed = tStateWellFormedDelete {s = btState1}
+    (mem-head, notMemZeroNil) tInitialWellFormed;
+  noLoans = Prim.refl;
+}
+
+m231HandleVarApplySteps :
+  FSteps (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil)
+    m229HandleVarApply btState1 nil)
+    (cons (resource-event (ev-drop zero)) nil)
+    (fc-done (cons fbind-owned nil) (cons (fs-moved zero) nil) fv-unit btState2 nil)
+m231HandleVarApplySteps =
+  fEvalSteps (fExecHasTypeExecutes m230HandleVarApplyExec m231HandleContext)
+
+m231ReturnHandleSteps :
+  FSteps (fc-eval nil nil m230ReturnHandle bInitial nil)
+    (cons (resource-event (ev-allocate zero)) nil)
+    (fc-done nil nil (fv-handle zero) btState1 nil)
+m231ReturnHandleSteps =
+  fEvalSteps (fExecHasTypeExecutes m230ReturnHandleExec m230InitialContext)
+
+abbrev m231IllTypedBody : FExpr
+m231IllTypedBody = f-apply (f-lambda ft-int ft-int f-unit) (f-int 42)
+
+m231IllTypedBodySteps :
+  FSteps (fc-eval nil nil m231IllTypedBody bInitial nil) nil
+    (fc-done nil nil fv-unit bInitial nil)
+unfolding append
+m231IllTypedBodySteps =
+  f-steps-cons
+    (f-step-apply fb-int)
+    (f-steps-cons
+      fe-lambda
+      (f-steps-cons
+        (f-step-apply-func fb-int)
+        (f-steps-cons
+          fe-int
+          (f-steps-cons
+            (f-step-apply-arg fb-int fvht-int f-let-binding-int fvs-int)
+            (f-steps-cons
+              fe-unit
+              (f-steps-cons
+                (f-step-apply-return flc-int)
+                f-steps-nil))))))
+
+m231IllTypedBodyNoEval :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState} →
+  FEval nil nil m231IllTypedBody bInitial events ctx' value final → ⊥
+m231IllTypedBodyNoEval (fe-apply baseArg funcEval argumentEval bodyTyped resultEq
+  evalFuncTyped argumentType letBinding valueSlot bodyEval clean) =
+  fIllTypedBodyNoEval bodyTyped
+
+m231ZeroStep :
+  FSteps (fc-eval nil nil f-unit bInitial nil) nil
+    (fc-eval nil nil f-unit bInitial nil)
+m231ZeroStep = f-steps-nil
+
+m231OneStep :
+  FSteps (fc-eval nil nil f-unit bInitial nil) nil
+    (fc-done nil nil fv-unit bInitial nil)
+m231OneStep = f-steps-cons fe-unit f-steps-nil
+
+m231IdentityProgress :
+  FProgress (fc-eval nil nil m228IdentityApply bInitial nil)
+m231IdentityProgress =
+  fExecHasTypeProgress m230IdentityExec m230InitialContext
+
+m231IdentityDeterministic :
+  Id (List BEvent) nil nil × Id (List FSlot) nil nil ×
+    Id FValue (fv-int 42) (fv-int 42) × Id BState bInitial bInitial
+m231IdentityDeterministic =
+  fEvalDeterministic m228IdentityEval m228IdentityEval
