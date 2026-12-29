@@ -1,4 +1,4 @@
-# M2.23 certificate and derivation checker
+# M2.24 certificate and derivation checker
 
 ## Trust model
 
@@ -6,8 +6,9 @@ The generator is untrusted. A certificate contains only digests, environment
 identities, a theorem label, and a proof-obligation list; it does not contain a
 trusted lowering or coverage proof.
 
-The checker recomputes every accepted artifact from the authoritative Typed
-Core and external contract:
+The checker recomputes every accepted artifact from the authoritative input
+and external contract. Expression CLI entry points parse and resolve source,
+then re-run typechecking through the resolved-input wrappers:
 
 ```text
 typed digest
@@ -21,7 +22,9 @@ execution trace replay and terminal validation
 contract require/ensure satisfaction
 ```
 
-A certificate never selects its own specification or environment.
+A certificate never selects its own specification or environment. `Env` is a
+commitment DTO with no `Default`; production callers supply the commitment from
+`AuthorityBundle::resolve`. See `specs/authority-input.md`.
 
 ## Schema
 
@@ -58,6 +61,9 @@ digest. See `specs/effect-ir.md`.
 ## Generator
 
 `generate_certificate` performs canonical lowering and coverage.
+`generate_certificate_resolved` and `check_certificate_resolved` re-run
+`check_resolved` before delegating to the typed-level checker. Typed-level APIs
+remain low-level trusted-input helpers.
 `forge_certificate` is an explicit test/CLI utility that can produce:
 
 - omitted-drop lowering;
@@ -92,9 +98,9 @@ A successful report states `specification_bound=true` and
 expressions; see `specs/contracts.md`.
 
 `check_program_correct` retains the full evidence as `ProgramCorrect`.
-`verify_erasure` removes proof-layer fields, re-executes the authoritative
-program, and requires identical computational commitments; see
-`specs/semantic-safety.md`.
+`verify_erasure` requires an explicit environment commitment, removes proof-layer
+fields, re-executes the authoritative program, and requires identical
+computational commitments; see `specs/semantic-safety.md`.
 
 M2.13 adds a required `BRawRuns` proof to
 `CommittedBorrowLowerSemanticSafety`. The checker regenerates the structural
@@ -105,6 +111,7 @@ lowering and verifies the receipt against the exact source. Concrete
 ## CLI
 
 ```sh
+tipo authority
 tipo certify program.scm contract.scm
 tipo verify program.scm certificate.json contract.scm
 tipo forge program.scm contract.scm --kind omit-drop

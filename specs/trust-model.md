@@ -1,6 +1,6 @@
-# M2.23 trust model
+# M2.24 trust model
 
-Trusted in M2.23:
+Trusted in M2.24:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -18,6 +18,8 @@ Implemented but not formally trusted:
 - trace replay and three-way resource consistency;
 - Ownership IR lowering and cleanup coverage checking;
 - the independent derivation checker and SHA-256 digest commitments;
+- authoritative dependency/specification/kernel/axiom bundle resolution;
+- resolved-input rechecking at expression certificate entry points;
 - closed-expression contract parsing and satisfaction checking;
 - finite quantified function-contract parsing, witness enumeration, and checking;
 - total ordered module-contract parsing, binding, execution, and checking;
@@ -79,8 +81,10 @@ and adds successful run-recorder reflection. M2.21 adds inference
 completeness/none-rejection and complete done/stuck/limit run reflection. M2.22
 adds the independent `TStepFails` relation and exact stuck-error soundness and
 completeness. M2.23 adds conservative effect summaries and proves that every
-encoded `TSteps` run emits only events accounted for by its summary. The Rust
-`proof_core` mirror is tested against an independent
+encoded `TSteps` run emits only events accounted for by its summary. M2.24
+removes placeholder environment defaults, resolves authority from real files
+and AnTT reports, and re-runs typechecking at expression certificate entry
+points. The Rust `proof_core` mirror is tested against an independent
 oracle, not directly verified. The M2.13 derivation, contract, erasure, AnTT
 facade, receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,

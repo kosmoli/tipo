@@ -122,3 +122,5 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-116 | Failure reflection is unconditional over raw configurations; `te-unsupported` has no relation constructor, and guard order and zero payloads are preserved. |
 | ADR-117 | M2.23 uses a conservative seven-flag effect summary for the closed internal resource-event fragment; IO/ST semantics remain deferred. |
 | ADR-118 | Expression and module certificates move to v2 and bind a domain-separated Effect IR digest through checking, AnTT binding, semantic safety, and erasure. |
+| ADR-119 | M2.24 keeps `Env` as the v2 commitment DTO but removes its default; production authority is resolved from exact dependency/specification files and the AnTT binary/report. |
+| ADR-120 | Expression certificate CLI entry points re-run typechecking from resolved input; typed-level APIs remain trusted-input helpers and erasure never recovers authority from the certificate. |

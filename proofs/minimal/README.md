@@ -1,4 +1,4 @@
-# M2.23 AnTT proof
+# M2.24 AnTT proof
 
 `Lib.antt` proves:
 
@@ -129,7 +129,9 @@ M2.20 adds full step completeness and successful run-recorder reflection. M2.21
 adds inference completeness/none-rejection and complete done/stuck/limit run
 reflection. M2.22 adds the independent `TStepFails` relation and exact stuck-error
 soundness/completeness. M2.23 adds conservative effect summaries and exact
-internal-event coverage; direct Rust correctness remains deferred.
+internal-event coverage. M2.24 adds authoritative environment bundles and
+resolved-input rechecking without changing the AnTT proof source; direct Rust
+correctness remains deferred.
 
 Machine-check command:
 

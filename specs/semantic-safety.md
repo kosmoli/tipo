@@ -38,9 +38,10 @@ tested; it is not itself a proof.
 - evaluation-outcome digest.
 
 It contains no certificate, theorem label, proof obligation, or derivation
-field. `verify_erasure` checks the certificate, erases the proof-layer evidence,
-re-executes the authoritative Typed Core, recomputes every commitment, and
-requires trace, result, and terminal state equality.
+field. `verify_erasure` requires an explicit environment commitment, checks the
+certificate, erases the proof-layer evidence, re-executes the authoritative
+input, recomputes every commitment, and requires trace, result, and terminal
+state equality.
 
 ## CLI
 

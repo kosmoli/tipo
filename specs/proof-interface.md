@@ -1,4 +1,4 @@
-# M2.23 proof interface
+# M2.24 proof interface
 
 ## Top-level checker interface
 
@@ -9,6 +9,12 @@ check_certificate(env, program, spec, cert) = true
 
 `spec` is authoritative input supplied outside the certificate. A certificate
 cannot choose or weaken its own specification.
+
+`Env` has no default implementation. `AuthorityBundle::resolve` derives it
+from exact dependency manifests, specification files, the AnTT binary/version/
+source commit, and the AnTT report axiom projection. Expression certification
+uses resolved-input wrappers that re-run typechecking. See
+`specs/authority-input.md`.
 
 ## ProgramCorrect
 
@@ -25,23 +31,32 @@ ProgramCorrect(env, program, spec) :=
 
 ```rust
 struct Env {
-    dependencies: Digest,
+    dependency_digest: Digest,
     semantics_version: Digest,
     axiom_set: Digest,
     kernel_configuration: Digest,
 }
 
+struct AuthorityBundle {
+    commitment: Env,
+    dependency_files: Vec<FileCommitment>,
+    semantics_files: Vec<FileCommitment>,
+    kernel: KernelIdentity,
+    axioms: AxiomSet,
+}
+
 struct Certificate {
-    declaration_id: DeclId,
+    version: u32,
+    declaration_id: u64,
+    specification_name: String,
     specification_digest: Digest,
-    resolved_dependencies: Digest,
     typed_ir_digest: Digest,
     effect_ir_digest: Digest,
     ownership_ir_digest: Digest,
-    semantics_version: Digest,
-    axiom_set_digest: Digest,
-    kernel_configuration: Digest,
-    theorem: TheoremId,
+    coverage_digest: Digest,
+    env: Env,
+    obligations: Vec<ProofObligation>,
+    theorem: String,
 }
 
 enum ProofObligation {
