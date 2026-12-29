@@ -111,8 +111,10 @@ Proved in M2.30: execution-aware typing, cleanup-plan existence, successful
 `FEval` construction for every accepted derivation, and composition with M2.29
 resource safety.
 
-Deferred: plain `FHasType` executability, small-step reflection/progress, raw
-error unwind, terminal accounting/leak freedom, Rust mirror correctness, Typed
-Core/source translation, canonical proof emission, certificates, closures,
-globals, modules, recursion, higher-order functions, borrows/Ref, effects, and
-negative integers.
+Deferred: plain `FHasType` executability, step determinism, residual
+configuration typing, reverse reflection, raw error unwind, terminal
+accounting/leak freedom, Rust mirror correctness, Typed Core/source translation,
+canonical proof emission, certificates, closures, globals, modules, recursion,
+higher-order functions, borrows/Ref, effects, and negative integers. M2.31
+proves forward small-step reflection and initial progress; see
+`specs/function-small-step.md`.

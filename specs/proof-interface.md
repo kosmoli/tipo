@@ -1,4 +1,4 @@
-# M2.30 proof interface
+# M2.31 proof interface
 
 ## Top-level checker interface
 
@@ -119,8 +119,8 @@ fEvalTypeSound :
 The fragment has first-order unary arrows, non-capturing lambdas, first-class
 local function values, call-by-value application, and explicit handle-argument
 move/fresh-allocation/owned-variable restrictions. Plain `FHasType`
-executability, small-step reflection, Rust mirroring, and canonical proof
-emission remain deferred.
+executability, step determinism, residual configuration typing, reverse
+reflection, Rust mirroring, and canonical proof emission remain deferred.
 
 ## First-order function resource safety
 
@@ -187,6 +187,32 @@ that each accepted plan produces the corresponding `FLetClean` and preserves
 tail-context consistency, result liveness, well-formedness, and active loans.
 Plain `FHasType` executability remains deferred because static typing does not
 thread runtime move/delete state.
+
+## First-order function small-step semantics
+
+`specs/function-small-step.md` defines the M2.31 CEK machine. `FCont` covers
+let, if, and apply frames; `FConfig` separates evaluation and value return;
+`FStep` mirrors `FEval`; `FSteps` composes eventful runs.
+
+```text
+fEvalSteps :
+  FEval bindings ctx expr state events ctx' value final →
+  FSteps (fc-eval bindings ctx expr state nil) events
+    (fc-done bindings ctx' value final nil)
+
+fProgressOfSteps :
+  FSteps config events final → FTerminal final → FProgress config
+
+fExecHasTypeProgress :
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FExecContext bindings ctx state →
+  FProgress (fc-eval bindings ctx expr state nil)
+```
+
+The raw machine can execute an ill-typed lambda body, while ordinary
+`FHasType` inference rejects it. Forward reflection and initial weak progress
+are proved; determinism, residual configuration typing, and reverse reflection
+remain deferred.
 
 ## ProgramCorrect
 

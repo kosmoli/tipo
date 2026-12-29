@@ -1,6 +1,6 @@
-# M2.30 trust model
+# M2.31 trust model
 
-Trusted in M2.30:
+Trusted in M2.31:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -65,7 +65,8 @@ Not yet trusted or implemented:
 - source-to-IR correctness for the full language;
 - infinite-domain quantified function contracts;
 - full module execution semantics and sequential global-environment correctness;
-- plain `FHasType` executability and small-step reflection for the `F*` layer;
+- plain `FHasType` executability, step determinism, residual configuration
+  typing, and reverse reflection for the `F*` layer;
 - Lambda/Apply integration with the M2.14 machine, cross-declaration calls, and
   function/module elaboration;
 - a proof that the Rust derivation checker implements the AnTT contract;
@@ -112,8 +113,10 @@ unary functions and proves `fInferSound`, `fInferComplete`, and
 `fEvalSafeFrame`/`fEvalSafe` for successful evaluations. M2.30 adds
 output-indexed `FExecHasType` and proves `fExecHasTypeRun`/
 `fExecHasTypeExecutes`, constructing successful evaluations for every accepted
-execution-aware derivation. Plain `FHasType` executability and small-step
-function reflection remain deferred. The Rust `proof_core` mirror is tested
+execution-aware derivation. M2.31 adds the CEK-style `FStep` machine and proves
+`fEvalSteps`, `fProgressOfSteps`, and initial `fExecHasTypeProgress`. Plain
+`FHasType` executability, step determinism, residual configuration typing, and
+reverse reflection remain deferred. The Rust `proof_core` mirror is tested
 against an independent oracle, not directly verified. The M2.13 derivation,
 contract, erasure, structural program receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,
