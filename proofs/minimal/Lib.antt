@@ -12038,3 +12038,189 @@ tCheckCertificateIllTypedRefl :
 unfolding tCheckCertificate tAndB tInferCertB tOptionTypeEqB tInfer pcExpr
   tOptionBind tBindingAt
 tCheckCertificateIllTypedRefl = Prim.refl
+
+-- M2.25 bridge from checked run certificates to committed safety.
+proofCoreSafetyTyping :
+  {commitment : ProofCoreCommitment} {expr : TExpr} {result : TType}
+  {events : List BEvent} {value : TValue} {final : BState} →
+  CommittedProofCoreSafety commitment expr result events value final →
+  THasType nil expr result
+unfolding tBindings
+proofCoreSafetyTyping (committed-proof-core-safe _ (tc-has-eval typed kst-nil) _ _) = typed
+
+proofCoreSafetySteps :
+  {commitment : ProofCoreCommitment} {expr : TExpr} {result : TType}
+  {events : List BEvent} {value : TValue} {final : BState} →
+  CommittedProofCoreSafety commitment expr result events value final →
+  TSteps (tc-eval nil expr bInitial nil) events (tc-done nil value final nil)
+proofCoreSafetySteps (committed-proof-core-safe _ _ steps _) = steps
+
+tStepsRespect :
+  {before after beforeSecond afterSecond : TConfig}
+  {first second : List BEvent} →
+  Id TConfig before beforeSecond → Id (List BEvent) first second →
+  Id TConfig after afterSecond → TSteps before first after →
+  TSteps beforeSecond second afterSecond
+tStepsRespect Prim.refl Prim.refl Prim.refl steps = steps
+
+tCheckCertificateCommittedSoundFromOK :
+  {expr : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} {run : TRunRecord} →
+  ProofCoreCertificateOK
+    (mk-proof-core-certificate
+      (mk-proof-core-commitment expr result events value final) run) →
+  CommittedProofCoreSafety
+    (mk-proof-core-commitment expr result events value final)
+    expr result events value final
+unfolding tBindings pcExpr pcResult pcValue pcFinal pcInitial pcEvents pcTerminal
+tCheckCertificateCommittedSoundFromOK
+  (proof-core-certificate-ok typed initialEq currentEq eventsEq computed) =
+  let recorded = tComputedRecordedStepsToRecordedSteps computed in
+  let rawSteps = tRecordedStepsToSteps recorded in
+  let checkedSteps = tStepsRespect Prim.refl eventsEq Prim.refl rawSteps in
+  let configTyping = tc-has-eval typed kst-nil in
+  committed-proof-core-safe Prim.refl configTyping checkedSteps
+    (tClosedRunSafe configTyping checkedSteps)
+
+tCheckCertificateCommittedSound :
+  {expr : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} {run : TRunRecord} →
+  Id BBool
+    (tCheckCertificate
+      (mk-proof-core-certificate
+        (mk-proof-core-commitment expr result events value final) run)) b-true →
+  CommittedProofCoreSafety
+    (mk-proof-core-commitment expr result events value final)
+    expr result events value final
+unfolding tCheckCertificate
+tCheckCertificateCommittedSound h =
+  tCheckCertificateCommittedSoundFromOK (tCheckCertificateSound h)
+
+tAppendRespect :
+  {A : Type 0} {first second firstSecond secondSecond : List A} →
+  Id (List A) first firstSecond → Id (List A) second secondSecond →
+  Id (List A) (append A first second) (append A firstSecond secondSecond)
+tAppendRespect Prim.refl Prim.refl = Prim.refl
+
+tStepsRecord :
+  {before after : TConfig} {events : List BEvent} →
+  TSteps before events after → TRunRecord
+tStepsRecord {before = before} t-steps-nil = tr-init before
+tStepsRecord
+  (t-steps-cons {before = before} {mid = mid} {first = first} {second = second}
+    step rest) =
+  tr-cons before first mid (tStepsRecord {events = second} rest)
+
+tStepsRecordInitial :
+  {before after : TConfig} {events : List BEvent} →
+  (steps : TSteps before events after) →
+  Id TConfig (tRunInitial (tStepsRecord steps)) before
+unfolding tStepsRecord tRunInitial
+tStepsRecordInitial t-steps-nil = Prim.refl
+tStepsRecordInitial (t-steps-cons step rest) = Prim.refl
+
+tStepsRecordCurrent :
+  {before after : TConfig} {events : List BEvent} →
+  (steps : TSteps before events after) →
+  Id TConfig (tRunCurrent (tStepsRecord steps)) after
+unfolding tStepsRecord tRunCurrent
+tStepsRecordCurrent t-steps-nil = Prim.refl
+tStepsRecordCurrent (t-steps-cons step rest) =
+  tStepsRecordCurrent rest
+
+tStepsRecordEvents :
+  {before after : TConfig} {events : List BEvent} →
+  (steps : TSteps before events after) →
+  Id (List BEvent) (tRunEvents (tStepsRecord steps)) events
+unfolding tStepsRecord tRunEvents
+tStepsRecordEvents t-steps-nil = Prim.refl
+tStepsRecordEvents (t-steps-cons step rest) =
+  tAppendRespect Prim.refl (tStepsRecordEvents rest)
+
+tSafeConfigWellFormed :
+  {config : TConfig} → TSafeConfig config → TStateWellFormed (tConfigState config)
+unfolding tConfigState
+tSafeConfigWellFormed (tsafe-eval wellFormed) = wellFormed
+tSafeConfigWellFormed (tsafe-done wellFormed live) = wellFormed
+
+tStepsRecordComputed :
+  {before after : TConfig} {events : List BEvent} →
+  (steps : TSteps before events after) → TSafeConfig before →
+  TComputedRecordedSteps before after (tStepsRecord steps)
+unfolding tStepsRecord
+tStepsRecordComputed t-steps-nil safe = tcrs-nil
+tStepsRecordComputed (t-steps-cons step rest) safe =
+  tcrs-cons (tStepFComplete step (tSafeConfigWellFormed safe))
+    (tStepsRecordComputed rest (tStepSafe safe step).1)
+
+proofCoreCertificateOfCommitted :
+  {expr : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} →
+  CommittedProofCoreSafety
+    (mk-proof-core-commitment expr result events value final)
+    expr result events value final →
+  ProofCoreCertificate
+proofCoreCertificateOfCommitted {expr = expr} {result = result}
+  {events = events} {value = value} {final = final}
+  (committed-proof-core-safe _ _ steps _) =
+  mk-proof-core-certificate
+    (mk-proof-core-commitment expr result events value final)
+    (tStepsRecord steps)
+
+tCheckCertificateCommittedComplete :
+  {expr : TExpr} {result : TType} {events : List BEvent}
+  {value : TValue} {final : BState} →
+  (certificate :
+    CommittedProofCoreSafety
+      (mk-proof-core-commitment expr result events value final)
+      expr result events value final) →
+  Id BBool
+    (tCheckCertificate (proofCoreCertificateOfCommitted certificate)) b-true
+unfolding pcExpr pcResult proofCoreCertificateOfCommitted tCheckCertificate
+  pcInitial pcTerminal proofCoreSafetySteps pcValue pcFinal pcEvents
+  tAndB tInferCertB tOptionTypeEqB tInfer tBindings
+tCheckCertificateCommittedComplete {expr = expr} {result = result}
+  {events = events} {value = value} {final = final}
+  (committed-proof-core-safe _ (tc-has-eval typed kst-nil) steps _) =
+  let computed = tStepsRecordComputed steps (tsafe-eval tInitialWellFormed) in
+  tCheckCertificateComplete
+    (proof-core-certificate-ok
+      {commitment = mk-proof-core-commitment expr result events value final}
+      typed
+      (tStepsRecordInitial steps)
+      (tStepsRecordCurrent steps)
+      (tStepsRecordEvents steps)
+      computed)
+
+tCheckCertificateDeleteCommittedComplete :
+  Id BBool
+    (tCheckCertificate (proofCoreCertificateOfCommitted tipoDeleteProofCoreSafety)) b-true
+tCheckCertificateDeleteCommittedComplete =
+  tCheckCertificateCommittedComplete tipoDeleteProofCoreSafety
+
+tCheckCertificateBorrowCommittedComplete :
+  Id BBool
+    (tCheckCertificate (proofCoreCertificateOfCommitted tipoBorrowProofCoreSafety)) b-true
+tCheckCertificateBorrowCommittedComplete =
+  tCheckCertificateCommittedComplete tipoBorrowProofCoreSafety
+
+tCheckCertificateIllTypedRejected :
+  Id BBool (tCheckCertificate m225IllTypedCertificate) b-true → ⊥
+tCheckCertificateIllTypedRejected h =
+  tipoIllTypedDeleteNoProofCoreSafety (tCheckCertificateCommittedSound h)
+
+abbrev m225BadReadRecord : TRunRecord
+m225BadReadRecord =
+  tr-cons m220UnitInitial (cons (borrow-read zero zero) nil)
+    m220UnitFinal (tr-init m220UnitFinal)
+
+abbrev m225BadReadCertificate : ProofCoreCertificate
+m225BadReadCertificate =
+  mk-proof-core-certificate
+    (mk-proof-core-commitment t-unit tt-unit
+      (cons (borrow-read zero zero) nil) tv-unit bInitial) m225BadReadRecord
+
+tCheckCertificateBadReadRejected :
+  Id BBool (tCheckCertificate m225BadReadCertificate) b-true → ⊥
+tCheckCertificateBadReadRejected h =
+  tipoBadReadNoProofCoreSafety (tCheckCertificateCommittedSound h)
