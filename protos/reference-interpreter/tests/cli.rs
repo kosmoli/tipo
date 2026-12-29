@@ -16,6 +16,44 @@ fn run(args: &[&str], input: &str) -> std::process::Output {
 }
 
 #[test]
+fn cli_authority_resolves_real_bundle() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("tipo-cli-authority-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let binary = dir.join("fake-antt");
+    std::fs::write(
+        &binary,
+        r#"#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1" == "--version" ]]; then
+  echo "antt 0.0.0 (build src-test.bid-test)"
+  exit 0
+fi
+if [[ "$1" == "report" ]]; then
+  echo '{"antt":{"version":"0.0.0","kernel_build":"src-test.bid-test"},"verdict":"accepted","holes":{"declarations":0,"goals":0},"axioms":[],"axioms_reached":[],"axioms_not_accepted":[],"trust":{"clean":true,"assumed":[],"on_trust":[],"on_trust_elsewhere":0,"native_extensions":[]},"modules":[]}'
+  exit 0
+fi
+exit 1
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        .arg("authority")
+        .env("ANTT_BIN", &binary)
+        .env_remove("ANTT_SOURCE")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["kernel"]["kernel_build"], "src-test.bid-test");
+    assert_eq!(json["dependency_files"].as_array().unwrap().len(), 4);
+    assert!(json["semantics_files"].as_array().unwrap().len() >= 10);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn cli_check_antt_emits_receipt() {
     use std::os::unix::fs::PermissionsExt;
 
