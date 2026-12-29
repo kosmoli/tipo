@@ -13310,6 +13310,193 @@ unfolding rCheckCertificate rCertificateToAnTT rVersionedCertificateToAnTT rReco
   tBindingAt
 m226IllTypedRefl = Prim.refl
 
+-- M2.27 proof-core receipt claim model.
+data ProofCoreReceiptClaim : Type 0 where
+  mk-proof-core-receipt-claim :
+    TExpr → TType → List BEvent → TValue → BState → ProofCoreReceiptClaim
+
+data RProofCoreReceipt : Type 0 where
+  mk-r-proof-core-receipt :
+    RProofCoreCertificate → ProofCoreReceiptClaim → RProofCoreReceipt
+
+rReceiptCertificate : RProofCoreReceipt → RProofCoreCertificate
+rReceiptCertificate (mk-r-proof-core-receipt certificate claim) = certificate
+
+rReceiptClaim : RProofCoreReceipt → ProofCoreReceiptClaim
+rReceiptClaim (mk-r-proof-core-receipt certificate claim) = claim
+
+rClaimExpr : ProofCoreReceiptClaim → TExpr
+rClaimExpr (mk-proof-core-receipt-claim expr result events value final) = expr
+
+rClaimResult : ProofCoreReceiptClaim → TType
+rClaimResult (mk-proof-core-receipt-claim expr result events value final) = result
+
+rClaimEvents : ProofCoreReceiptClaim → List BEvent
+rClaimEvents (mk-proof-core-receipt-claim expr result events value final) = events
+
+rClaimValue : ProofCoreReceiptClaim → TValue
+rClaimValue (mk-proof-core-receipt-claim expr result events value final) = value
+
+rClaimFinal : ProofCoreReceiptClaim → BState
+rClaimFinal (mk-proof-core-receipt-claim expr result events value final) = final
+
+rpcCommitment : RProofCoreCertificate → RProofCoreCommitment
+rpcCommitment (mk-r-proof-core-certificate version commitment run) = commitment
+
+rCanonicalClaim : RProofCoreReceipt → ProofCoreReceiptClaim
+rCanonicalClaim (mk-r-proof-core-receipt certificate claim) =
+  mk-proof-core-receipt-claim
+    (rExpr (rpcCommitment certificate))
+    (rResult (rpcCommitment certificate))
+    (rEvents (rpcCommitment certificate))
+    (rValue (rpcCommitment certificate))
+    (rFinal (rpcCommitment certificate))
+
+tReceiptClaimRespect :
+  {firstExpr secondExpr : TExpr} {firstResult secondResult : TType}
+  {firstEvents secondEvents : List BEvent} {firstValue secondValue : TValue}
+  {firstFinal secondFinal : BState} →
+  Id TExpr firstExpr secondExpr → Id TType firstResult secondResult →
+  Id (List BEvent) firstEvents secondEvents → Id TValue firstValue secondValue →
+  Id BState firstFinal secondFinal →
+  Id ProofCoreReceiptClaim
+    (mk-proof-core-receipt-claim firstExpr firstResult firstEvents firstValue firstFinal)
+    (mk-proof-core-receipt-claim secondExpr secondResult secondEvents secondValue secondFinal)
+tReceiptClaimRespect Prim.refl Prim.refl Prim.refl Prim.refl Prim.refl = Prim.refl
+
+rClaimEqB : ProofCoreReceiptClaim → ProofCoreReceiptClaim → BBool
+rClaimEqB first second =
+  tAndB (tExprEqB (rClaimExpr first) (rClaimExpr second))
+    (tAndB (tTypeEqB (rClaimResult first) (rClaimResult second))
+      (tAndB (tEventsEqB (rClaimEvents first) (rClaimEvents second))
+        (tAndB (tValueEqB (rClaimValue first) (rClaimValue second))
+          (tStateEqB (rClaimFinal first) (rClaimFinal second)))))
+
+rClaimEqBSound :
+  {first second : ProofCoreReceiptClaim} →
+  Id BBool (rClaimEqB first second) b-true → Id ProofCoreReceiptClaim first second
+unfolding rClaimEqB rClaimExpr rClaimResult rClaimEvents rClaimValue rClaimFinal
+rClaimEqBSound {first = mk-proof-core-receipt-claim firstExpr firstResult firstEvents firstValue firstFinal}
+  {second = mk-proof-core-receipt-claim secondExpr secondResult secondEvents secondValue secondFinal} h =
+  let one = tAndBTrue h in
+  let two = tAndBTrue one.1 in
+  let three = tAndBTrue two.1 in
+  let four = tAndBTrue three.1 in
+  tReceiptClaimRespect (tExprEqBSound one.0) (tTypeEqBTrue two.0)
+    (tEventsEqBSound three.0) (tValueEqBSound four.0) (tStateEqBSound four.1)
+
+rClaimEqBRefl :
+  {claim : ProofCoreReceiptClaim} → Id BBool (rClaimEqB claim claim) b-true
+unfolding rClaimEqB tAndB rClaimExpr rClaimResult rClaimEvents rClaimValue rClaimFinal
+rClaimEqBRefl {claim = mk-proof-core-receipt-claim expr result events value final} =
+  tAndBRespect tExprEqBRefl
+    (tAndBRespect tTypeEqBRefl
+      (tAndBRespect tEventsEqBRefl
+        (tAndBRespect tValueEqBRefl tStateEqBRefl)))
+
+rClaimEqBTrueOfEq :
+  {first second : ProofCoreReceiptClaim} → Id ProofCoreReceiptClaim first second →
+  Id BBool (rClaimEqB first second) b-true
+rClaimEqBTrueOfEq Prim.refl = rClaimEqBRefl
+
+rClaimGateB : BBool → TOption ProofCoreCertificate → TOption ProofCoreCertificate
+rClaimGateB b-true converted = converted
+rClaimGateB b-false converted = to-none
+
+rCheckReceipt : RProofCoreReceipt → TOption ProofCoreCertificate
+rCheckReceipt receipt =
+  rClaimGateB
+    (rClaimEqB (rReceiptClaim receipt) (rCanonicalClaim receipt))
+    (rCheckCertificate (rReceiptCertificate receipt))
+
+data RProofCoreReceiptOK :
+  RProofCoreReceipt → ProofCoreCertificate → Type 0 where
+  mk-r-proof-core-receipt-ok :
+    {receipt : RProofCoreReceipt} {antt : ProofCoreCertificate} →
+    Id ProofCoreReceiptClaim (rReceiptClaim receipt) (rCanonicalClaim receipt) →
+    RProofCoreCertificateOK (rReceiptCertificate receipt) antt →
+    RProofCoreReceiptOK receipt antt
+
+rClaimGateBSound :
+  {gates : BBool} {converted : TOption ProofCoreCertificate}
+  {antt : ProofCoreCertificate} →
+  Id (TOption ProofCoreCertificate) (rClaimGateB gates converted) (to-some antt) →
+  Id BBool gates b-true × Id (TOption ProofCoreCertificate) converted (to-some antt)
+unfolding rClaimGateB
+rClaimGateBSound {gates = b-true} h = (Prim.refl, h)
+rClaimGateBSound {gates = b-false} h = elim h [ ]
+
+rClaimGateBComplete :
+  {gates : BBool} {converted : TOption ProofCoreCertificate}
+  {antt : ProofCoreCertificate} →
+  Id BBool gates b-true → Id (TOption ProofCoreCertificate) converted (to-some antt) →
+  Id (TOption ProofCoreCertificate) (rClaimGateB gates converted) (to-some antt)
+unfolding rClaimGateB
+rClaimGateBComplete {gates = b-true} gatesEq convertedEq = convertedEq
+rClaimGateBComplete {gates = b-false} gatesEq convertedEq = elim gatesEq [ ]
+
+rCheckReceiptSound :
+  {receipt : RProofCoreReceipt} {antt : ProofCoreCertificate} →
+  Id (TOption ProofCoreCertificate) (rCheckReceipt receipt) (to-some antt) →
+  RProofCoreReceiptOK receipt antt
+unfolding rCheckReceipt
+rCheckReceiptSound {receipt = receipt} h =
+  let parts = rClaimGateBSound h in
+  mk-r-proof-core-receipt-ok (rClaimEqBSound parts.0)
+    (rCheckCertificateSoundRel parts.1)
+
+rCheckReceiptComplete :
+  {receipt : RProofCoreReceipt} {antt : ProofCoreCertificate} →
+  RProofCoreReceiptOK receipt antt →
+  Id (TOption ProofCoreCertificate) (rCheckReceipt receipt) (to-some antt)
+unfolding rCheckReceipt
+rCheckReceiptComplete
+  (mk-r-proof-core-receipt-ok claimEq certificateOK) =
+  rClaimGateBComplete (rClaimEqBTrueOfEq claimEq)
+    (rCheckCertificateCompleteRel certificateOK)
+
+rReceiptOKClaim :
+  {receipt : RProofCoreReceipt} {antt : ProofCoreCertificate} →
+  RProofCoreReceiptOK receipt antt →
+  Id ProofCoreReceiptClaim (rReceiptClaim receipt) (rCanonicalClaim receipt)
+rReceiptOKClaim (mk-r-proof-core-receipt-ok claimEq certificateOK) = claimEq
+
+rReceiptOKCertificate :
+  {receipt : RProofCoreReceipt} {antt : ProofCoreCertificate} →
+  RProofCoreReceiptOK receipt antt →
+  RProofCoreCertificateOK (rReceiptCertificate receipt) antt
+rReceiptOKCertificate (mk-r-proof-core-receipt-ok claimEq certificateOK) = certificateOK
+
+rCheckReceiptCommittedSound :
+  {receipt : RProofCoreReceipt} {expr : TExpr} {result : TType}
+  {events : List BEvent} {value : TValue} {final : BState} {run : TRunRecord} →
+  Id (TOption ProofCoreCertificate)
+    (rCheckReceipt receipt)
+    (to-some
+      (mk-proof-core-certificate
+        (mk-proof-core-commitment expr result events value final) run)) →
+  Id ProofCoreReceiptClaim (rReceiptClaim receipt) (rCanonicalClaim receipt) ×
+  CommittedProofCoreSafety
+    (mk-proof-core-commitment expr result events value final)
+    expr result events value final
+rCheckReceiptCommittedSound h =
+  let accepted = rCheckReceiptSound h in
+  (rReceiptOKClaim accepted,
+    rCheckCertificateCommittedSound
+      (rCheckCertificateCompleteRel (rReceiptOKCertificate accepted)))
+
+rCheckReceiptCompleteCanonical :
+  {certificate : RProofCoreCertificate} {claim : ProofCoreReceiptClaim}
+  {antt : ProofCoreCertificate} →
+  RProofCoreCertificateOK certificate antt →
+  Id ProofCoreReceiptClaim claim
+    (rCanonicalClaim (mk-r-proof-core-receipt certificate claim)) →
+  Id (TOption ProofCoreCertificate)
+    (rCheckReceipt (mk-r-proof-core-receipt certificate claim)) (to-some antt)
+unfolding rReceiptClaim rCanonicalClaim rReceiptCertificate
+rCheckReceiptCompleteCanonical certificateOK claimEq =
+  rCheckReceiptComplete (mk-r-proof-core-receipt-ok claimEq certificateOK)
+
 -- M2.27 proof-core receipt claim binding probes.
 abbrev m227UnitClaim : ProofCoreReceiptClaim
 m227UnitClaim = mk-proof-core-receipt-claim t-unit tt-unit nil tv-unit bInitial
@@ -13327,8 +13514,10 @@ unfolding rCheckReceipt rClaimGateB rClaimEqB rCanonicalClaim rReceiptClaim
   tInfer tConfigEqB tRunInitial tRunCurrent tRunEvents pcInitial pcTerminal
   tSlotsEqB tExprEqB tStateEqB tNatEqB tNatListEqB tLoansEqB tLoanEqB
   tContsEqB tEventsEqB tEventEqB tValueEqB pcValue pcFinal append pcEvents
-  rCheckGateB tAndB rSteps rStepEvents rVersionedCertificateToAnTT tOptionBind
-  eqDec eqDecSuc rStepsTail rStepEventsTail
+  rCheckGateB tAndB rSteps rStepEvents tOptionBind
+  eqDec eqDecSuc rStepsTail rStepEventsTail rClaimExpr rpcCommitment tTypeEqB
+  rClaimResult rClaimEvents rClaimValue rClaimFinal rInitialMatchesB
+  rHeadMatchesB rHeadConfig pcExpr rCurrentMatchesB rLastConfig
 m227UnitReceiptChecked = Prim.refl
 
 m227UnitReceiptOK :
@@ -13349,8 +13538,53 @@ m227UnitCanonicalComplete :
   Id (TOption ProofCoreCertificate)
     (rCheckReceipt (mk-r-proof-core-receipt m226UnitCertificate m227UnitClaim))
     (to-some m225UnitCertificate)
+unfolding rCanonicalClaim rExpr rResult rEvents rValue rFinal rpcCommitment
 m227UnitCanonicalComplete =
   rCheckReceiptCompleteCanonical (rCheckCertificateSoundRel m226CertificateChecked) Prim.refl
+
+abbrev m227DeleteReceipt : RProofCoreReceipt
+m227DeleteReceipt =
+  mk-r-proof-core-receipt
+    (rCertificateOf (proofCoreCertificateOfCommitted tipoDeleteProofCoreSafety))
+    (mk-proof-core-receipt-claim
+      (pcExpr tipoDeleteProofCoreCommitment) (pcResult tipoDeleteProofCoreCommitment)
+      (pcEvents tipoDeleteProofCoreCommitment) (pcValue tipoDeleteProofCoreCommitment)
+      (pcFinal tipoDeleteProofCoreCommitment))
+
+m227DeleteCanonicalComplete :
+  Id (TOption ProofCoreCertificate) (rCheckReceipt m227DeleteReceipt)
+    (to-some (proofCoreCertificateOfCommitted tipoDeleteProofCoreSafety))
+unfolding rCanonicalClaim rCertificateOf rExpr rResult rEvents rValue rFinal
+  rpcCommitment pcExpr pcResult pcEvents pcValue pcFinal proofCoreCertificateOfCommitted
+  tipoDeleteProofCoreSafety
+m227DeleteCanonicalComplete =
+  rCheckReceiptCompleteCanonical
+    (rCertificateOfOK
+      (tCheckCertificateSound
+        (tCheckCertificateCommittedComplete tipoDeleteProofCoreSafety)))
+    Prim.refl
+
+abbrev m227BorrowReceipt : RProofCoreReceipt
+m227BorrowReceipt =
+  mk-r-proof-core-receipt
+    (rCertificateOf (proofCoreCertificateOfCommitted tipoBorrowProofCoreSafety))
+    (mk-proof-core-receipt-claim
+      (pcExpr tipoBorrowProofCoreCommitment) (pcResult tipoBorrowProofCoreCommitment)
+      (pcEvents tipoBorrowProofCoreCommitment) (pcValue tipoBorrowProofCoreCommitment)
+      (pcFinal tipoBorrowProofCoreCommitment))
+
+m227BorrowCanonicalComplete :
+  Id (TOption ProofCoreCertificate) (rCheckReceipt m227BorrowReceipt)
+    (to-some (proofCoreCertificateOfCommitted tipoBorrowProofCoreSafety))
+unfolding rCanonicalClaim rCertificateOf rExpr rResult rEvents rValue rFinal
+  rpcCommitment pcExpr pcResult pcEvents pcValue pcFinal proofCoreCertificateOfCommitted
+  tipoBorrowProofCoreSafety
+m227BorrowCanonicalComplete =
+  rCheckReceiptCompleteCanonical
+    (rCertificateOfOK
+      (tCheckCertificateSound
+        (tCheckCertificateCommittedComplete tipoBorrowProofCoreSafety)))
+    Prim.refl
 
 abbrev m227WrongResultReceipt : RProofCoreReceipt
 m227WrongResultReceipt =
@@ -13358,9 +13592,13 @@ m227WrongResultReceipt =
     (mk-proof-core-receipt-claim t-unit tt-bool nil tv-unit bInitial)
 
 m227WrongResultRefl :
+
   Id (TOption ProofCoreCertificate) (rCheckReceipt m227WrongResultReceipt) to-none
 unfolding rCheckReceipt rClaimGateB rClaimEqB rCanonicalClaim rReceiptClaim
-  rReceiptCertificate rExpr rResult rEvents rValue rFinal tTypeEqB
+  rReceiptCertificate rExpr rResult rEvents rValue rFinal rpcCommitment
+  rClaimExpr rClaimResult rClaimEvents rClaimValue rClaimFinal
+  tAndB tExprEqB tTypeEqB tEventsEqB tEventEqB tValueEqB tStateEqB
+  tNatEqB tNatListEqB tLoansEqB tLoanEqB
 m227WrongResultRefl = Prim.refl
 
 abbrev m227WrongEventsReceipt : RProofCoreReceipt
@@ -13372,7 +13610,10 @@ m227WrongEventsReceipt =
 m227WrongEventsRefl :
   Id (TOption ProofCoreCertificate) (rCheckReceipt m227WrongEventsReceipt) to-none
 unfolding rCheckReceipt rClaimGateB rClaimEqB rCanonicalClaim rReceiptClaim
-  rReceiptCertificate rExpr rResult rEvents rValue rFinal tEventsEqB tEventEqB
+  rReceiptCertificate rExpr rResult rEvents rValue rFinal rpcCommitment
+  rClaimExpr rClaimResult rClaimEvents rClaimValue rClaimFinal
+  tAndB tExprEqB tTypeEqB tEventsEqB tEventEqB tValueEqB tStateEqB
+  tNatEqB tNatListEqB tLoansEqB tLoanEqB
 m227WrongEventsRefl = Prim.refl
 
 abbrev m227WrongValueReceipt : RProofCoreReceipt
@@ -13383,7 +13624,10 @@ m227WrongValueReceipt =
 m227WrongValueRefl :
   Id (TOption ProofCoreCertificate) (rCheckReceipt m227WrongValueReceipt) to-none
 unfolding rCheckReceipt rClaimGateB rClaimEqB rCanonicalClaim rReceiptClaim
-  rReceiptCertificate rExpr rResult rEvents rValue rFinal tValueEqB
+  rReceiptCertificate rExpr rResult rEvents rValue rFinal rpcCommitment
+  rClaimExpr rClaimResult rClaimEvents rClaimValue rClaimFinal
+  tAndB tExprEqB tTypeEqB tEventsEqB tEventEqB tValueEqB tStateEqB
+  tNatEqB tNatListEqB tLoansEqB tLoanEqB
 m227WrongValueRefl = Prim.refl
 
 abbrev m227WrongFinalReceipt : RProofCoreReceipt
@@ -13394,8 +13638,10 @@ m227WrongFinalReceipt =
 m227WrongFinalRefl :
   Id (TOption ProofCoreCertificate) (rCheckReceipt m227WrongFinalReceipt) to-none
 unfolding rCheckReceipt rClaimGateB rClaimEqB rCanonicalClaim rReceiptClaim
-  rReceiptCertificate rExpr rResult rEvents rValue rFinal tStateEqB tNatEqB
-  tNatListEqB tLoansEqB tLoanEqB
+  rReceiptCertificate rExpr rResult rEvents rValue rFinal rpcCommitment
+  rClaimExpr rClaimResult rClaimEvents rClaimValue rClaimFinal
+  tAndB tExprEqB tTypeEqB tEventsEqB tEventEqB tValueEqB tStateEqB
+  tNatEqB tNatListEqB tLoansEqB tLoanEqB
 m227WrongFinalRefl = Prim.refl
 
 abbrev m227WrongExprReceipt : RProofCoreReceipt
@@ -13406,5 +13652,8 @@ m227WrongExprReceipt =
 m227WrongExprRefl :
   Id (TOption ProofCoreCertificate) (rCheckReceipt m227WrongExprReceipt) to-none
 unfolding rCheckReceipt rClaimGateB rClaimEqB rCanonicalClaim rReceiptClaim
-  rReceiptCertificate rExpr rResult rEvents rValue rFinal tExprEqB
+  rReceiptCertificate rExpr rResult rEvents rValue rFinal rpcCommitment
+  rClaimExpr rClaimResult rClaimEvents rClaimValue rClaimFinal
+  tAndB tExprEqB tTypeEqB tEventsEqB tEventEqB tValueEqB tStateEqB
+  tNatEqB tNatListEqB tLoansEqB tLoanEqB
 m227WrongExprRefl = Prim.refl
