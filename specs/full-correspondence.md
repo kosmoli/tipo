@@ -25,7 +25,8 @@ lexical `BindingId`-to-de-Bruijn environment:
 - `Let` values are translated before pushing the binder;
 - `WithBorrow` pushes the synthetic borrower and shifts the owner index;
 - `Lambda`, `Apply`, free globals, `Ref` types, and negative integers are
-  rejected explicitly.
+  rejected explicitly. M2.28's parallel `F*` layer models first-order unary
+  Lambda/Apply separately; this bridge still does not translate it.
 
 The bridge reuses `run_proof_core`, `encode_proof_core_run`, and the canonical
 `tipoProofRunCorrect` emitter. The theorem proves the encoded run, not the

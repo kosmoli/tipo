@@ -15338,6 +15338,35 @@ m228CaptureRejected :
   FHasType nil m228Capture (ft-arrow ft-int ft-int) → ⊥
 m228CaptureRejected typed = fInferNoneRejects typed m228CaptureInferRefl
 
+abbrev m228CaptureOuter : FExpr
+m228CaptureOuter = f-lambda ft-int ft-int (f-var (suc zero))
+
+m228CaptureOuterInferRefl :
+  Id (TOption FType) (fInfer (cons fbind-int nil) m228CaptureOuter) to-none
+unfolding fInfer fBaseTypeB fTypeEqB tOptionBind tBBoolElim tAndB fBaseBindingF
+  fBindingAt fReadableB fBindingType
+m228CaptureOuterInferRefl = Prim.refl
+
+m228CaptureOuterRejected :
+  FHasType (cons fbind-int nil) m228CaptureOuter (ft-arrow ft-int ft-int) → ⊥
+m228CaptureOuterRejected typed =
+  fInferNoneRejects typed m228CaptureOuterInferRefl
+
+abbrev m228HandleVarArgument : FExpr
+m228HandleVarArgument =
+  f-apply (f-lambda ft-handle ft-unit f-unit) (f-var zero)
+
+m228HandleVarArgumentInferRefl :
+  Id (TOption FType) (fInfer (cons fbind-owned nil) m228HandleVarArgument) to-none
+unfolding fInfer fTypeEqB tOptionBind tBBoolElim tAndB fBaseTypeB fBaseBindingF
+  fBindingAt fReadableB fBindingType fApplyResult fApplyArgumentUseB fArgumentUseB
+m228HandleVarArgumentInferRefl = Prim.refl
+
+m228HandleVarArgumentRejected :
+  FHasType (cons fbind-owned nil) m228HandleVarArgument ft-unit → ⊥
+m228HandleVarArgumentRejected typed =
+  fInferNoneRejects typed m228HandleVarArgumentInferRefl
+
 abbrev m228NonFunction : FExpr
 m228NonFunction = f-apply f-unit f-unit
 

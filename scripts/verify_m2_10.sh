@@ -62,7 +62,7 @@ import json
 import sys
 
 receipt = json.loads(sys.argv[1])
-assert receipt["admitted"] == 1371, receipt
+assert receipt["admitted"] == 1522, receipt
 assert receipt["rejected"] == 0, receipt
 assert receipt["holes"] == 0, receipt
 assert receipt["theorem_name"] == "programCorrectSemanticSafety", receipt
@@ -102,7 +102,7 @@ import sys
 
 shape = sys.argv[1]
 receipt = json.loads(sys.argv[2])
-assert receipt["admitted"] == 1380, (shape, receipt)
+assert receipt["admitted"] == 1531, (shape, receipt)
 assert receipt["rejected"] == 0, (shape, receipt)
 assert receipt["holes"] == 0, (shape, receipt)
 assert receipt["theorem_name"] == "tipoSemanticSafety", (shape, receipt)
@@ -126,7 +126,7 @@ import sys
 
 shape = sys.argv[1]
 receipt = json.loads(sys.argv[2])
-assert receipt["admitted"] == 1376, (shape, receipt)
+assert receipt["admitted"] == 1527, (shape, receipt)
 assert receipt["rejected"] == 0, (shape, receipt)
 assert receipt["holes"] == 0, (shape, receipt)
 assert receipt["theorem_name"] == "tipoBorrowSemanticSafety", (shape, receipt)
@@ -147,7 +147,7 @@ import sys
 
 shape = sys.argv[1]
 receipt = json.loads(sys.argv[2])
-assert receipt["admitted"] == 1382, (shape, receipt)
+assert receipt["admitted"] == 1533, (shape, receipt)
 assert receipt["rejected"] == 0, (shape, receipt)
 assert receipt["holes"] == 0, (shape, receipt)
 assert receipt["theorem_name"] == "tipoBorrowLowerSemanticSafety", (shape, receipt)
@@ -202,7 +202,7 @@ assert binding["typed_ir_digest"] == cert["typed_ir_digest"] == verify["typed_ir
 assert binding["ownership_ir_digest"] == cert["ownership_ir_digest"] == verify["ownership_ir_digest"]
 assert binding["specification_digest"] == cert["specification_digest"]
 assert binding["coverage_digest"] == cert["coverage_digest"] == verify["coverage_digest"]
-assert binding["receipt"]["admitted"] == 1380
+assert binding["receipt"]["admitted"] == 1531
 assert binding["receipt"]["rejected"] == 0
 assert binding["receipt"]["holes"] == 0
 assert verify["specification_satisfied"] is True
@@ -246,7 +246,7 @@ assert binding["typed_ir_digest"] == cert["typed_ir_digest"] == verify["typed_ir
 assert binding["ownership_ir_digest"] == cert["ownership_ir_digest"] == verify["ownership_ir_digest"]
 assert binding["specification_digest"] == cert["specification_digest"]
 assert binding["coverage_digest"] == cert["coverage_digest"] == verify["coverage_digest"]
-assert binding["receipt"]["admitted"] == 1376
+assert binding["receipt"]["admitted"] == 1527
 assert binding["receipt"]["rejected"] == 0
 assert binding["receipt"]["holes"] == 0
 assert verify["specification_satisfied"] is True
@@ -290,7 +290,7 @@ assert binding["typed_ir_digest"] == cert["typed_ir_digest"] == verify["typed_ir
 assert binding["ownership_ir_digest"] == cert["ownership_ir_digest"] == verify["ownership_ir_digest"]
 assert binding["specification_digest"] == cert["specification_digest"]
 assert binding["coverage_digest"] == cert["coverage_digest"] == verify["coverage_digest"]
-assert binding["receipt"]["admitted"] == 1382
+assert binding["receipt"]["admitted"] == 1533
 assert binding["receipt"]["rejected"] == 0
 assert binding["receipt"]["holes"] == 0
 assert verify["specification_satisfied"] is True

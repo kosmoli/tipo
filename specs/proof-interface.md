@@ -1,4 +1,4 @@
-# M2.27 proof interface
+# M2.28 proof interface
 
 ## Top-level checker interface
 
@@ -96,6 +96,30 @@ The Rust receipt envelope additionally verifies canonical source bytes, source
 and theorem-type digests, exact theorem name, normalized exact theorem type,
 and facade receipt equality. SHA-256, facade correctness, raw string decoding,
 and direct Rust correctness remain trusted or tested boundaries.
+
+## First-order unary function semantics
+
+`specs/function-semantics.md` defines the parallel `F*` layer. It does not
+extend the M2.14 `T*` machine.
+
+```text
+fInferSound :
+  fInfer ctx expr = to-some ty → FHasType ctx expr ty
+
+fInferComplete :
+  FHasType ctx expr ty → fInfer ctx expr = to-some ty
+
+fEvalTypeSound :
+  FHasType bindings expr ty →
+  FCtxMatches bindings ctx →
+  FEval bindings ctx expr state events ctx' value final →
+  FValueHasType value ty
+```
+
+The fragment has first-order unary arrows, non-capturing lambdas, first-class
+local function values, call-by-value application, and explicit handle-argument
+move/fresh-allocation restrictions. Resource safety, executability, small-step
+reflection, Rust mirroring, and canonical proof emission remain deferred.
 
 ## ProgramCorrect
 

@@ -9,9 +9,11 @@ preservation, progress, no-use-after-free, and borrow safety independently of th
 Rust resolver, typechecker, lowering, and certificate code.
 
 Function values, function application, closures, modules, effects, quantified
-contracts, and backend artifacts are deferred. Integer values are represented by
-`Nat`; negative integers are outside this milestone. These exclusions are part of
-the specification, not implicit approximations.
+contracts, and backend artifacts are deferred from the M2.14 `T*` machine.
+M2.28 adds a parallel `F*` layer for first-order unary functions, but it is not
+yet integrated with this machine. Integer values are represented by `Nat`;
+negative integers are outside this milestone. These exclusions are part of the
+specification, not implicit approximations.
 
 ## Abstract syntax
 
