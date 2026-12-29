@@ -19338,3 +19338,173 @@ m233IllTypedApplyArgSteps =
         (f-step-apply-func {argument = f-int 42} {arg = ft-int} {res = ft-int}
           {body = f-unit})
         (f-steps-cons (f-step-int {value = 42}) f-steps-nil)))
+
+-- M2.34 typed reverse reflection probes.
+m234UnitReverse :
+  FEval nil nil f-unit bInitial nil nil fv-unit bInitial
+m234UnitReverse = fConfigExecStepsEval m233UnitConfigExec (fEvalSteps fe-unit)
+
+m234BoolReverse :
+  FEval nil nil (f-bool b-true) bInitial nil nil (fv-bool b-true) bInitial
+m234BoolReverse =
+  fConfigExecStepsEval
+    (fExecHasTypeConfigExec (fex-bool {value = b-true}) m230InitialContext)
+    (fEvalSteps (fe-bool {value = b-true}))
+
+m234IntReverse :
+  FEval nil nil (f-int 42) bInitial nil nil (fv-int 42) bInitial
+m234IntReverse =
+  fConfigExecStepsEval
+    (fExecHasTypeConfigExec (fex-int {value = 42}) m230InitialContext)
+    (fEvalSteps (fe-int {value = 42}))
+
+m234NewReverse :
+  FEval nil nil f-new bInitial
+    (cons (resource-event (ev-allocate zero)) nil) nil (fv-handle zero) btState1
+m234NewReverse =
+  fConfigExecStepsEval m233NewConfigExec
+    (fEvalSteps (fe-new notMemZeroNil notMemZeroNil))
+
+m234IdentityReverse :
+  FEval nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial
+m234IdentityReverse =
+  fConfigExecStepsEval m233IdentityConfigExec (fEvalSteps m230IdentityExecutes)
+
+m234LetDropReverse :
+  FEval nil nil m230LetDrop bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil)) nil fv-unit btState2
+m234LetDropReverse =
+  fConfigExecStepsEval m233LetDropConfigExec
+    (fEvalSteps (fExecHasTypeExecutes m230LetDropExec m230InitialContext))
+
+m234IfTrueReverse :
+  FEval nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial
+    nil nil (fv-int 1) bInitial
+m234IfTrueReverse =
+  fConfigExecStepsEval m233IfConfigExec
+    (fEvalSteps (fExecHasTypeExecutes m233IfTyped m230InitialContext))
+
+m234IfFalseTyped :
+  FExecHasType nil nil (f-if (f-bool b-false) (f-int 1) (f-int 2)) bInitial
+    nil nil (fv-int 2) bInitial ft-int
+unfolding append
+m234IfFalseTyped =
+  fex-if-false (fex-bool {value = b-false}) fth-int (fex-int {value = 2})
+
+m234IfFalseReverse :
+  FEval nil nil (f-if (f-bool b-false) (f-int 1) (f-int 2)) bInitial
+    nil nil (fv-int 2) bInitial
+m234IfFalseReverse =
+  fConfigExecStepsEval
+    (fExecHasTypeConfigExec m234IfFalseTyped m230InitialContext)
+    (fEvalSteps (fExecHasTypeExecutes m234IfFalseTyped m230InitialContext))
+
+m234HandleVarApplyReverse :
+  FEval (cons fbind-owned nil) (cons (fs-owned zero) nil) m229HandleVarApply btState1
+    (cons (resource-event (ev-drop zero)) nil)
+    (cons (fs-moved zero) nil) fv-unit btState2
+m234HandleVarApplyReverse =
+  fConfigExecStepsEval m233HandleVarApplyConfigExec
+    (fEvalSteps (fExecHasTypeExecutes m230HandleVarApplyExec m233HandleContext))
+
+m234ReturnHandleReverse :
+  FEval nil nil m230ReturnHandle bInitial
+    (cons (resource-event (ev-allocate zero)) nil) nil (fv-handle zero) btState1
+m234ReturnHandleReverse =
+  fConfigExecStepsEval m233ReturnHandleConfigExec
+    (fEvalSteps (fExecHasTypeExecutes m230ReturnHandleExec m230InitialContext))
+
+m234IllTypedBodySteps :
+  FSteps (fc-eval nil nil m231IllTypedBody bInitial nil) nil
+    (fc-done nil nil fv-unit bInitial nil)
+unfolding append
+m234IllTypedBodySteps =
+  f-steps-cons
+    f-step-apply
+    (f-steps-cons
+      (f-step-lambda {arg = ft-int} {res = ft-int} {body = f-unit})
+      (f-steps-cons
+        (f-step-apply-func {argument = f-int 42} {arg = ft-int} {res = ft-int}
+          {body = f-unit})
+        (f-steps-cons
+          (f-step-int {value = 42})
+          (f-steps-cons
+            (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
+              {body = f-unit} {state = bInitial} {kont = nil}
+              fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
+            (f-steps-cons
+              f-step-unit
+              (f-steps-cons
+                (f-step-apply-return {res = ft-int} {body = f-unit}
+                  {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+                f-steps-nil))))))
+
+m234IllTypedBodyNoConfigExec :
+  {out : FType} →
+  FConfigExec (fc-eval nil nil m231IllTypedBody bInitial nil) out → ⊥
+m234IllTypedBodyNoConfigExec (fcx-eval input typed kont) =
+  m231IllTypedBodyRejected (fExecHasTypeHasType typed)
+
+abbrev m234IllTypedDeadBranch : FExpr
+m234IllTypedDeadBranch =
+  f-apply
+    (f-lambda ft-int ft-int
+      (f-if (f-bool b-true) (f-int 42) f-unit))
+    (f-int 42)
+
+m234IllTypedDeadBranchInferRefl :
+  Id (TOption FType) (fInfer nil m234IllTypedDeadBranch) to-none
+unfolding fInfer tOptionBind tBBoolElim tAndB fBaseTypeB fBaseBindingF fTypeEqB
+m234IllTypedDeadBranchInferRefl = Prim.refl
+
+m234IllTypedDeadBranchRejected :
+  {ty : FType} → FHasType nil m234IllTypedDeadBranch ty → ⊥
+m234IllTypedDeadBranchRejected typed =
+  fInferNoneRejects typed m234IllTypedDeadBranchInferRefl
+
+m234IllTypedDeadBranchSteps :
+  FSteps (fc-eval nil nil m234IllTypedDeadBranch bInitial nil) nil
+    (fc-done nil nil (fv-int 42) bInitial nil)
+unfolding append m234IllTypedDeadBranch
+m234IllTypedDeadBranchSteps =
+  f-steps-cons
+    f-step-apply
+    (f-steps-cons
+      (f-step-lambda {arg = ft-int} {res = ft-int}
+        {body = f-if (f-bool b-true) (f-int 42) f-unit})
+      (f-steps-cons
+        (f-step-apply-func {argument = f-int 42} {arg = ft-int} {res = ft-int}
+          {body = f-if (f-bool b-true) (f-int 42) f-unit})
+        (f-steps-cons
+          (f-step-int {value = 42})
+          (f-steps-cons
+            (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
+              {body = f-if (f-bool b-true) (f-int 42) f-unit} {state = bInitial}
+              {kont = nil}
+              fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
+            (f-steps-cons
+              f-step-if
+              (f-steps-cons
+                (f-step-bool {value = b-true})
+                (f-steps-cons
+                  (f-step-if-true {elseExpr = f-unit})
+                  (f-steps-cons
+                    (f-step-int {value = 42})
+                    (f-steps-cons
+                      (f-step-apply-return {res = ft-int}
+                        {body = f-if (f-bool b-true) (f-int 42) f-unit}
+                        {binding = fbind-int} {baseArg = fb-int}
+                        (flc-int {literal = 42}))
+                      f-steps-nil)))))))))
+
+m234IllTypedDeadBranchTerminalTyped :
+  FConfigExec (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+m234IllTypedDeadBranchTerminalTyped =
+  fExecHasTypeDoneConfigExec (fex-int {value = 42}) m230InitialContext
+
+m234IllTypedDeadBranchNoConfigExec :
+  {out : FType} →
+  FConfigExec (fc-eval nil nil m234IllTypedDeadBranch bInitial nil) out → ⊥
+m234IllTypedDeadBranchNoConfigExec (fcx-eval input typed kont) =
+  m234IllTypedDeadBranchRejected (fExecHasTypeHasType typed)
