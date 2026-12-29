@@ -59,8 +59,8 @@ MUTATIONS = [
     ),
     (
         "completeness_dispatch",
-        "tAndBRespect (tInferCertBComplete typed)",
-        "tAndBRespect Prim.refl",
+        "tCheckCertificateComplete\n  (proof-core-certificate-ok typed initialEq currentEq eventsEq computed) =\n  tAndBRespect (tInferCertBComplete typed)",
+        "tCheckCertificateComplete\n  (proof-core-certificate-ok typed initialEq currentEq eventsEq computed) =\n  tAndBRespect Prim.refl",
         "tCheckCertificateComplete",
     ),
     (
@@ -78,8 +78,8 @@ MUTATIONS = [
     ),
     (
         "record_step_dispatch",
-        "tcrs-cons (tStepFComplete step (tSafeConfigWellFormed safe))",
-        "tcrs-cons Prim.refl",
+        "tStepsRecordComputed (t-steps-cons step rest) safe =\n  tcrs-cons (tStepFComplete step (tSafeConfigWellFormed safe))",
+        "tStepsRecordComputed (t-steps-cons step rest) safe =\n  tcrs-cons Prim.refl",
         "tStepsRecordComputed",
     ),
 ]
@@ -106,7 +106,7 @@ def main() -> int:
 
         baseline = check()
         output = baseline.stdout + baseline.stderr
-        if baseline.returncode != 0 or "1207 declaration(s) admitted" not in output:
+        if baseline.returncode != 0 or "1323 declaration(s) admitted" not in output:
             raise RuntimeError(f"baseline failed:\n{output}")
 
         for name, old, new, theorem in MUTATIONS:

@@ -482,7 +482,7 @@ pub fn emit_proof_core_certificate_source(
          \x20 tDropResourceF tDeleteF tDeleteSlotF tDiscardValueF tValueSlotF tSlotAt\n\
          \x20 tSetAt tVarF tVarSlotF tStepBoolCase tStepOptionBindErr tValueType tSameHandleB\n\
          \x20 tLiveB tLoanActiveB tNoActiveLoanB tNotB tOrB tDuplicateAllocB tDuplicateLoanB\n\
-         \x20 removeLoanId removeLoanIdCons memB memBCons eqSucInj tContReturnF tSlotEqB\n",
+         \x20 removeLoanId removeLoanIdCons memB memBCons eqSucInj tContReturnF tSlotEqB tOwnedB\n",
     );
     source.push_str("m226GeneratedCertificateChecked = Prim.refl\n");
     source.push_str("m226CertificateCorrect :\n");
