@@ -27,7 +27,7 @@ MUTATIONS = [
         "handle_argument_use",
         "fArgumentUseB ft-handle expr = b-false",
         "fArgumentUseB ft-handle expr = b-true",
-        "m228HandleVarArgumentInferRefl",
+        "fArgumentUseBSound",
     ),
     (
         "apply_argument_type",
@@ -89,7 +89,7 @@ def main() -> int:
 
         baseline = check()
         output = baseline.stdout + baseline.stderr
-        if baseline.returncode != 0 or "1522 declaration(s) admitted" not in output:
+        if baseline.returncode != 0 or "1593 declaration(s) admitted" not in output:
             raise RuntimeError(f"baseline failed:\n{output}")
 
         for name, old, new, theorem in MUTATIONS:

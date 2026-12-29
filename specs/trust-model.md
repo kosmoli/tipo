@@ -1,6 +1,6 @@
-# M2.28 trust model
+# M2.29 trust model
 
-Trusted in M2.28:
+Trusted in M2.29:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -65,7 +65,7 @@ Not yet trusted or implemented:
 - source-to-IR correctness for the full language;
 - infinite-domain quantified function contracts;
 - full module execution semantics and sequential global-environment correctness;
-- resource safety, executability, and small-step reflection for the `F*` layer;
+- plain `FHasType` executability and small-step reflection for the `F*` layer;
 - Lambda/Apply integration with the M2.14 machine, cross-declaration calls, and
   function/module elaboration;
 - a proof that the Rust derivation checker implements the AnTT contract;
@@ -108,8 +108,10 @@ receipt envelope is tested against the real facade, while SHA-256, facade
 correctness, raw theorem-type decoding, and direct Rust correctness remain
 trusted or deferred. M2.28 adds the parallel `F*` semantics for first-order
 unary functions and proves `fInferSound`, `fInferComplete`, and
-`fEvalTypeSound`; resource safety, executability, and small-step function
-reflection remain deferred. The Rust `proof_core` mirror is tested
+`fEvalTypeSound`. M2.29 repairs owned-handle variable aliasing and proves
+`fEvalSafeFrame`/`fEvalSafe` for successful evaluations; plain `FHasType`
+executability and small-step function reflection remain deferred. The Rust
+`proof_core` mirror is tested
 against an independent oracle, not directly verified. The M2.13 derivation,
 contract, erasure, structural program receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,

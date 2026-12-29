@@ -116,5 +116,7 @@ effects, negative integers, raw error unwind, and unbounded termination.
 The deferred safety theorem must first repair owned-handle variable aliasing.
 The M2.28 `FEval` relation permits `var` to read an owned handle without
 marking the source slot moved, so a general context-consistency preservation
-theorem is not yet sound. M2.29 repairs this with `fe-var-copy`/`fe-var-move`;
-see `specs/function-resource-safety.md`.
+theorem is not yet sound. M2.29 repairs this with `fe-var-copy`/`fe-var-move`
+and proves framed resource safety for successful `FEval` runs; see
+`specs/function-resource-safety.md`. Plain `FHasType` executability remains
+deferred.

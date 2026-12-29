@@ -1,4 +1,4 @@
-# M2.28 proof interface
+# M2.29 proof interface
 
 ## Top-level checker interface
 
@@ -118,8 +118,42 @@ fEvalTypeSound :
 
 The fragment has first-order unary arrows, non-capturing lambdas, first-class
 local function values, call-by-value application, and explicit handle-argument
-move/fresh-allocation restrictions. Resource safety, executability, small-step
+move/fresh-allocation/owned-variable restrictions. Executability, small-step
 reflection, Rust mirroring, and canonical proof emission remain deferred.
+
+## First-order function resource safety
+
+`specs/function-resource-safety.md` defines the M2.29 safety layer. Owned
+variable reads move their source slot; copyable slots remain unchanged.
+
+```text
+fEvalSafeFrame :
+  FCtxConsistent ctx state →
+  FCtxConsistent outer state →
+  FCtxDisjoint outer ctx →
+  FCtxLinear ctx →
+  FCtxLinear outer →
+  TStateWellFormed state →
+  Id (List Loan) state.active nil →
+  FEval bindings ctx expr state events ctx' value final →
+  FResourceReport state events outer ctx' value final
+
+fEvalSafe :
+  FHasType bindings expr ty →
+  FCtxMatches bindings ctx →
+  FCtxConsistent ctx state →
+  FCtxLinear ctx →
+  TStateWellFormed state →
+  Id (List Loan) state.active nil →
+  FEval bindings ctx expr state events ctx' value final →
+  FResourceReport state events nil ctx' value final × FValueHasType value ty
+```
+
+`FResourceReport` packages trace safety, final well-formedness, context
+consistency/linearity, caller-context preservation, disjointness, result
+liveness/unalising, and unchanged active loans. Plain `FHasType` executability
+remains deferred because static typing does not thread runtime move/delete
+state.
 
 ## ProgramCorrect
 
