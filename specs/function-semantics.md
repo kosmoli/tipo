@@ -118,5 +118,5 @@ The M2.28 `FEval` relation permits `var` to read an owned handle without
 marking the source slot moved, so a general context-consistency preservation
 theorem is not yet sound. M2.29 repairs this with `fe-var-copy`/`fe-var-move`
 and proves framed resource safety for successful `FEval` runs; see
-`specs/function-resource-safety.md`. Plain `FHasType` executability remains
-deferred.
+`specs/function-resource-safety.md`. M2.30 proves executability for the stronger
+execution-aware judgment; plain `FHasType` executability remains deferred.

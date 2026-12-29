@@ -8,8 +8,9 @@ statically well-typed `FHasType` term executes.
 
 Plain `FHasType` executability is false for the current language because static
 typing does not thread runtime move/delete state. For example, a typed body may
-delete a binding that an earlier value or condition already deleted. An
-execution-aware typing judgment is required and is deferred.
+delete a binding that an earlier value or condition already deleted. M2.30
+introduces the required execution-aware typing judgment; see
+`specs/function-executability.md`.
 
 ## Owned-variable repair
 
@@ -99,8 +100,9 @@ Proved in M2.29: owned-variable move semantics, context invariants and their
 preservation, framed resource safety for successful `FEval`, and the typed
 closed-run corollary.
 
-Deferred: plain `FHasType` executability, execution-aware typing, small-step
-reflection/progress, raw error unwind, terminal accounting/leak freedom, Rust
-mirror correctness, Typed Core/source translation, certificates, closures,
-globals, modules, recursion, higher-order functions, borrows/Ref, effects, and
-negative integers.
+Deferred: plain `FHasType` executability, small-step reflection/progress, raw
+error unwind, terminal accounting/leak freedom, Rust mirror correctness, Typed
+Core/source translation, certificates, closures, globals, modules, recursion,
+higher-order functions, borrows/Ref, effects, and negative integers. M2.30
+proves executability for the stronger execution-aware judgment; see
+`specs/function-executability.md`.

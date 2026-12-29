@@ -1,6 +1,6 @@
-# M2.29 trust model
+# M2.30 trust model
 
-Trusted in M2.29:
+Trusted in M2.30:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -109,9 +109,11 @@ correctness, raw theorem-type decoding, and direct Rust correctness remain
 trusted or deferred. M2.28 adds the parallel `F*` semantics for first-order
 unary functions and proves `fInferSound`, `fInferComplete`, and
 `fEvalTypeSound`. M2.29 repairs owned-handle variable aliasing and proves
-`fEvalSafeFrame`/`fEvalSafe` for successful evaluations; plain `FHasType`
-executability and small-step function reflection remain deferred. The Rust
-`proof_core` mirror is tested
+`fEvalSafeFrame`/`fEvalSafe` for successful evaluations. M2.30 adds
+output-indexed `FExecHasType` and proves `fExecHasTypeRun`/
+`fExecHasTypeExecutes`, constructing successful evaluations for every accepted
+execution-aware derivation. Plain `FHasType` executability and small-step
+function reflection remain deferred. The Rust `proof_core` mirror is tested
 against an independent oracle, not directly verified. The M2.13 derivation,
 contract, erasure, structural program receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,

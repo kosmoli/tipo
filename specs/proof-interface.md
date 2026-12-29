@@ -1,4 +1,4 @@
-# M2.29 proof interface
+# M2.30 proof interface
 
 ## Top-level checker interface
 
@@ -118,8 +118,9 @@ fEvalTypeSound :
 
 The fragment has first-order unary arrows, non-capturing lambdas, first-class
 local function values, call-by-value application, and explicit handle-argument
-move/fresh-allocation/owned-variable restrictions. Executability, small-step
-reflection, Rust mirroring, and canonical proof emission remain deferred.
+move/fresh-allocation/owned-variable restrictions. Plain `FHasType`
+executability, small-step reflection, Rust mirroring, and canonical proof
+emission remain deferred.
 
 ## First-order function resource safety
 
@@ -154,6 +155,38 @@ consistency/linearity, caller-context preservation, disjointness, result
 liveness/unalising, and unchanged active loans. Plain `FHasType` executability
 remains deferred because static typing does not thread runtime move/delete
 state.
+
+## First-order function executability
+
+`specs/function-executability.md` defines the M2.30 execution-aware judgment.
+It mirrors `FEval` indices and threads runtime contexts, values, events, and
+final states through let, if, and apply.
+
+```text
+fExecHasTypeHasType :
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FHasType bindings expr ty
+
+fExecHasTypeValueTyped :
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FValueHasType value ty
+
+fExecHasTypeRun :
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FExecContext bindings ctx state →
+  FExecRun bindings ctx ctx' expr state value final events
+
+fExecHasTypeExecutes :
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FExecContext bindings ctx state →
+  FEval bindings ctx expr state events ctx' value final
+```
+
+`FExecClean` plans make let/callee cleanup explicit. `fLetCleanExists` proves
+that each accepted plan produces the corresponding `FLetClean` and preserves
+tail-context consistency, result liveness, well-formedness, and active loans.
+Plain `FHasType` executability remains deferred because static typing does not
+thread runtime move/delete state.
 
 ## ProgramCorrect
 

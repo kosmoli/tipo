@@ -101,8 +101,8 @@ reads, let cleanup, both if branches, lambda, identity application, let-bound
 functions, handle consume/return/delete/different-result cleanup, handle-variable
 arguments, and nested calls.
 
-Rejected execution-typing probes cover moved/deleted variable reads and repeated
-delete. Each negative probe is paired with an inhabited plain-`FHasType`
+Rejected execution-typing probes cover moved/deleted variable reads and delete
+on an already deleted slot. Each negative probe is paired with an inhabited plain-`FHasType`
 witness, demonstrating why the stronger judgment is necessary.
 
 ## Proof boundary

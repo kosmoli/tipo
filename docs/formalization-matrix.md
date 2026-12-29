@@ -1,4 +1,4 @@
-# M2.29 formalization matrix
+# M2.30 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -39,8 +39,9 @@
 | Proof-core certificate checker | Proved + tested | `tCheckCertificateSound`/`Complete` reflect `ProofCoreCertificateOK`; committed-safety bridge and delete/borrow completeness probes |
 | Rust-shaped certificate correspondence | Proved + tested | `rCheckCertificateSound`, `rCertificateRoundTrip`, `rCheckCertificateCompleteCanonical`, and `rCheckCertificateCommittedSound`; Rust DTO/checker/emitter/CLI tested with real AnTT admission |
 | Proof-core receipt claim binding | Proved + tested | `rCheckReceiptSound`, `rCheckReceiptComplete`, `rCheckReceiptCompleteCanonical`, and `rCheckReceiptCommittedSound`; Rust receipt envelope verifies exact claim/type, digests, canonical source, and facade receipt equality |
-| First-order unary function semantics | Proved (typing/type soundness) | Parallel `F*` layer with non-capturing Lambda/Apply, `fInferSound`, `fInferComplete`, and `fEvalTypeSound`; executability and small-step reflection deferred |
+| First-order unary function semantics | Proved (typing/type soundness) | Parallel `F*` layer with non-capturing Lambda/Apply, `fInferSound`, `fInferComplete`, and `fEvalTypeSound`; plain `FHasType` executability and small-step reflection deferred |
 | First-order function resource safety | Proved (successful `FEval`) | Owned-variable copy/move repair, `FCtxLinear`/`FCtxDisjoint`/`FValueUnalias`, `fEvalSafeFrame`, and typed `fEvalSafe`; plain `FHasType` executability deferred |
+| First-order function executability | Proved (execution-aware fragment) | Output-indexed `FExecHasType`, `FExecClean` plans, `fLetCleanExists`, `fExecHasTypeHasType`, `fExecHasTypeValueTyped`, `fExecHasTypeRun`, and `fExecHasTypeExecutes`; plain `FHasType` executability deferred |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract/effect checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
@@ -104,7 +105,8 @@ envelope, exact type normalizer, digest checks, and facade re-verification are
 tested. M2.28 adds a parallel first-order unary-function `F*` layer and proves
 inference reflection and big-step type soundness. M2.29 repairs owned-handle
 variable aliasing and proves framed resource safety for successful `FEval` runs.
-The Rust `proof_core` mirror,
+M2.30 adds output-indexed execution-aware typing and proves successful `FEval`
+construction for every accepted derivation. The Rust `proof_core` mirror,
 recorder, generator, Typed Core
 bridge, and module proof emitter are tested, not proved.
 M2.13 adds canonical nested resource

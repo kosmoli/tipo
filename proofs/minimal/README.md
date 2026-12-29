@@ -1,4 +1,4 @@
-# M2.29 AnTT proof
+# M2.30 AnTT proof
 
 `Lib.antt` proves:
 
@@ -115,9 +115,13 @@ The file also contains machine-checked non-vacuity probes:
 - `fEvalSafeFrame` / `fEvalSafe` prove framed resource safety for successful
   `FEval` runs, including context consistency/linearity, caller preservation,
   result liveness/unalising, and unchanged active loans.
+- `fExecHasTypeHasType` / `fExecHasTypeValueTyped` project execution-aware typing
+  to static typing and runtime value typing.
+- `fExecHasTypeRun` / `fExecHasTypeExecutes` construct a successful `FEval` run
+  for every accepted execution-aware derivation.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.29 facade checks this file in a fresh temporary project and returns a receipt
+M2.30 facade checks this file in a fresh temporary project and returns a receipt
 for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
@@ -153,7 +157,10 @@ correctness remains deferred. M2.28 adds a parallel `F*` semantics for
 first-order unary functions, with non-capturing Lambda/Apply, executable
 inference reflection, and big-step type soundness. M2.29 repairs owned-handle
 variable aliasing with copy/move rules and proves framed resource safety for
-successful evaluations. Plain `FHasType` executability remains deferred.
+successful evaluations. M2.30 adds output-indexed execution-aware typing and
+proves that every accepted derivation constructs a successful `FEval` run.
+Plain `FHasType` executability remains deferred because static typing does not
+thread runtime move/delete state. The Rust `proof_core` mirror,
 
 Machine-check command:
 
@@ -166,5 +173,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 1593 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 1641 declaration(s) admitted, 0 rejected, 0 with holes
 ```
