@@ -6,6 +6,10 @@ use std::process::ExitCode;
 use tipo_core::proof_core::{
     has_type as proof_core_has_type, run as run_proof_core, ProofConfig, ProofRun, ProofState,
 };
+use tipo_core::proof_core_certificate::{
+    check_proof_core_certificate_source, emit_proof_core_certificate_source,
+    proof_core_certificate_from_run, PROOF_CORE_CERTIFICATE_THEOREM,
+};
 use tipo_core::proof_core_correspondence::{
     check_proof_core_source, emit_proof_core_proof, encode_proof_core_run, ProofCoreRequest,
 };
@@ -196,7 +200,7 @@ fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         return Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|authority|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|authority|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core|emit-proof-core-certificate|check-proof-core-certificate> [args]".into(),
         );
     }
     let mode = args[0].as_str();
@@ -270,6 +274,59 @@ fn run() -> Result<(), String> {
         )
         .map_err(|error| format!("proof-core canonical regeneration failed: {error}"))?;
         let receipt = check_antt_proof(&antt_config_from_env(), &proof_source, theorem)
+            .map_err(|error| error.to_string())?;
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&receipt).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+
+    if mode == "emit-proof-core-certificate" {
+        let request_path = args
+            .get(1)
+            .ok_or_else(|| "missing proof-core request file".to_string())?;
+        let base_path = args
+            .get(2)
+            .ok_or_else(|| "missing base proof file".to_string())?;
+        let request = proof_core_request_from_path(request_path)?;
+        let base_proof = read_input(Some(base_path))?;
+        let (initial, executed) = execute_proof_core_request(&request)?;
+        let certificate = proof_core_certificate_from_run(&initial, request.result_type, &executed)
+            .map_err(|error| error.to_string())?;
+        print!(
+            "{}",
+            emit_proof_core_certificate_source(&base_proof, &certificate)
+                .map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
+
+    if mode == "check-proof-core-certificate" {
+        let request_path = args
+            .get(1)
+            .ok_or_else(|| "missing proof-core request file".to_string())?;
+        let proof_path = args
+            .get(2)
+            .ok_or_else(|| "missing proof file".to_string())?;
+        let base_path = args
+            .get(3)
+            .ok_or_else(|| "missing base proof file".to_string())?;
+        let theorem = args
+            .get(4)
+            .cloned()
+            .unwrap_or_else(|| PROOF_CORE_CERTIFICATE_THEOREM.to_string());
+        let request = proof_core_request_from_path(request_path)?;
+        let proof_source = read_input(Some(proof_path))?;
+        let base_proof = read_input(Some(base_path))?;
+        let (initial, executed) = execute_proof_core_request(&request)?;
+        let certificate = proof_core_certificate_from_run(&initial, request.result_type, &executed)
+            .map_err(|error| error.to_string())?;
+        check_proof_core_certificate_source(&base_proof, &certificate, &theorem, &proof_source)
+            .map_err(|error| {
+                format!("proof-core certificate canonical regeneration failed: {error}")
+            })?;
+        let receipt = check_antt_proof(&antt_config_from_env(), &proof_source, &theorem)
             .map_err(|error| error.to_string())?;
         println!(
             "{}",
@@ -732,7 +789,7 @@ fn run() -> Result<(), String> {
         }
         "run-raw-module" => raw_execute(eval_module(&parse_module(&input)?)),
         _ => Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|authority|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|authority|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core|emit-proof-core-certificate|check-proof-core-certificate> [args]".into(),
         ),
     }
 }
