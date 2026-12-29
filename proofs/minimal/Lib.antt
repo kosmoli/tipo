@@ -15468,9 +15468,7 @@ fExecCleanFinal (fec-drop {id = id} different) state =
   record state { deleted = cons id state.deleted }
 
 record FExecCleanResult (ctx : List FSlot) (slot : FSlot) (value : FValue)
-  (state : BState) : Type 0 where
-  events : List BEvent
-  final : BState
+  (state : BState) (events : List BEvent) (final : BState) : Type 0 where
   clean : FLetClean slot value state events final
   consistent : FCtxConsistent ctx final
   live : FValueLive value final
@@ -15479,17 +15477,17 @@ record FExecCleanResult (ctx : List FSlot) (slot : FSlot) (value : FValue)
 
 fLetCleanExists :
   {ctx : List FSlot} {slot : FSlot} {value : FValue} {state : BState} →
-  FExecClean slot value →
+  (clean : FExecClean slot value) →
   FCtxConsistent (cons slot ctx) state →
   FCtxLinear (cons slot ctx) →
   FValueLive value state →
   TStateWellFormed state →
   Id (List Loan) state.active nil →
-  FExecCleanResult ctx slot value state
+  FExecCleanResult ctx slot value state (fExecCleanEvents clean)
+    (fExecCleanFinal clean state)
+unfolding fExecCleanEvents fExecCleanFinal
 fLetCleanExists {state = state} fec-unit (fcc-unit rest) (fcl-unit linearRest) live wf noLoans =
   record {
-    events = nil;
-    final = state;
     clean = flc-unit;
     consistent = rest;
     live = live;
@@ -15498,8 +15496,6 @@ fLetCleanExists {state = state} fec-unit (fcc-unit rest) (fcl-unit linearRest) l
   }
 fLetCleanExists {state = state} fec-bool (fcc-bool rest) (fcl-bool linearRest) live wf noLoans =
   record {
-    events = nil;
-    final = state;
     clean = flc-bool;
     consistent = rest;
     live = live;
@@ -15508,8 +15504,6 @@ fLetCleanExists {state = state} fec-bool (fcc-bool rest) (fcl-bool linearRest) l
   }
 fLetCleanExists {state = state} fec-int (fcc-int rest) (fcl-int linearRest) live wf noLoans =
   record {
-    events = nil;
-    final = state;
     clean = flc-int;
     consistent = rest;
     live = live;
@@ -15519,8 +15513,6 @@ fLetCleanExists {state = state} fec-int (fcc-int rest) (fcl-int linearRest) live
 fLetCleanExists {state = state} fec-function (fcc-function typed rest) (fcl-function linearRest)
   live wf noLoans =
   record {
-    events = nil;
-    final = state;
     clean = flc-function;
     consistent = rest;
     live = live;
@@ -15529,8 +15521,6 @@ fLetCleanExists {state = state} fec-function (fcc-function typed rest) (fcl-func
   }
 fLetCleanExists {state = state} fec-moved (fcc-moved mem rest) (fcl-moved linearRest) live wf noLoans =
   record {
-    events = nil;
-    final = state;
     clean = flc-moved;
     consistent = rest;
     live = live;
@@ -15540,8 +15530,6 @@ fLetCleanExists {state = state} fec-moved (fcc-moved mem rest) (fcl-moved linear
 fLetCleanExists {state = state} fec-deleted (fcc-deleted mem rest) (fcl-deleted linearRest)
   live wf noLoans =
   record {
-    events = nil;
-    final = state;
     clean = flc-deleted;
     consistent = rest;
     live = live;
@@ -15551,8 +15539,6 @@ fLetCleanExists {state = state} fec-deleted (fcc-deleted mem rest) (fcl-deleted 
 fLetCleanExists {state = state} fec-keep (fcc-owned ownedLive noLoan rest)
   (fcl-owned noOwned linearRest) live wf noLoans =
   record {
-    events = nil;
-    final = state;
     clean = flc-keep;
     consistent = rest;
     live = live;
@@ -15562,8 +15548,6 @@ fLetCleanExists {state = state} fec-keep (fcc-owned ownedLive noLoan rest)
 fLetCleanExists {state = state} (fec-drop {id = id} different) (fcc-owned ownedLive noLoan rest)
   (fcl-owned noOwned linearRest) live wf noLoans =
   record {
-    events = cons (resource-event (ev-drop id)) nil;
-    final = record state { deleted = cons id state.deleted };
     clean = flc-drop different ownedLive noLoan;
     consistent = fCtxConsistentDeleteNotOwned rest noOwned;
     live = fValueLiveAfterDelete different live;
@@ -16021,6 +16005,156 @@ fEvalSafe :
 fEvalSafe typed matches ctxCons linear wf noLoans evaluated =
   (fEvalSafeFrame ctxCons fcc-nil fcd-nil-left linear fcl-nil wf noLoans evaluated,
     fEvalTypeSound typed matches evaluated)
+
+record FExecRun (bindings : List FBinding) (ctx ctx' : List FSlot)
+  (expr : FExpr) (state : BState) (value : FValue) (final : BState)
+  (events : List BEvent) : Type 0 where
+  evaluated : FEval bindings ctx expr state events ctx' value final
+  report : FResourceReport state events nil ctx' value final
+  matches : FCtxMatches bindings ctx'
+  linear : FCtxLinear ctx'
+
+fExecRunContext :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} →
+  FExecRun bindings ctx ctx' expr state value final events →
+  FExecContext bindings ctx' final
+fExecRunContext run =
+  record {
+    matches = run.matches;
+    consistent = run.report.consistent;
+    linear = run.linear;
+    wellFormed = run.report.wellFormed;
+    noLoans = run.report.noLoans;
+  }
+
+fExecRunSimple :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} →
+  FExecContext bindings ctx state →
+  FEval bindings ctx expr state events ctx' value final →
+  FCtxMatches bindings ctx' → FCtxLinear ctx' →
+  FExecRun bindings ctx ctx' expr state value final events
+fExecRunSimple {events = events} input evaluated outputMatches outputLinear =
+  record {
+    evaluated = evaluated;
+    report = fEvalSafeFrame input.consistent fcc-nil fcd-nil-left input.linear
+      fcl-nil input.wellFormed input.noLoans evaluated;
+    matches = outputMatches;
+    linear = outputLinear;
+  }
+
+fExecContextCons :
+  {bindings : List FBinding} {ctx : List FSlot} {ty : FType}
+    {binding : FBinding} {slot : FSlot} {value : FValue} {state : BState} →
+  FExecContext bindings ctx state → FValueLive value state →
+  FValueUnalias ctx value → FLetBinding ty binding → FValueSlot value binding slot →
+  FExecContext (cons binding bindings) (cons slot ctx) state
+fExecContextCons input live unalias letBinding valueSlot =
+  record {
+    matches = fCtxMatchesCons input.matches letBinding valueSlot;
+    consistent = fCtxConsistentCons input.consistent live input.noLoans valueSlot;
+    linear = fCtxLinearConsValue input.linear unalias valueSlot;
+    wellFormed = input.wellFormed;
+    noLoans = input.noLoans;
+  }
+
+fExecContextSingleton :
+  {arg : FType} {binding : FBinding} {slot : FSlot} {value : FValue}
+    {state : BState} →
+  (baseArg : FBaseType arg) → TStateWellFormed state →
+  Id (List Loan) state.active nil → FValueLive value state →
+  FLetBinding arg binding → FValueSlot value binding slot →
+  FExecContext (cons (fBaseBinding baseArg) nil) (cons slot nil) state
+fExecContextSingleton baseArg wf noLoans live letBinding valueSlot =
+  let bindingEq = fLetBindingBaseEq baseArg letBinding in
+  let consMatches = fCtxMatchesCons fcm-nil letBinding valueSlot in
+  record {
+    matches = fCtxMatchesRespect
+      (fIdCong2 {f = cons} bindingEq Prim.refl) consMatches;
+    consistent = fCtxConsistentCons fcc-nil live noLoans valueSlot;
+    linear = fCtxLinearSingleton valueSlot;
+    wellFormed = wf;
+    noLoans = noLoans;
+  }
+
+fExecHasTypeRun :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} {ty : FType} →
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FExecContext bindings ctx state →
+  FExecRun bindings ctx ctx' expr state value final events
+fExecHasTypeRun fex-unit input =
+  fExecRunSimple input fe-unit input.matches input.linear
+fExecHasTypeRun fex-bool input =
+  fExecRunSimple input fe-bool input.matches input.linear
+fExecHasTypeRun fex-int input =
+  fExecRunSimple input fe-int input.matches input.linear
+fExecHasTypeRun (fex-new notAllocated notDeleted) input =
+  fExecRunSimple input (fe-new notAllocated notDeleted) input.matches input.linear
+fExecHasTypeRun (fex-var-copy atBinding atSlot slotValue copyable) input =
+  fExecRunSimple input (fe-var-copy atSlot slotValue copyable) input.matches input.linear
+fExecHasTypeRun (fex-var-move atBinding atSlot live) input =
+  fExecRunSimple input (fe-var-move atSlot live)
+    (fCtxMatchesSetMoved input.matches atSlot)
+    (fCtxLinearSetMoved input.linear atSlot)
+fExecHasTypeRun {ty = ty} (fex-let valueTyped letBinding valueSlot bodyTyped clean) input =
+  let valueRun = fExecHasTypeRun valueTyped input in
+  let valueContext = fExecRunContext valueRun in
+  let bodyContext = fExecContextCons valueContext valueRun.report.live
+    valueRun.report.unalias letBinding valueSlot in
+  let bodyRun = fExecHasTypeRun bodyTyped bodyContext in
+  let cleanResult = fLetCleanExists clean bodyRun.report.consistent bodyRun.linear
+    bodyRun.report.live bodyRun.report.wellFormed bodyRun.report.noLoans in
+  let evaluated = fe-let {out = ty} valueRun.evaluated letBinding valueSlot bodyRun.evaluated
+    cleanResult.clean in
+  fExecRunSimple input evaluated valueRun.matches valueRun.linear
+fExecHasTypeRun (fex-if-true condTyped elseTyped thenTyped) input =
+  let condRun = fExecHasTypeRun condTyped input in
+  let condContext = fExecRunContext condRun in
+  let thenRun = fExecHasTypeRun thenTyped condContext in
+  let evaluated = fe-if-true condRun.evaluated thenRun.evaluated in
+  fExecRunSimple input evaluated thenRun.matches thenRun.linear
+fExecHasTypeRun (fex-if-false condTyped thenTyped elseTyped) input =
+  let condRun = fExecHasTypeRun condTyped input in
+  let condContext = fExecRunContext condRun in
+  let elseRun = fExecHasTypeRun elseTyped condContext in
+  let evaluated = fe-if-false condRun.evaluated elseRun.evaluated in
+  fExecRunSimple input evaluated elseRun.matches elseRun.linear
+fExecHasTypeRun (fex-move atBinding atSlot live) input =
+  fExecRunSimple input (fe-move atSlot live)
+    (fCtxMatchesSetMoved input.matches atSlot)
+    (fCtxLinearSetMoved input.linear atSlot)
+fExecHasTypeRun (fex-delete atBinding atSlot live noLoan) input =
+  fExecRunSimple input (fe-delete atSlot live noLoan)
+    (fCtxMatchesSetDeleted input.matches atSlot)
+    (fCtxLinearSetDeleted input.linear atSlot)
+fExecHasTypeRun (fex-lambda baseArg baseRes bodyTyped) input =
+  fExecRunSimple input fe-lambda input.matches input.linear
+fExecHasTypeRun (fex-apply baseArg funcTyped argumentTyped argumentUse bodyTyped
+  letBinding valueSlot bodyExec clean) input =
+  let funcRun = fExecHasTypeRun funcTyped input in
+  let funcContext = fExecRunContext funcRun in
+  let argRun = fExecHasTypeRun argumentTyped funcContext in
+  let argContext = fExecRunContext argRun in
+  let calleeContext = fExecContextSingleton baseArg argRun.report.wellFormed
+    argRun.report.noLoans argRun.report.live letBinding valueSlot in
+  let bodyRun = fExecHasTypeRun bodyExec calleeContext in
+  let cleanResult = fLetCleanExists clean bodyRun.report.consistent bodyRun.linear
+    bodyRun.report.live bodyRun.report.wellFormed bodyRun.report.noLoans in
+  let evaluated = fe-apply baseArg funcRun.evaluated argRun.evaluated
+    bodyTyped Prim.refl (fExecHasTypeHasType funcTyped)
+    (fExecHasTypeValueTyped argumentTyped) letBinding valueSlot bodyRun.evaluated
+    cleanResult.clean in
+  fExecRunSimple input evaluated argRun.matches argRun.linear
+
+fExecHasTypeExecutes :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue} {ty : FType} →
+  FExecHasType bindings ctx expr state events ctx' value final ty →
+  FExecContext bindings ctx state →
+  FEval bindings ctx expr state events ctx' value final
+fExecHasTypeExecutes typed input = (fExecHasTypeRun typed input).evaluated
 
 fArgumentUseBSound :
   {ty : FType} {expr : FExpr} →
@@ -17246,3 +17380,51 @@ m230DeletedDeleteNoExec :
   FExecHasType (cons fbind-owned nil) (cons (fs-deleted zero) nil)
     (f-delete zero) btState2 events ctx' value final ft-unit → ⊥
 m230DeletedDeleteNoExec = fExecDeletedDeleteImpossible
+
+m230BoolExec :
+  FExecHasType nil nil (f-bool b-true) bInitial nil nil (fv-bool b-true) bInitial ft-bool
+m230BoolExec = fex-bool
+
+abbrev m230EffectfulCondition : FExpr
+m230EffectfulCondition =
+  f-if
+    (f-let ft-unit (f-delete zero) (f-bool b-true))
+    f-unit
+    f-unit
+
+m230EffectfulConditionExec :
+  FExecHasType (cons fbind-owned nil) (cons (fs-owned zero) nil)
+    m230EffectfulCondition btState1
+    (cons (resource-event (ev-delete zero)) nil)
+    (cons (fs-deleted zero) nil) fv-unit btState2 ft-unit
+unfolding append fSetAt fExecCleanEvents fExecCleanFinal
+m230EffectfulConditionExec =
+  fex-if-true
+    (fex-let {final = btState2}
+      (fex-delete t-at-zero f-at-zero (mem-head, notMemZeroNil) no-active-loan-nil)
+      f-let-binding-unit
+      fvs-unit
+      fex-bool
+      fec-unit)
+    fth-unit
+    fex-unit
+
+abbrev m230ReturnHandle : FExpr
+m230ReturnHandle = f-apply (f-lambda ft-handle ft-handle (f-var zero)) f-new
+
+m230ReturnHandleExec :
+  FExecHasType nil nil m230ReturnHandle bInitial
+    (cons (resource-event (ev-allocate zero)) nil)
+    nil (fv-handle zero) btState1 ft-handle
+unfolding fBaseBinding fSlotBinding fBindingType append fExecCleanEvents fExecCleanFinal fSetAt
+m230ReturnHandleExec =
+  fex-apply {final = btState1}
+    fb-handle
+    (fex-lambda fb-handle fb-handle (fth-var t-at-zero f-readable-owned))
+    (fex-new notMemZeroNil notMemZeroNil)
+    f-argument-handle-new
+    (fth-var t-at-zero f-readable-owned)
+    f-let-binding-handle
+    fvs-handle
+    (fex-var-move t-at-zero f-at-zero (mem-head, notMemZeroNil))
+    fec-moved
