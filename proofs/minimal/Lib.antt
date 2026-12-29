@@ -16727,3 +16727,176 @@ m229DifferentHandleSafe :
 m229DifferentHandleSafe =
   fEvalSafe m228DifferentHandleTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
     Prim.refl m228DifferentHandleEval
+
+-- M2.30 execution-aware typing and executability probes.
+m230UnitExec :
+  FExecHasType nil nil f-unit bInitial nil nil fv-unit bInitial ft-unit
+m230UnitExec = fex-unit
+
+m230IntExec :
+  FExecHasType nil nil (f-int 42) bInitial nil nil (fv-int 42) bInitial ft-int
+m230IntExec = fex-int
+
+m230NewExec :
+  FExecHasType nil nil f-new bInitial
+    (cons (resource-event (ev-allocate zero)) nil)
+    nil (fv-handle zero) btState1 ft-handle
+m230NewExec = fex-new notMemZeroNil notMemZeroNil
+
+m230CopyVarExec :
+  FExecHasType (cons fbind-int nil) (cons (fs-int 42) nil) (f-var zero)
+    bInitial nil (cons (fs-int 42) nil) (fv-int 42) bInitial ft-int
+m230CopyVarExec = fex-var-copy t-at-zero f-at-zero fsv-int fcopy-int
+
+m230OwnedVarMoveExec :
+  FExecHasType (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-var zero)
+    btState1 nil (cons (fs-moved zero) nil) (fv-handle zero) btState1 ft-handle
+m230OwnedVarMoveExec =
+  fex-var-move t-at-zero f-at-zero (mem-head, notMemZeroNil)
+
+abbrev m230LetDrop : FExpr
+m230LetDrop = f-let ft-handle f-new f-unit
+
+m230LetDropExec :
+  FExecHasType nil nil m230LetDrop bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
+    nil fv-unit btState2 ft-unit
+unfolding fExecCleanEvents fExecCleanFinal append
+m230LetDropExec =
+  fex-let
+    (fex-new notMemZeroNil notMemZeroNil)
+    f-let-binding-handle
+    fvs-handle
+    fex-unit
+    (fec-drop f-different-unit)
+
+abbrev m230LetMoveReturn : FExpr
+m230LetMoveReturn = f-let ft-handle f-new (f-move zero)
+
+m230LetMoveReturnExec :
+  FExecHasType nil nil m230LetMoveReturn bInitial
+    (cons (resource-event (ev-allocate zero)) nil)
+    nil (fv-handle zero) btState1 ft-handle
+unfolding fExecCleanEvents fExecCleanFinal append
+m230LetMoveReturnExec =
+  fex-let
+    (fex-new notMemZeroNil notMemZeroNil)
+    f-let-binding-handle
+    fvs-handle
+    (fex-move t-at-zero f-at-zero (mem-head, notMemZeroNil))
+    fec-moved
+
+abbrev m230LetDelete : FExpr
+m230LetDelete = f-let ft-handle f-new (f-delete zero)
+
+m230LetDeleteExec :
+  FExecHasType nil nil m230LetDelete bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-delete zero)) nil))
+    nil fv-unit btState2 ft-unit
+unfolding fExecCleanEvents fExecCleanFinal append
+m230LetDeleteExec =
+  fex-let
+    (fex-new notMemZeroNil notMemZeroNil)
+    f-let-binding-handle
+    fvs-handle
+    (fex-delete t-at-zero f-at-zero (mem-head, notMemZeroNil) no-active-loan-nil)
+    fec-deleted
+
+m230IfTrueExec :
+  FExecHasType nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial
+    nil nil (fv-int 1) bInitial ft-int
+m230IfTrueExec = fex-if-true fex-bool fth-int fex-int
+
+m230IfFalseExec :
+  FExecHasType nil nil (f-if (f-bool b-false) (f-int 1) (f-int 2)) bInitial
+    nil nil (fv-int 2) bInitial ft-int
+m230IfFalseExec = fex-if-false fex-bool fth-int fex-int
+
+m230LambdaExec :
+  FExecHasType nil nil m228Identity bInitial nil nil
+    (fv-function ft-int ft-int m228IdentityBody) bInitial (ft-arrow ft-int ft-int)
+m230LambdaExec = fex-lambda fb-int fb-int m228IdentityBodyTyped
+
+m230IdentityExec :
+  FExecHasType nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial ft-int
+m230IdentityExec =
+  fex-apply
+    fb-int
+    m230LambdaExec
+    (fex-int)
+    f-argument-int
+    m228IdentityBodyTyped
+    f-let-binding-int
+    fvs-int
+    (fex-var-copy t-at-zero f-at-zero fsv-int fcopy-int)
+    fec-int
+
+m230HandleVarApplyExec :
+  FExecHasType (cons fbind-owned nil) (cons (fs-owned zero) nil)
+    m229HandleVarApply btState1
+    (cons (resource-event (ev-drop zero)) nil)
+    (cons (fs-moved zero) nil) fv-unit btState2 ft-unit
+unfolding fExecCleanEvents fExecCleanFinal append
+m230HandleVarApplyExec =
+  fex-apply
+    fb-handle
+    (fex-lambda fb-handle fb-unit fth-unit)
+    (fex-var-move t-at-zero f-at-zero (mem-head, notMemZeroNil))
+    f-argument-handle-var
+    fth-unit
+    f-let-binding-handle
+    fvs-handle
+    fex-unit
+    (fec-drop f-different-unit)
+
+m230InitialContext : FExecContext nil nil bInitial
+m230InitialContext =
+  fexec-context fcm-nil fcc-nil fcl-nil tInitialWellFormed Prim.refl
+
+m230IdentityExecutes :
+  FEval nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial
+m230IdentityExecutes =
+  fExecHasTypeExecutes m230IdentityExec m230InitialContext
+
+m230MovedVarTyped : FHasType (cons fbind-owned nil) (f-var zero) ft-handle
+unfolding fBindingType
+m230MovedVarTyped = fth-var t-at-zero f-readable-owned
+
+m230MovedVarNoExec :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState} →
+  FExecHasType (cons fbind-owned nil) (cons (fs-moved zero) nil) (f-var zero)
+    btState1 events ctx' value final ft-handle → ⊥
+m230MovedVarNoExec = fExecMovedVarImpossible
+
+m230DeletedVarTyped : FHasType (cons fbind-owned nil) (f-var zero) ft-handle
+unfolding fBindingType
+m230DeletedVarTyped = fth-var t-at-zero f-readable-owned
+
+m230DeletedVarNoExec :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState} →
+  FExecHasType (cons fbind-owned nil) (cons (fs-deleted zero) nil) (f-var zero)
+    btState2 events ctx' value final ft-handle → ⊥
+m230DeletedVarNoExec = fExecDeletedVarImpossible
+
+abbrev m230RepeatedDelete : FExpr
+m230RepeatedDelete =
+  f-let ft-handle f-new
+    (f-let ft-unit (f-delete zero) (f-delete (suc zero)))
+
+m230RepeatedDeleteTyped : FHasType nil m230RepeatedDelete ft-unit
+m230RepeatedDeleteTyped =
+  fth-let
+    fth-new
+    f-let-binding-handle
+    (fth-let
+      (fth-delete (t-at-suc t-at-zero))
+      f-let-binding-unit
+      (fth-delete (t-at-suc (t-at-suc t-at-zero))))
+
+m230RepeatedDeleteNoExec :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState} →
+  FExecHasType nil nil m230RepeatedDelete bInitial
+    events ctx' value final ft-unit → ⊥
+m230RepeatedDeleteNoExec = fExecRepeatedDeleteImpossible
