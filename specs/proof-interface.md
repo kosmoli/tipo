@@ -1,4 +1,4 @@
-# M2.25 proof interface
+# M2.26 proof interface
 
 ## Top-level checker interface
 
@@ -40,6 +40,34 @@ The checker validates inference, initial/current configurations, flattened
 events, every linked step, and tail linking. It covers only closed proof-core
 runs from `bInitial`; metadata, digests, effects, contracts, functions, modules,
 and Rust correspondence remain separate.
+
+## Rust-shaped certificate correspondence
+
+`specs/rust-certificate-correspondence.md` defines the versioned Rust DTO and
+its AnTT mirror. The vector-shaped checker is independent of the linked-run
+checker and returns the converted AnTT certificate only after all gates pass.
+
+```text
+rCheckCertificateSound :
+  rCheckCertificate cert = some antt →
+  tCheckCertificate antt = b-true × ProofCoreCertificateOK antt
+
+rCertificateRoundTrip :
+  CanonicalRun run →
+  rCertificateToAnTT (rCertificateOf (mk-proof-core-certificate commitment run))
+    = some (mk-proof-core-certificate commitment run)
+
+rCheckCertificateCompleteCanonical :
+  ProofCoreCertificateOK antt →
+  rCheckCertificate (rCertificateOf antt) = some antt
+
+rCheckCertificateCommittedSound :
+  rCheckCertificate cert = some (mk-proof-core-certificate commitment run) →
+  CommittedProofCoreSafety commitment ...
+```
+
+The Rust DTO, serde, checker, canonical emitter, byte equality, CLI, and direct
+Rust correctness remain tested rather than proved.
 
 ## ProgramCorrect
 

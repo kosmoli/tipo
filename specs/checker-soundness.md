@@ -125,6 +125,9 @@ Required probes:
 Proved in AnTT: the encoded boolean checker, its inductive acceptance relation,
 their soundness/completeness, and the bridge to `CommittedProofCoreSafety`.
 
-Deferred: Rust `proof_core`, JSON serde, canonical record emission, byte
-identity, external facade, metadata/environment/digest gates, effect and
-contract gates, functions/modules, open runs, and direct Rust correctness.
+Deferred: direct correctness of Rust `proof_core`, the Rust-shaped DTO/checker,
+JSON serde/canonicalization, and byte-equality implementation. M2.26 implements
+and tests the Rust-shaped certificate/emitter/CLI and proves its AnTT artifact
+correspondence, but metadata/environment/digest gates, effect and contract
+gates, functions/modules, open runs, and direct Rust correctness remain outside
+the proved checker.

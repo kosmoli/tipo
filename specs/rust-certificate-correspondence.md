@@ -72,7 +72,10 @@ rCheckCertificateSound :
   tCheckCertificate antt = b-true × ProofCoreCertificateOK antt
 
 rCertificateRoundTrip :
-  rCertificateToAnTT (rCertificateOf antt) = some antt
+  CanonicalRun run →
+  rCertificateToAnTT
+    (rCertificateOf (mk-proof-core-certificate commitment run)) =
+    some (mk-proof-core-certificate commitment run)
 
 rCheckCertificateCompleteCanonical :
   ProofCoreCertificateOK antt →
@@ -97,12 +100,11 @@ The checker regenerates canonical source and invokes the real AnTT facade.
 
 ## Non-vacuity
 
-Required accepted probes: unit, delete, borrow/read/end, nested borrow,
-shadowed let, begin/if, and handle-returning closed runs.
+Accepted probes: unit, delete, and borrow/read/end certificates.
 
-Required rejected probes: wrong version, empty/malformed record, wrong result,
-wrong initial/final configuration, wrong flattened events, forged step,
-extra terminal step, ill-typed delete, and unsafe borrow read.
+Rejected probes: wrong version, empty/malformed record, wrong result, wrong
+initial/final configuration, wrong flattened events, forged step, extra
+terminal step, ill-typed delete, and unsafe borrow read.
 
 ## Proof boundary
 

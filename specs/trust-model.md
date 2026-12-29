@@ -1,6 +1,6 @@
-# M2.25 trust model
+# M2.26 trust model
 
-Trusted in M2.25:
+Trusted in M2.26:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -22,6 +22,8 @@ Implemented but not formally trusted:
 - resolved-input rechecking at expression certificate entry points;
 - the executable closed proof-core certificate checker and its bridge to
   `CommittedProofCoreSafety`;
+- the Rust-shaped proof-core certificate DTO, independent checker, canonical
+  proof emitter, byte-equality checker, and certificate CLI;
 - closed-expression contract parsing and satisfaction checking;
 - finite quantified function-contract parsing, witness enumeration, and checking;
 - total ordered module-contract parsing, binding, execution, and checking;
@@ -54,7 +56,7 @@ artifact semantics through `moduleEvidenceSound`,
 Not yet trusted or implemented:
 
 - direct correctness of the Rust checker/evaluator with respect to the AnTT
-  specification;
+  specification, including the Rust-shaped certificate DTO/checker/serde layer;
 - IO/ST effect typing, action ordering, `runST`, regions, and external effects;
 - source-to-IR correctness for the full language;
 - infinite-domain quantified function contracts;
@@ -88,7 +90,11 @@ removes placeholder environment defaults, resolves authority from real files
 and AnTT reports, and re-runs typechecking at expression certificate entry
 points. M2.25 adds an executable linked-run certificate checker, proves its
 soundness and completeness against `ProofCoreCertificateOK`, and bridges
-acceptance to `CommittedProofCoreSafety`. The Rust `proof_core` mirror is tested
+acceptance to `CommittedProofCoreSafety`. M2.26 mirrors the Rust-shaped vector
+certificate in AnTT, proves `rCheckCertificateSound`,
+`rCertificateRoundTrip`, `rCheckCertificateCompleteCanonical`, and
+`rCheckCertificateCommittedSound`, and wires the Rust DTO/checker/emitter through
+the real AnTT facade. The Rust `proof_core` mirror is tested
 against an independent oracle, not directly verified. The M2.13 derivation,
 contract, erasure, AnTT facade, receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,

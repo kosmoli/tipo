@@ -1,4 +1,4 @@
-# M2.25 formalization matrix
+# M2.26 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -37,6 +37,7 @@
 | Certificate v2 effect binding | Tested | Expression/module certificates, reports, AnTT bindings, and erasure carry `effect_ir_digest`; theorem labels are validated |
 | Authority bundle and resolved input | Tested | Real dependency/specification/kernel/axiom commitments; expression CLI re-runs typechecking from resolved input; erasure requires explicit environment |
 | Proof-core certificate checker | Proved + tested | `tCheckCertificateSound`/`Complete` reflect `ProofCoreCertificateOK`; committed-safety bridge and delete/borrow completeness probes |
+| Rust-shaped certificate correspondence | Proved + tested | `rCheckCertificateSound`, `rCertificateRoundTrip`, `rCheckCertificateCompleteCanonical`, and `rCheckCertificateCommittedSound`; Rust DTO/checker/emitter/CLI tested with real AnTT admission |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract/effect checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
@@ -91,7 +92,10 @@ digests through certificate v2 and erasure. M2.24 removes placeholder
 environment defaults, resolves authority from real files and AnTT reports, and
 re-runs typechecking at expression certificate entry points. M2.25 adds the
 executable closed proof-core certificate checker, its soundness/completeness
-reflection, and the committed-safety bridge. The Rust `proof_core` mirror,
+reflection, and the committed-safety bridge. M2.26 adds the Rust-shaped vector
+certificate DTO/checker, canonical proof emitter and CLI, and proves checker
+soundness, canonical round-trip completeness, and the committed-safety bridge in
+AnTT. The Rust `proof_core` mirror,
 recorder, generator, Typed Core
 bridge, and module proof emitter are tested, not proved.
 M2.13 adds canonical nested resource
