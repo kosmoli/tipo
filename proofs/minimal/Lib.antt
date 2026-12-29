@@ -16301,6 +16301,187 @@ fIdSubst :
   Id A first second → P first → P second
 fIdSubst Prim.refl value = value
 
+fSlotValueF : FSlot → TOption FValue
+fSlotValueF fs-unit = to-some fv-unit
+fSlotValueF (fs-bool value) = to-some (fv-bool value)
+fSlotValueF (fs-int value) = to-some (fv-int value)
+fSlotValueF (fs-owned id) = to-some (fv-handle id)
+fSlotValueF (fs-moved id) = to-none
+fSlotValueF (fs-deleted id) = to-none
+fSlotValueF (fs-function arg res body) = to-some (fv-function arg res body)
+
+fSlotValueFComplete :
+  {slot : FSlot} {value : FValue} →
+  FSlotValue slot value → Id (TOption FValue) (fSlotValueF slot) (to-some value)
+unfolding fSlotValueF
+fSlotValueFComplete fsv-unit = Prim.refl
+fSlotValueFComplete fsv-bool = Prim.refl
+fSlotValueFComplete fsv-int = Prim.refl
+fSlotValueFComplete fsv-handle = Prim.refl
+fSlotValueFComplete (fsv-function baseArg baseRes bodyTyped) = Prim.refl
+
+fSlotValueUnique :
+  {slot : FSlot} {first second : FValue} →
+  FSlotValue slot first → FSlotValue slot second → Id FValue first second
+fSlotValueUnique {first = first} {second = second} firstProof secondProof =
+  toSomeInj {first = first} {second = second}
+    (fIdSubst {P = λ option. Id (TOption FValue) (to-some first) option}
+      (fSlotValueFComplete secondProof) (idSym (fSlotValueFComplete firstProof)))
+
+fValueSlotF : FValue → FBinding → TOption FSlot
+fValueSlotF fv-unit fbind-unit = to-some fs-unit
+fValueSlotF (fv-bool value) fbind-bool = to-some (fs-bool value)
+fValueSlotF (fv-int value) fbind-int = to-some (fs-int value)
+fValueSlotF (fv-handle id) fbind-owned = to-some (fs-owned id)
+fValueSlotF (fv-function arg res body) (fbind-function arg2 res2) =
+  to-some (fs-function arg res body)
+fValueSlotF value binding = to-none
+
+fValueSlotFComplete :
+  {value : FValue} {binding : FBinding} {slot : FSlot} →
+  FValueSlot value binding slot →
+  Id (TOption FSlot) (fValueSlotF value binding) (to-some slot)
+unfolding fValueSlotF
+fValueSlotFComplete {value = fv-unit} fvs-unit = Prim.refl
+fValueSlotFComplete {value = fv-bool value} fvs-bool = Prim.refl
+fValueSlotFComplete {value = fv-int value} fvs-int = Prim.refl
+fValueSlotFComplete {value = fv-handle id} fvs-handle = Prim.refl
+fValueSlotFComplete {value = fv-function arg res body}
+  (fvs-function baseArg baseRes bodyTyped) = Prim.refl
+
+fValueSlotUnique :
+  {value : FValue} {binding : FBinding} {first second : FSlot} →
+  FValueSlot value binding first → FValueSlot value binding second →
+  Id FSlot first second
+fValueSlotUnique {first = first} {second = second} firstProof secondProof =
+  toSomeInj {first = first} {second = second}
+    (fIdSubst {P = λ option. Id (TOption FSlot) (to-some first) option}
+      (fValueSlotFComplete secondProof) (idSym (fValueSlotFComplete firstProof)))
+
+fOwnedInj :
+  {first second : Nat} → Id FSlot (fs-owned first) (fs-owned second) → Id Nat first second
+fOwnedInj Prim.refl = Prim.refl
+
+fCopyableOwnedImpossible :
+  {id : Nat} → FCopyableSlot (fs-owned id) → ⊥
+fCopyableOwnedImpossible copyable = elim copyable [ ]
+
+fDifferentSameHandleImpossible :
+  {id : Nat} → FDifferent id (fv-handle id) → ⊥
+fDifferentSameHandleImpossible (f-different-handle neq) = neq eq-refl
+
+fSameHandleB : Nat → FValue → BBool
+fSameHandleB id (fv-handle other) = tNatEqB other id
+fSameHandleB id value = b-false
+
+fCleanEvents : FSlot → FValue → List BEvent
+fCleanEvents (fs-owned id) value =
+  tBBoolElim (fSameHandleB id value) nil (cons (resource-event (ev-drop id)) nil)
+fCleanEvents slot value = nil
+
+fCleanFinal : FSlot → FValue → BState → BState
+fCleanFinal (fs-owned id) value state =
+  tBBoolElim (fSameHandleB id value) state
+    (record state { deleted = cons id state.deleted })
+fCleanFinal slot value state = state
+
+tNatEqBFalseOfNeq :
+  {first second : Nat} → (NatEq first second → ⊥) →
+  Id BBool (tNatEqB first second) b-false
+unfolding tNatEqB
+tNatEqBFalseOfNeq {first = zero} {second = zero} neq = elim (neq eq-refl) [ ]
+tNatEqBFalseOfNeq {first = zero} {second = suc second} neq = Prim.refl
+tNatEqBFalseOfNeq {first = suc first} {second = zero} neq = Prim.refl
+tNatEqBFalseOfNeq {first = suc first} {second = suc second} neq =
+  tNatEqBFalseOfNeq (λ eq. neq (tNatEqBSuc eq))
+
+fSameHandleBFalseOfDifferent :
+  {id : Nat} {value : FValue} → FDifferent id value →
+  Id BBool (fSameHandleB id value) b-false
+unfolding fSameHandleB
+fSameHandleBFalseOfDifferent f-different-unit = Prim.refl
+fSameHandleBFalseOfDifferent f-different-bool = Prim.refl
+fSameHandleBFalseOfDifferent f-different-int = Prim.refl
+fSameHandleBFalseOfDifferent f-different-function = Prim.refl
+fSameHandleBFalseOfDifferent (f-different-handle neq) = tNatEqBFalseOfNeq neq
+
+fSameHandleBRefl :
+  {id : Nat} → Id BBool (fSameHandleB id (fv-handle id)) b-true
+unfolding fSameHandleB tNatEqB
+fSameHandleBRefl {id = zero} = Prim.refl
+fSameHandleBRefl {id = suc id} = fSameHandleBRefl {id = id}
+
+tBBoolElimRespect :
+  {C : Type 0} {first second : BBool} {onTrue onFalse : C} →
+  Id BBool first second →
+  Id C (tBBoolElim first onTrue onFalse) (tBBoolElim second onTrue onFalse)
+tBBoolElimRespect Prim.refl = Prim.refl
+
+fCleanEventsKeep :
+  {id : Nat} →
+  Id (List BEvent) nil (fCleanEvents (fs-owned id) (fv-handle id))
+unfolding tBBoolElim fCleanEvents
+fCleanEventsKeep {id = id} =
+  idSym (tBBoolElimRespect (fSameHandleBRefl {id = id}))
+
+fCleanFinalKeep :
+  {id : Nat} {state : BState} →
+  Id BState state (fCleanFinal (fs-owned id) (fv-handle id) state)
+unfolding tBBoolElim fCleanFinal
+fCleanFinalKeep {id = id} =
+  idSym (tBBoolElimRespect (fSameHandleBRefl {id = id}))
+
+fCleanEventsDrop :
+  {id : Nat} {value : FValue} → FDifferent id value →
+  Id (List BEvent) (cons (resource-event (ev-drop id)) nil)
+    (fCleanEvents (fs-owned id) value)
+unfolding fCleanEvents fSameHandleB tBBoolElim
+fCleanEventsDrop {id = id} f-different-unit = Prim.refl
+fCleanEventsDrop {id = id} f-different-bool = Prim.refl
+fCleanEventsDrop {id = id} f-different-int = Prim.refl
+fCleanEventsDrop {id = id} f-different-function = Prim.refl
+fCleanEventsDrop {id = id} (f-different-handle neq) =
+  idSym (tBBoolElimRespect (tNatEqBFalseOfNeq neq))
+
+fCleanFinalDrop :
+  {id : Nat} {value : FValue} {state : BState} → FDifferent id value →
+  Id BState (record state { deleted = cons id state.deleted })
+    (fCleanFinal (fs-owned id) value state)
+unfolding fCleanFinal fSameHandleB tBBoolElim
+fCleanFinalDrop {id = id} {state = state} f-different-unit = Prim.refl
+fCleanFinalDrop {id = id} {state = state} f-different-bool = Prim.refl
+fCleanFinalDrop {id = id} {state = state} f-different-int = Prim.refl
+fCleanFinalDrop {id = id} {state = state} f-different-function = Prim.refl
+fCleanFinalDrop {id = id} {state = state} (f-different-handle neq) =
+  idSym (tBBoolElimRespect (tNatEqBFalseOfNeq neq))
+
+fLetCleanOutputSpec :
+  {slot : FSlot} {value : FValue} {state final : BState} {events : List BEvent} →
+  FLetClean slot value state events final →
+  Id (List BEvent) events (fCleanEvents slot value) ×
+    Id BState final (fCleanFinal slot value state)
+unfolding fCleanEvents fCleanFinal fSameHandleB tBBoolElim
+fLetCleanOutputSpec flc-unit = (Prim.refl, Prim.refl)
+fLetCleanOutputSpec flc-bool = (Prim.refl, Prim.refl)
+fLetCleanOutputSpec flc-int = (Prim.refl, Prim.refl)
+fLetCleanOutputSpec flc-function = (Prim.refl, Prim.refl)
+fLetCleanOutputSpec flc-moved = (Prim.refl, Prim.refl)
+fLetCleanOutputSpec flc-deleted = (Prim.refl, Prim.refl)
+fLetCleanOutputSpec {slot = fs-owned id} flc-keep =
+  (fCleanEventsKeep {id = id}, fCleanFinalKeep {id = id})
+fLetCleanOutputSpec {slot = fs-owned id} (flc-drop different live noLoan) =
+  (fCleanEventsDrop different, fCleanFinalDrop different)
+
+fLetCleanDeterministic :
+  {slot : FSlot} {value : FValue} {state : BState}
+    {events : List BEvent} {firstFinal secondFinal : BState} →
+  FLetClean slot value state events firstFinal →
+  FLetClean slot value state events secondFinal →
+  Id (List BEvent) events events × Id BState firstFinal secondFinal
+fLetCleanDeterministic first second =
+  (idTrans (fLetCleanOutputSpec first).0 (idSym (fLetCleanOutputSpec second).0),
+    idTrans (fLetCleanOutputSpec first).1 (idSym (fLetCleanOutputSpec second).1))
+
 fAppendAssoc :
   {first second third : List BEvent} →
   Id (List BEvent) (append BEvent (append BEvent first second) third)
@@ -16664,6 +16845,15 @@ fBaseBindingFComplete fb-unit = Prim.refl
 fBaseBindingFComplete fb-bool = Prim.refl
 fBaseBindingFComplete fb-int = Prim.refl
 fBaseBindingFComplete fb-handle = Prim.refl
+
+fBaseBindingUnique :
+  {ty : FType} (first second : FBaseType ty) →
+  Id FBinding (fBaseBinding first) (fBaseBinding second)
+fBaseBindingUnique {ty = ty} first second =
+  toSomeInj
+    (fIdSubst {P = λ option. Id (TOption FBinding)
+      (to-some (fBaseBinding first)) option}
+      (fBaseBindingFComplete second) (idSym (fBaseBindingFComplete first)))
 
 fBindingBoolCaseInvElim :
   {C : Type 0} {condition : BBool} {onTrue onFalse : TOption FBinding}
