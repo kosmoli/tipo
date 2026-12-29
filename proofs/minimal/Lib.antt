@@ -14262,6 +14262,19 @@ data FValueUnalias : List FSlot → FValue → Type 0 where
   fvu-handle : {id : Nat} {ctx : List FSlot} →
     FNoOwned id ctx → FValueUnalias ctx (fv-handle id)
 
+record FResourceReport (state : BState) (events : List BEvent)
+  (outer ctx' : List FSlot) (value : FValue) (final : BState) : Type 0 where
+  trace : BorrowTraceSafeFrom state events final
+  wellFormed : TStateWellFormed final
+  consistent : FCtxConsistent ctx' final
+  outerConsistent : FCtxConsistent outer final
+  disjoint : FCtxDisjoint outer ctx'
+  linear : FCtxLinear ctx'
+  live : FValueLive value final
+  unalias : FValueUnalias ctx' value
+  outerUnalias : FValueUnalias outer value
+  noLoans : Id (List Loan) final.active nil
+
 fDuplicateOwnedNotLinear :
   FCtxLinear (cons (fs-owned zero) (cons (fs-owned zero) nil)) → ⊥
 fDuplicateOwnedNotLinear (fcl-owned (fno-owned neq rest) linearTail) =
@@ -14618,6 +14631,404 @@ fEvalTypeSound {ty = res} (fth-apply funcTyped argumentTyped argumentUse) matche
     (fIdCong2 {f = cons} bindingEq Prim.refl) consMatches in
   fHasTypeValueRespect bodyResultEq
     (fEvalTypeSound bodyTyped bodyMatches bodyEval)
+
+fNoOwnedTail :
+  {id : Nat} {slot : FSlot} {ctx : List FSlot} →
+  FNoOwned id (cons slot ctx) → FNoOwned id ctx
+fNoOwnedTail (fno-unit rest) = rest
+fNoOwnedTail (fno-bool rest) = rest
+fNoOwnedTail (fno-int rest) = rest
+fNoOwnedTail (fno-function rest) = rest
+fNoOwnedTail (fno-owned neq rest) = rest
+fNoOwnedTail (fno-moved rest) = rest
+fNoOwnedTail (fno-deleted rest) = rest
+
+fNatEqToId : {first second : Nat} → NatEq first second → Id Nat first second
+fNatEqToId eq-refl = Prim.refl
+
+fNoOwnedRespect :
+  {first second : Nat} {ctx : List FSlot} →
+  Id Nat first second → FNoOwned first ctx → FNoOwned second ctx
+fNoOwnedRespect Prim.refl noOwned = noOwned
+
+fLinearOwnedTail :
+  {id : Nat} {ctx : List FSlot} →
+  FCtxLinear (cons (fs-owned id) ctx) → FNoOwned id ctx
+fLinearOwnedTail (fcl-owned noOwned rest) = noOwned
+
+fNoOwnedAt :
+  {id : Nat} {ctx : List FSlot} {index : Nat} →
+  FNoOwned id ctx → FAt FSlot index ctx (fs-owned id) → ⊥
+fNoOwnedAt (fno-nil {id = id}) at = elim at [ ]
+fNoOwnedAt (fno-owned neq rest) t-at-zero = neq eq-refl
+fNoOwnedAt (fno-unit rest) (t-at-suc at) = fNoOwnedAt rest at
+fNoOwnedAt (fno-bool rest) (t-at-suc at) = fNoOwnedAt rest at
+fNoOwnedAt (fno-int rest) (t-at-suc at) = fNoOwnedAt rest at
+fNoOwnedAt (fno-function rest) (t-at-suc at) = fNoOwnedAt rest at
+fNoOwnedAt (fno-owned neq rest) (t-at-suc at) = fNoOwnedAt rest at
+fNoOwnedAt (fno-moved rest) (t-at-suc at) = fNoOwnedAt rest at
+fNoOwnedAt (fno-deleted rest) (t-at-suc at) = fNoOwnedAt rest at
+
+fCtxLinearTail :
+  {slot : FSlot} {ctx : List FSlot} →
+  FCtxLinear (cons slot ctx) → FCtxLinear ctx
+fCtxLinearTail (fcl-unit rest) = rest
+fCtxLinearTail (fcl-bool rest) = rest
+fCtxLinearTail (fcl-int rest) = rest
+fCtxLinearTail (fcl-function rest) = rest
+fCtxLinearTail (fcl-owned noOwned rest) = rest
+fCtxLinearTail (fcl-moved rest) = rest
+fCtxLinearTail (fcl-deleted rest) = rest
+
+fNoOwnedSetMoved :
+  {id resource : Nat} {ctx : List FSlot} {index : Nat} →
+  FNoOwned id ctx → FAt FSlot index ctx (fs-owned resource) →
+  FNoOwned id (fSetAt FSlot index (fs-moved resource) ctx)
+unfolding fSetAt
+fNoOwnedSetMoved {ctx = nil} noOwned at = elim at [ ]
+fNoOwnedSetMoved {ctx = cons (fs-owned resource) tail}
+  (fno-owned neq rest) t-at-zero = fno-moved rest
+fNoOwnedSetMoved {ctx = cons fs-unit tail} (fno-unit rest) (t-at-suc at) =
+  fno-unit (fNoOwnedSetMoved {ctx = tail} rest at)
+fNoOwnedSetMoved {ctx = cons (fs-bool _) tail} (fno-bool rest) (t-at-suc at) =
+  fno-bool (fNoOwnedSetMoved {ctx = tail} rest at)
+fNoOwnedSetMoved {ctx = cons (fs-int _) tail} (fno-int rest) (t-at-suc at) =
+  fno-int (fNoOwnedSetMoved {ctx = tail} rest at)
+fNoOwnedSetMoved {ctx = cons (fs-function _ _ _) tail}
+  (fno-function rest) (t-at-suc at) =
+  fno-function (fNoOwnedSetMoved {ctx = tail} rest at)
+fNoOwnedSetMoved {ctx = cons (fs-owned other) tail}
+  (fno-owned neq rest) (t-at-suc at) =
+  fno-owned neq (fNoOwnedSetMoved {ctx = tail} rest at)
+fNoOwnedSetMoved {ctx = cons (fs-moved _) tail} (fno-moved rest) (t-at-suc at) =
+  fno-moved (fNoOwnedSetMoved {ctx = tail} rest at)
+fNoOwnedSetMoved {ctx = cons (fs-deleted _) tail} (fno-deleted rest) (t-at-suc at) =
+  fno-deleted (fNoOwnedSetMoved {ctx = tail} rest at)
+
+fNoOwnedSetDeleted :
+  {id resource : Nat} {ctx : List FSlot} {index : Nat} →
+  FNoOwned id ctx → FAt FSlot index ctx (fs-owned resource) →
+  FNoOwned id (fSetAt FSlot index (fs-deleted resource) ctx)
+unfolding fSetAt
+fNoOwnedSetDeleted {ctx = nil} noOwned at = elim at [ ]
+fNoOwnedSetDeleted {ctx = cons (fs-owned resource) tail}
+  (fno-owned neq rest) t-at-zero = fno-deleted rest
+fNoOwnedSetDeleted {ctx = cons fs-unit tail} (fno-unit rest) (t-at-suc at) =
+  fno-unit (fNoOwnedSetDeleted {ctx = tail} rest at)
+fNoOwnedSetDeleted {ctx = cons (fs-bool _) tail} (fno-bool rest) (t-at-suc at) =
+  fno-bool (fNoOwnedSetDeleted {ctx = tail} rest at)
+fNoOwnedSetDeleted {ctx = cons (fs-int _) tail} (fno-int rest) (t-at-suc at) =
+  fno-int (fNoOwnedSetDeleted {ctx = tail} rest at)
+fNoOwnedSetDeleted {ctx = cons (fs-function _ _ _) tail}
+  (fno-function rest) (t-at-suc at) =
+  fno-function (fNoOwnedSetDeleted {ctx = tail} rest at)
+fNoOwnedSetDeleted {ctx = cons (fs-owned other) tail}
+  (fno-owned neq rest) (t-at-suc at) =
+  fno-owned neq (fNoOwnedSetDeleted {ctx = tail} rest at)
+fNoOwnedSetDeleted {ctx = cons (fs-moved _) tail} (fno-moved rest) (t-at-suc at) =
+  fno-moved (fNoOwnedSetDeleted {ctx = tail} rest at)
+fNoOwnedSetDeleted {ctx = cons (fs-deleted _) tail} (fno-deleted rest) (t-at-suc at) =
+  fno-deleted (fNoOwnedSetDeleted {ctx = tail} rest at)
+
+fNoOwnedSetMovedOfLinear :
+  {ctx : List FSlot} {index id : Nat} →
+  FCtxLinear ctx → FAt FSlot index ctx (fs-owned id) →
+  FNoOwned id (fSetAt FSlot index (fs-moved id) ctx)
+unfolding fSetAt
+fNoOwnedSetMovedOfLinear {ctx = nil} fcl-nil at = elim at [ ]
+fNoOwnedSetMovedOfLinear {ctx = cons (fs-owned id) tail}
+  (fcl-owned noOwned rest) t-at-zero = fno-moved noOwned
+fNoOwnedSetMovedOfLinear {ctx = cons fs-unit tail} (fcl-unit rest) (t-at-suc at) =
+  fno-unit (fNoOwnedSetMovedOfLinear {ctx = tail} rest at)
+fNoOwnedSetMovedOfLinear {ctx = cons (fs-bool _) tail} (fcl-bool rest) (t-at-suc at) =
+  fno-bool (fNoOwnedSetMovedOfLinear {ctx = tail} rest at)
+fNoOwnedSetMovedOfLinear {ctx = cons (fs-int _) tail} (fcl-int rest) (t-at-suc at) =
+  fno-int (fNoOwnedSetMovedOfLinear {ctx = tail} rest at)
+fNoOwnedSetMovedOfLinear {ctx = cons (fs-function _ _ _) tail}
+  (fcl-function rest) (t-at-suc at) =
+  fno-function (fNoOwnedSetMovedOfLinear {ctx = tail} rest at)
+fNoOwnedSetMovedOfLinear {ctx = cons (fs-owned other) tail} {id = id}
+  linear (t-at-suc at) =
+  let noOwnedOther = fLinearOwnedTail linear in
+  let neq = λ (eq : NatEq other id).
+    fNoOwnedAt (fNoOwnedRespect (fNatEqToId eq) noOwnedOther) at in
+  fno-owned neq (fNoOwnedSetMovedOfLinear {ctx = tail} (fCtxLinearTail linear) at)
+fNoOwnedSetMovedOfLinear {ctx = cons (fs-moved _) tail} (fcl-moved rest) (t-at-suc at) =
+  fno-moved (fNoOwnedSetMovedOfLinear {ctx = tail} rest at)
+fNoOwnedSetMovedOfLinear {ctx = cons (fs-deleted _) tail} (fcl-deleted rest) (t-at-suc at) =
+  fno-deleted (fNoOwnedSetMovedOfLinear {ctx = tail} rest at)
+
+fCtxLinearSetMoved :
+  {ctx : List FSlot} {index id : Nat} →
+  FCtxLinear ctx → FAt FSlot index ctx (fs-owned id) →
+  FCtxLinear (fSetAt FSlot index (fs-moved id) ctx)
+unfolding fSetAt
+fCtxLinearSetMoved {ctx = nil} fcl-nil at = elim at [ ]
+fCtxLinearSetMoved {ctx = cons (fs-owned id) tail}
+  (fcl-owned noOwned rest) t-at-zero = fcl-moved rest
+fCtxLinearSetMoved {ctx = cons fs-unit tail} (fcl-unit rest) (t-at-suc at) =
+  fcl-unit (fCtxLinearSetMoved {ctx = tail} rest at)
+fCtxLinearSetMoved {ctx = cons (fs-bool _) tail} (fcl-bool rest) (t-at-suc at) =
+  fcl-bool (fCtxLinearSetMoved {ctx = tail} rest at)
+fCtxLinearSetMoved {ctx = cons (fs-int _) tail} (fcl-int rest) (t-at-suc at) =
+  fcl-int (fCtxLinearSetMoved {ctx = tail} rest at)
+fCtxLinearSetMoved {ctx = cons (fs-function _ _ _) tail}
+  (fcl-function rest) (t-at-suc at) =
+  fcl-function (fCtxLinearSetMoved {ctx = tail} rest at)
+fCtxLinearSetMoved {ctx = cons (fs-owned other) tail} {id = id}
+  linear (t-at-suc at) =
+  let updatedTail = fCtxLinearSetMoved {ctx = tail} (fCtxLinearTail linear) at in
+  fcl-owned (fNoOwnedSetMoved (fLinearOwnedTail linear) at) updatedTail
+fCtxLinearSetMoved {ctx = cons (fs-moved _) tail} (fcl-moved rest) (t-at-suc at) =
+  fcl-moved (fCtxLinearSetMoved {ctx = tail} rest at)
+fCtxLinearSetMoved {ctx = cons (fs-deleted _) tail} (fcl-deleted rest) (t-at-suc at) =
+  fcl-deleted (fCtxLinearSetMoved {ctx = tail} rest at)
+
+fCtxLinearSetDeleted :
+  {ctx : List FSlot} {index id : Nat} →
+  FCtxLinear ctx → FAt FSlot index ctx (fs-owned id) →
+  FCtxLinear (fSetAt FSlot index (fs-deleted id) ctx)
+unfolding fSetAt
+fCtxLinearSetDeleted {ctx = nil} fcl-nil at = elim at [ ]
+fCtxLinearSetDeleted {ctx = cons (fs-owned id) tail}
+  (fcl-owned noOwned rest) t-at-zero = fcl-deleted rest
+fCtxLinearSetDeleted {ctx = cons fs-unit tail} (fcl-unit rest) (t-at-suc at) =
+  fcl-unit (fCtxLinearSetDeleted {ctx = tail} rest at)
+fCtxLinearSetDeleted {ctx = cons (fs-bool _) tail} (fcl-bool rest) (t-at-suc at) =
+  fcl-bool (fCtxLinearSetDeleted {ctx = tail} rest at)
+fCtxLinearSetDeleted {ctx = cons (fs-int _) tail} (fcl-int rest) (t-at-suc at) =
+  fcl-int (fCtxLinearSetDeleted {ctx = tail} rest at)
+fCtxLinearSetDeleted {ctx = cons (fs-function _ _ _) tail}
+  (fcl-function rest) (t-at-suc at) =
+  fcl-function (fCtxLinearSetDeleted {ctx = tail} rest at)
+fCtxLinearSetDeleted {ctx = cons (fs-owned other) tail} {id = id}
+  linear (t-at-suc at) =
+  let updatedTail = fCtxLinearSetDeleted {ctx = tail} (fCtxLinearTail linear) at in
+  fcl-owned (fNoOwnedSetDeleted (fLinearOwnedTail linear) at) updatedTail
+fCtxLinearSetDeleted {ctx = cons (fs-moved _) tail} (fcl-moved rest) (t-at-suc at) =
+  fcl-moved (fCtxLinearSetDeleted {ctx = tail} rest at)
+fCtxLinearSetDeleted {ctx = cons (fs-deleted _) tail} (fcl-deleted rest) (t-at-suc at) =
+  fcl-deleted (fCtxLinearSetDeleted {ctx = tail} rest at)
+
+fCtxLinearConsValue :
+  {ctx : List FSlot} {binding : FBinding} {slot : FSlot} {value : FValue} →
+  FCtxLinear ctx → FValueUnalias ctx value → FValueSlot value binding slot →
+  FCtxLinear (cons slot ctx)
+fCtxLinearConsValue linear fvu-unit fvs-unit = fcl-unit linear
+fCtxLinearConsValue linear fvu-bool fvs-bool = fcl-bool linear
+fCtxLinearConsValue linear fvu-int fvs-int = fcl-int linear
+fCtxLinearConsValue linear (fvu-handle noOwned) fvs-handle = fcl-owned noOwned linear
+fCtxLinearConsValue linear fvu-function (fvs-function baseArg baseRes bodyTyped) =
+  fcl-function linear
+
+fValueUnaliasTail :
+  {slot : FSlot} {ctx : List FSlot} {value : FValue} →
+  FValueUnalias (cons slot ctx) value → FValueUnalias ctx value
+fValueUnaliasTail fvu-unit = fvu-unit
+fValueUnaliasTail fvu-bool = fvu-bool
+fValueUnaliasTail fvu-int = fvu-int
+fValueUnaliasTail fvu-function = fvu-function
+fValueUnaliasTail (fvu-handle (fno-unit rest)) = fvu-handle rest
+fValueUnaliasTail (fvu-handle (fno-bool rest)) = fvu-handle rest
+fValueUnaliasTail (fvu-handle (fno-int rest)) = fvu-handle rest
+fValueUnaliasTail (fvu-handle (fno-function rest)) = fvu-handle rest
+fValueUnaliasTail (fvu-handle (fno-owned neq rest)) = fvu-handle rest
+fValueUnaliasTail (fvu-handle (fno-moved rest)) = fvu-handle rest
+fValueUnaliasTail (fvu-handle (fno-deleted rest)) = fvu-handle rest
+
+fNoActiveLoanRespect :
+  {id : Nat} {first second : List Loan} →
+  Id (List Loan) first second → NoActiveLoan id first → NoActiveLoan id second
+fNoActiveLoanRespect Prim.refl noLoan = noLoan
+
+fFunctionValueTypedProof :
+  {arg res : FType} {body : FExpr} →
+  (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
+  FHasType (cons (fBaseBinding baseArg) nil) body res →
+  FValueHasType (fv-function arg res body) (ft-arrow arg res)
+fFunctionValueTypedProof baseArg baseRes bodyTyped =
+  fvht-function baseArg baseRes bodyTyped
+
+fCtxConsistentTail :
+  {slot : FSlot} {ctx : List FSlot} {state : BState} →
+  FCtxConsistent (cons slot ctx) state → FCtxConsistent ctx state
+fCtxConsistentTail (fcc-unit rest) = rest
+fCtxConsistentTail (fcc-bool rest) = rest
+fCtxConsistentTail (fcc-int rest) = rest
+fCtxConsistentTail (fcc-owned live noLoan rest) = rest
+fCtxConsistentTail (fcc-moved mem rest) = rest
+fCtxConsistentTail (fcc-deleted mem rest) = rest
+fCtxConsistentTail (fcc-function typed rest) = rest
+
+fCtxConsistentCons :
+  {ctx : List FSlot} {state : BState} {binding : FBinding}
+    {slot : FSlot} {value : FValue} →
+  FCtxConsistent ctx state → FValueLive value state →
+  Id (List Loan) state.active nil → FValueSlot value binding slot →
+  FCtxConsistent (cons slot ctx) state
+fCtxConsistentCons rest flv-unit noLoans fvs-unit = fcc-unit rest
+fCtxConsistentCons rest flv-bool noLoans fvs-bool = fcc-bool rest
+fCtxConsistentCons rest flv-int noLoans fvs-int = fcc-int rest
+fCtxConsistentCons rest (flv-handle {id = id} live) noLoans fvs-handle =
+  fcc-owned live (fNoActiveLoanRespect {id = id} (idSym noLoans) no-active-loan-nil) rest
+fCtxConsistentCons rest flv-function noLoans (fvs-function baseArg baseRes bodyTyped) =
+  fcc-function (fFunctionValueTypedProof baseArg baseRes bodyTyped) rest
+
+fCtxConsistentAlloc :
+  {ctx : List FSlot} {state : BState} →
+  FCtxConsistent ctx state →
+  FCtxConsistent ctx
+    (record state {
+      nextId = suc state.nextId;
+      allocated = cons state.nextId state.allocated;
+    })
+fCtxConsistentAlloc fcc-nil = fcc-nil
+fCtxConsistentAlloc (fcc-unit rest) = fcc-unit (fCtxConsistentAlloc rest)
+fCtxConsistentAlloc (fcc-bool rest) = fcc-bool (fCtxConsistentAlloc rest)
+fCtxConsistentAlloc (fcc-int rest) = fcc-int (fCtxConsistentAlloc rest)
+fCtxConsistentAlloc {state = state} (fcc-owned live noLoan rest) =
+  fcc-owned (mem-tail live.0, live.1) noLoan (fCtxConsistentAlloc rest)
+fCtxConsistentAlloc (fcc-moved mem rest) =
+  fcc-moved (mem-tail mem) (fCtxConsistentAlloc rest)
+fCtxConsistentAlloc (fcc-deleted mem rest) =
+  fcc-deleted mem (fCtxConsistentAlloc rest)
+fCtxConsistentAlloc (fcc-function typed rest) =
+  fcc-function typed (fCtxConsistentAlloc rest)
+
+fCtxConsistentDeleteNotOwned :
+  {id : Nat} {ctx : List FSlot} {state : BState} →
+  FCtxConsistent ctx state → FNoOwned id ctx →
+  FCtxConsistent ctx (record state { deleted = cons id state.deleted })
+fCtxConsistentDeleteNotOwned fcc-nil fno-nil = fcc-nil
+fCtxConsistentDeleteNotOwned (fcc-unit rest) (fno-unit noOwned) =
+  fcc-unit (fCtxConsistentDeleteNotOwned rest noOwned)
+fCtxConsistentDeleteNotOwned (fcc-bool rest) (fno-bool noOwned) =
+  fcc-bool (fCtxConsistentDeleteNotOwned rest noOwned)
+fCtxConsistentDeleteNotOwned (fcc-int rest) (fno-int noOwned) =
+  fcc-int (fCtxConsistentDeleteNotOwned rest noOwned)
+fCtxConsistentDeleteNotOwned (fcc-function typed rest) (fno-function noOwned) =
+  fcc-function typed (fCtxConsistentDeleteNotOwned rest noOwned)
+fCtxConsistentDeleteNotOwned (fcc-owned live noLoan rest)
+  (fno-owned neq noOwned) =
+  fcc-owned
+    (live.0, notMemConsNe neq live.1) noLoan
+    (fCtxConsistentDeleteNotOwned rest noOwned)
+fCtxConsistentDeleteNotOwned (fcc-moved mem rest) (fno-moved noOwned) =
+  fcc-moved mem (fCtxConsistentDeleteNotOwned rest noOwned)
+fCtxConsistentDeleteNotOwned (fcc-deleted mem rest) (fno-deleted noOwned) =
+  fcc-deleted (mem-tail mem) (fCtxConsistentDeleteNotOwned rest noOwned)
+
+fCtxOwnedLive :
+  {ctx : List FSlot} {state : BState} {index id : Nat} →
+  FCtxConsistent ctx state → FAt FSlot index ctx (fs-owned id) → BLive id state
+fCtxOwnedLive fcc-nil at = elim at [ ]
+fCtxOwnedLive (fcc-owned live noLoan rest) t-at-zero = live
+fCtxOwnedLive (fcc-unit rest) (t-at-suc at) = fCtxOwnedLive rest at
+fCtxOwnedLive (fcc-bool rest) (t-at-suc at) = fCtxOwnedLive rest at
+fCtxOwnedLive (fcc-int rest) (t-at-suc at) = fCtxOwnedLive rest at
+fCtxOwnedLive (fcc-owned live noLoan rest) (t-at-suc at) =
+  fCtxOwnedLive rest at
+fCtxOwnedLive (fcc-moved mem rest) (t-at-suc at) = fCtxOwnedLive rest at
+fCtxOwnedLive (fcc-deleted mem rest) (t-at-suc at) = fCtxOwnedLive rest at
+fCtxOwnedLive (fcc-function typed rest) (t-at-suc at) = fCtxOwnedLive rest at
+
+fCtxConsistentSetMoved :
+  {ctx : List FSlot} {state : BState} {index id : Nat} →
+  FCtxConsistent ctx state → FAt FSlot index ctx (fs-owned id) →
+  FCtxConsistent (fSetAt FSlot index (fs-moved id) ctx) state
+unfolding fSetAt
+fCtxConsistentSetMoved {ctx = nil} ctxCons at = elim at [ ]
+fCtxConsistentSetMoved {ctx = cons (fs-owned id) tail}
+  (fcc-owned live noLoan rest) t-at-zero = fcc-moved live.0 rest
+fCtxConsistentSetMoved {ctx = cons fs-unit tail} (fcc-unit rest) (t-at-suc at) =
+  fcc-unit (fCtxConsistentSetMoved {ctx = tail} rest at)
+fCtxConsistentSetMoved {ctx = cons (fs-bool _) tail} (fcc-bool rest) (t-at-suc at) =
+  fcc-bool (fCtxConsistentSetMoved {ctx = tail} rest at)
+fCtxConsistentSetMoved {ctx = cons (fs-int _) tail} (fcc-int rest) (t-at-suc at) =
+  fcc-int (fCtxConsistentSetMoved {ctx = tail} rest at)
+fCtxConsistentSetMoved {ctx = cons (fs-function _ _ _) tail}
+  (fcc-function typed rest) (t-at-suc at) =
+  fcc-function typed (fCtxConsistentSetMoved {ctx = tail} rest at)
+fCtxConsistentSetMoved {ctx = cons (fs-owned other) tail}
+  (fcc-owned live noLoan rest) (t-at-suc at) =
+  fcc-owned live noLoan (fCtxConsistentSetMoved {ctx = tail} rest at)
+fCtxConsistentSetMoved {ctx = cons (fs-moved _) tail} (fcc-moved mem rest) (t-at-suc at) =
+  fcc-moved mem (fCtxConsistentSetMoved {ctx = tail} rest at)
+fCtxConsistentSetMoved {ctx = cons (fs-deleted _) tail} (fcc-deleted mem rest) (t-at-suc at) =
+  fcc-deleted mem (fCtxConsistentSetMoved {ctx = tail} rest at)
+
+fCtxConsistentSetDeleted :
+  {ctx : List FSlot} {state : BState} {index id : Nat} →
+  FCtxConsistent ctx state → FCtxLinear ctx → FAt FSlot index ctx (fs-owned id) →
+  FCtxConsistent (fSetAt FSlot index (fs-deleted id) ctx)
+    (record state { deleted = cons id state.deleted })
+unfolding fSetAt
+fCtxConsistentSetDeleted {ctx = nil} ctxCons linear at = elim at [ ]
+fCtxConsistentSetDeleted {ctx = cons (fs-owned id) tail}
+  (fcc-owned live noLoan rest) (fcl-owned noOwned linearRest) t-at-zero =
+  fcc-deleted mem-head (fCtxConsistentDeleteNotOwned rest noOwned)
+fCtxConsistentSetDeleted {ctx = cons fs-unit tail} (fcc-unit rest)
+  (fcl-unit linearRest) (t-at-suc at) =
+  fcc-unit (fCtxConsistentSetDeleted {ctx = tail} rest linearRest at)
+fCtxConsistentSetDeleted {ctx = cons (fs-bool _) tail} (fcc-bool rest)
+  (fcl-bool linearRest) (t-at-suc at) =
+  fcc-bool (fCtxConsistentSetDeleted {ctx = tail} rest linearRest at)
+fCtxConsistentSetDeleted {ctx = cons (fs-int _) tail} (fcc-int rest)
+  (fcl-int linearRest) (t-at-suc at) =
+  fcc-int (fCtxConsistentSetDeleted {ctx = tail} rest linearRest at)
+fCtxConsistentSetDeleted {ctx = cons (fs-function _ _ _) tail}
+  (fcc-function typed rest) (fcl-function linearRest) (t-at-suc at) =
+  fcc-function typed (fCtxConsistentSetDeleted {ctx = tail} rest linearRest at)
+fCtxConsistentSetDeleted {ctx = cons (fs-owned other) tail} {id = id}
+  (fcc-owned live noLoan rest) (fcl-owned noOwned linearRest) (t-at-suc at) =
+  let neq = λ (eq : NatEq other id).
+    fNoOwnedAt (fNoOwnedRespect (fNatEqToId eq) noOwned) at in
+  fcc-owned (live.0, notMemConsNe neq live.1) noLoan
+    (fCtxConsistentSetDeleted {ctx = tail} rest linearRest at)
+fCtxConsistentSetDeleted {ctx = cons (fs-moved _) tail} (fcc-moved mem rest)
+  (fcl-moved linearRest) (t-at-suc at) =
+  fcc-moved mem (fCtxConsistentSetDeleted {ctx = tail} rest linearRest at)
+fCtxConsistentSetDeleted {ctx = cons (fs-deleted _) tail} (fcc-deleted mem rest)
+  (fcl-deleted linearRest) (t-at-suc at) =
+  fcc-deleted (mem-tail mem) (fCtxConsistentSetDeleted {ctx = tail} rest linearRest at)
+
+fMemRespect :
+  {first second : Nat} {ids : List Nat} →
+  Id Nat first second → Mem first ids → Mem second ids
+fMemRespect Prim.refl mem = mem
+
+fCtxNoOwnedFresh :
+  {id : Nat} {ctx : List FSlot} {state : BState} →
+  FCtxConsistent ctx state → NotMem id state.allocated → FNoOwned id ctx
+fCtxNoOwnedFresh fcc-nil notAllocated = fno-nil
+fCtxNoOwnedFresh (fcc-unit rest) notAllocated =
+  fno-unit (fCtxNoOwnedFresh rest notAllocated)
+fCtxNoOwnedFresh (fcc-bool rest) notAllocated =
+  fno-bool (fCtxNoOwnedFresh rest notAllocated)
+fCtxNoOwnedFresh (fcc-int rest) notAllocated =
+  fno-int (fCtxNoOwnedFresh rest notAllocated)
+fCtxNoOwnedFresh (fcc-function typed rest) notAllocated =
+  fno-function (fCtxNoOwnedFresh rest notAllocated)
+fCtxNoOwnedFresh {id = id} {ctx = cons (fs-owned other) tail} {state = state}
+  (fcc-owned live noLoan rest) notAllocated =
+  let neq = λ (eq : NatEq other id).
+    notAllocated (fMemRespect (fNatEqToId eq) live.0) in
+  fno-owned neq (fCtxNoOwnedFresh rest notAllocated)
+fCtxNoOwnedFresh (fcc-moved mem rest) notAllocated =
+  fno-moved (fCtxNoOwnedFresh rest notAllocated)
+fCtxNoOwnedFresh (fcc-deleted mem rest) notAllocated =
+  fno-deleted (fCtxNoOwnedFresh rest notAllocated)
+
+fValueLiveAfterDelete :
+  {id : Nat} {value : FValue} {state : BState} →
+  FDifferent id value → FValueLive value state →
+  FValueLive value (record state { deleted = cons id state.deleted })
+fValueLiveAfterDelete f-different-unit flv-unit = flv-unit
+fValueLiveAfterDelete f-different-bool flv-bool = flv-bool
+fValueLiveAfterDelete f-different-int flv-int = flv-int
+fValueLiveAfterDelete f-different-function flv-function = flv-function
+fValueLiveAfterDelete (f-different-handle neq) (flv-handle live) =
+  flv-handle (live.0, notMemConsNe neq live.1)
 
 fArgumentUseBSound :
   {ty : FType} {expr : FExpr} →
