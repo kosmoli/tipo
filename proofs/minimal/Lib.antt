@@ -13657,3 +13657,248 @@ unfolding rCheckReceipt rClaimGateB rClaimEqB rCanonicalClaim rReceiptClaim
   tAndB tExprEqB tTypeEqB tEventsEqB tEventEqB tValueEqB tStateEqB
   tNatEqB tNatListEqB tLoansEqB tLoanEqB
 m227WrongExprRefl = Prim.refl
+
+-- M2.28 first-order unary function semantics probes.
+abbrev m228IdentityBody : FExpr
+m228IdentityBody = f-var zero
+
+abbrev m228IdentityBodyTyped : FHasType (cons fbind-int nil) m228IdentityBody ft-int
+m228IdentityBodyTyped = fth-var f-at-zero f-readable-int
+
+abbrev m228Identity : FExpr
+m228Identity = f-lambda ft-int ft-int m228IdentityBody
+
+abbrev m228IdentityApply : FExpr
+m228IdentityApply = f-apply m228Identity (f-int 42)
+
+m228IdentityTyped : FHasType nil m228IdentityApply ft-int
+m228IdentityTyped =
+  fth-apply
+    (fth-lambda fb-int fb-int m228IdentityBodyTyped)
+    (fth-int 42)
+
+m228IdentityEval :
+  FEval nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial
+m228IdentityEval =
+  fe-apply
+    (fe-lambda ft-int ft-int m228IdentityBody)
+    (fe-int 42)
+    (fe-var f-at-zero (fsv-int 42))
+    (flc-int 42)
+
+m228IdentityTypeSound : FValueHasType (fv-int 42) ft-int
+m228IdentityTypeSound = fEvalTypeSound m228IdentityTyped m228IdentityEval
+
+m228IdentitySafe :
+  BorrowTraceSafeFrom bInitial nil bInitial × TStateWellFormed bInitial ×
+  FValueLive (fv-int 42) bInitial
+m228IdentitySafe =
+  fEvalSafe m228IdentityTyped fcc-nil tInitialWellFormed m228IdentityEval
+
+abbrev m228LetFunction : FExpr
+m228LetFunction =
+  f-let (ft-arrow ft-int ft-int) m228Identity
+    (f-apply (f-var zero) (f-int 7))
+
+m228LetFunctionTyped : FHasType nil m228LetFunction ft-int
+m228LetFunctionTyped =
+  fth-let
+    (fth-lambda fb-int fb-int m228IdentityBodyTyped)
+    (f-let-binding-function fb-int fb-int)
+    (fth-apply
+      (fth-var f-at-zero (f-readable-function fb-int fb-int))
+      (fth-int 7))
+
+m228LetFunctionEval :
+  FEval nil m228LetFunction bInitial nil nil (fv-int 7) bInitial
+m228LetFunctionEval =
+  fe-let
+    (fe-lambda ft-int ft-int m228IdentityBody)
+    (f-let-binding-function fb-int fb-int)
+    (fvs-function fb-int fb-int m228IdentityBody m228IdentityBodyTyped)
+    (fe-apply
+      (fe-var f-at-zero
+        (fsv-function fb-int fb-int m228IdentityBody m228IdentityBodyTyped))
+      (fe-int 7)
+      (fe-var f-at-zero (fsv-int 7))
+      (flc-int 7))
+    (flc-function fb-int fb-int m228IdentityBody)
+
+abbrev m228Consume : FExpr
+m228Consume = f-apply (f-lambda ft-handle ft-unit f-unit) f-new
+
+m228ConsumeTyped : FHasType nil m228Consume ft-unit
+m228ConsumeTyped =
+  fth-apply
+    (fth-lambda fb-handle fb-unit (fth-unit))
+    (fth-new)
+
+m228ConsumeEval :
+  FEval nil m228Consume bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
+    nil fv-unit btState2
+m228ConsumeEval =
+  fe-apply
+    (fe-lambda ft-handle ft-unit f-unit)
+    (fe-new notMemZeroNil notMemZeroNil)
+    (fe-unit)
+    (flc-drop f-different-unit (mem-head, notMemZeroNil) no-active-loan-nil)
+
+abbrev m228ReturnHandle : FExpr
+m228ReturnHandle =
+  f-apply (f-lambda ft-handle ft-handle (f-move zero)) f-new
+
+m228ReturnHandleTyped : FHasType nil m228ReturnHandle ft-handle
+m228ReturnHandleTyped =
+  fth-apply
+    (fth-lambda fb-handle fb-handle (fth-move f-at-zero))
+    (fth-new)
+
+m228ReturnHandleEval :
+  FEval nil m228ReturnHandle bInitial
+    (cons (resource-event (ev-allocate zero)) nil)
+    nil (fv-handle zero) btState1
+m228ReturnHandleEval =
+  fe-apply
+    (fe-lambda ft-handle ft-handle (f-move zero))
+    (fe-new notMemZeroNil notMemZeroNil)
+    (fe-move f-at-zero (mem-head, notMemZeroNil))
+    (flc-moved zero)
+
+abbrev m228DeleteHandle : FExpr
+m228DeleteHandle =
+  f-apply (f-lambda ft-handle ft-unit (f-delete zero)) f-new
+
+m228DeleteHandleTyped : FHasType nil m228DeleteHandle ft-unit
+m228DeleteHandleTyped =
+  fth-apply
+    (fth-lambda fb-handle fb-unit (fth-delete f-at-zero))
+    (fth-new)
+
+m228DeleteHandleEval :
+  FEval nil m228DeleteHandle bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-delete zero)) nil))
+    nil fv-unit btState2
+m228DeleteHandleEval =
+  fe-apply
+    (fe-lambda ft-handle ft-unit (f-delete zero))
+    (fe-new notMemZeroNil notMemZeroNil)
+    (fe-delete f-at-zero (mem-head, notMemZeroNil) no-active-loan-nil)
+    (flc-deleted zero)
+
+abbrev m228TwoAlloc : BState
+m228TwoAlloc =
+  record btState1 {
+    nextId = suc (suc zero);
+    allocated = cons (suc zero) (cons zero nil);
+  }
+
+abbrev m228TwoAllocDropZero : BState
+m228TwoAllocDropZero =
+  record m228TwoAlloc { deleted = cons zero nil }
+
+abbrev m228DifferentHandle : FExpr
+m228DifferentHandle =
+  f-apply (f-lambda ft-handle ft-handle f-new) f-new
+
+m228DifferentHandleTyped : FHasType nil m228DifferentHandle ft-handle
+m228DifferentHandleTyped =
+  fth-apply
+    (fth-lambda fb-handle fb-handle fth-new)
+    fth-new
+
+m228DifferentHandleEval :
+  FEval nil m228DifferentHandle bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-allocate (suc zero)))
+        (cons (resource-event (ev-drop zero)) nil)))
+    nil (fv-handle (suc zero)) m228TwoAllocDropZero
+m228DifferentHandleEval =
+  fe-apply
+    (fe-lambda ft-handle ft-handle f-new)
+    (fe-new notMemZeroNil notMemZeroNil)
+    (fe-new notMemZeroNil (notMemZeroNil))
+    (flc-drop f-different-unit (mem-tail mem-head, notMemZeroNil)
+      no-active-loan-nil)
+
+abbrev m228NestedCall : FExpr
+m228NestedCall =
+  f-apply
+    (f-lambda ft-handle ft-handle
+      (f-apply (f-lambda ft-handle ft-handle (f-move zero)) (f-var zero)))
+    f-new
+
+m228NestedCallTyped : FHasType nil m228NestedCall ft-handle
+m228NestedCallTyped =
+  fth-apply
+    (fth-lambda fb-handle fb-handle
+      (fth-apply
+        (fth-lambda fb-handle fb-handle (fth-move f-at-zero))
+        (fth-var f-at-zero f-readable-owned)))
+    fth-new
+
+m228NestedCallEval :
+  FEval nil m228NestedCall bInitial
+    (cons (resource-event (ev-allocate zero)) nil)
+    nil (fv-handle zero) btState1
+m228NestedCallEval =
+  fe-apply
+    (fe-lambda ft-handle ft-handle
+      (f-apply (f-lambda ft-handle ft-handle (f-move zero)) (f-var zero)))
+    (fe-new notMemZeroNil notMemZeroNil)
+    (fe-apply
+      (fe-lambda ft-handle ft-handle (f-move zero))
+      (fe-var f-at-zero (fsv-handle zero))
+      (fe-move f-at-zero (mem-head, notMemZeroNil))
+      (flc-moved zero))
+    (flc-moved zero)
+
+abbrev m228Capture : FExpr
+m228Capture = f-lambda ft-int ft-int (f-var (suc zero))
+
+m228CaptureInferRefl :
+  Id (TOption FType) (fInfer nil m228Capture) to-none
+unfolding fInfer fBindingAt fReadableB
+m228CaptureInferRefl = Prim.refl
+
+m228CaptureRejected :
+  FHasType nil m228Capture (ft-arrow ft-int ft-int) → ⊥
+m228CaptureRejected typed = fInferNoneRejects typed m228CaptureInferRefl
+
+abbrev m228NonFunction : FExpr
+m228NonFunction = f-apply f-unit f-unit
+
+m228NonFunctionInferRefl :
+  Id (TOption FType) (fInfer nil m228NonFunction) to-none
+unfolding fInfer fTypeEqB
+m228NonFunctionInferRefl = Prim.refl
+
+m228NonFunctionRejected : FHasType nil m228NonFunction ft-unit → ⊥
+m228NonFunctionRejected typed = fInferNoneRejects typed m228NonFunctionInferRefl
+
+abbrev m228BadArgument : FExpr
+m228BadArgument = f-apply m228Identity (f-bool b-true)
+
+m228BadArgumentInferRefl :
+  Id (TOption FType) (fInfer nil m228BadArgument) to-none
+unfolding fInfer fTypeEqB
+m228BadArgumentInferRefl = Prim.refl
+
+m228BadArgumentRejected : FHasType nil m228BadArgument ft-int → ⊥
+m228BadArgumentRejected typed = fInferNoneRejects typed m228BadArgumentInferRefl
+
+abbrev m228HigherOrder : FExpr
+m228HigherOrder =
+  f-lambda (ft-arrow ft-int ft-int) ft-int (f-var zero)
+
+m228HigherOrderInferRefl :
+  Id (TOption FType) (fInfer nil m228HigherOrder) to-none
+unfolding fInfer fBaseTypeB fTypeEqB
+m228HigherOrderInferRefl = Prim.refl
+
+m228HigherOrderRejected :
+  FHasType nil m228HigherOrder
+    (ft-arrow (ft-arrow ft-int ft-int) ft-int) → ⊥
+m228HigherOrderRejected typed = fInferNoneRejects typed m228HigherOrderInferRefl
