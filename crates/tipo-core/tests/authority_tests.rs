@@ -62,7 +62,11 @@ fn fixture_root(label: &str, report: &str) -> (TempDir, AnttConfig) {
     fs::write(root.0.join("Cargo.lock"), "lock-v1\n").unwrap();
     fs::write(root.0.join("Cargo.toml"), "[workspace]\n").unwrap();
     fs::write(root.0.join("specs/authority-input.md"), "# Authority\n").unwrap();
-    fs::write(root.0.join("proofs/minimal/Lib.antt"), "data Unit where unit : Unit\n").unwrap();
+    fs::write(
+        root.0.join("proofs/minimal/Lib.antt"),
+        "data Unit where unit : Unit\n",
+    )
+    .unwrap();
     fs::write(root.0.join("crates/tipo-core/Cargo.toml"), "[package]\n").unwrap();
     fs::write(root.0.join("protos/tipo/Cargo.toml"), "[package]\n").unwrap();
 
@@ -86,9 +90,7 @@ exit 1
     fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
     let mut config = AnttConfig::new(&binary);
     config.expected_version = "antt 0.0.0 (build src-test.bid-test)".into();
-    config
-        .env
-        .insert("REPORT_JSON".into(), report.to_string());
+    config.env.insert("REPORT_JSON".into(), report.to_string());
     (root, config)
 }
 
@@ -117,12 +119,21 @@ fn authority_digest_is_stable_and_file_sensitive() {
 
     fs::write(root.0.join("Cargo.lock"), "lock-v2\n").unwrap();
     let changed_lock = AuthorityBundle::resolve(&root.0, &config).unwrap();
-    assert_ne!(first.commitment().dependency_digest, changed_lock.commitment().dependency_digest);
-    assert_eq!(first.commitment().semantics_version, changed_lock.commitment().semantics_version);
+    assert_ne!(
+        first.commitment().dependency_digest,
+        changed_lock.commitment().dependency_digest
+    );
+    assert_eq!(
+        first.commitment().semantics_version,
+        changed_lock.commitment().semantics_version
+    );
 
     fs::write(root.0.join("specs/authority-input.md"), "# Authority v2\n").unwrap();
     let changed_spec = AuthorityBundle::resolve(&root.0, &config).unwrap();
-    assert_ne!(changed_lock.commitment().semantics_version, changed_spec.commitment().semantics_version);
+    assert_ne!(
+        changed_lock.commitment().semantics_version,
+        changed_spec.commitment().semantics_version
+    );
 }
 
 #[test]
@@ -175,7 +186,16 @@ fn authority_verifies_optional_source_commit() {
         .unwrap();
     assert!(status.success());
     let status = Command::new("git")
-        .args(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "fixture"])
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "fixture",
+        ])
         .current_dir(config.source.as_ref().unwrap())
         .status()
         .unwrap();
@@ -188,7 +208,10 @@ fn authority_verifies_optional_source_commit() {
     let commit = String::from_utf8(output.stdout).unwrap().trim().to_string();
     config.expected_commit = Some(commit.clone());
     let bundle = AuthorityBundle::resolve(&root.0, &config).unwrap();
-    assert_eq!(bundle.kernel.source_commit.as_deref(), Some(commit.as_str()));
+    assert_eq!(
+        bundle.kernel.source_commit.as_deref(),
+        Some(commit.as_str())
+    );
 
     config.expected_commit = Some("0".repeat(40));
     assert!(matches!(

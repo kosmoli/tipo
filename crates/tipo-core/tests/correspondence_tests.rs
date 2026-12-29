@@ -263,7 +263,7 @@ fn wrong_theorem_is_rejected() {
 fn correspondence_certificate_verifies() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker();
     let base = base_proof();
     let cert =
@@ -286,14 +286,14 @@ fn correspondence_certificate_verifies() {
 fn correspondence_erasure_verifies() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker();
     let base = base_proof();
     let cert =
         generate_certificate_with_correspondence(&typed, &env, &contract, &config, &base, THEOREM)
             .unwrap();
     let report =
-        verify_erasure_with_correspondence(&typed, &contract, &cert, &config, &base, THEOREM)
+        verify_erasure_with_correspondence(&typed, &env, &contract, &cert, &config, &base, THEOREM)
             .unwrap();
     assert!(report.semantic_safety.all());
 }
@@ -303,7 +303,7 @@ fn correspondence_rejects_wrong_program() {
     let program = typed("(let ((h (new-handle))) (unit))");
     let other = typed("(let ((h (new-handle))) (move h))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker();
     let base = base_proof();
     let cert = generate_certificate_with_correspondence(

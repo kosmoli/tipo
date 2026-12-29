@@ -56,8 +56,8 @@ fn computational_digest_is_canonical_across_map_insertion_order() {
 fn program_correct_derives_semantic_safety() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let cert = tipo_core::generate_certificate(&typed, &Env::default(), &contract);
-    let correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    let cert = tipo_core::generate_certificate(&typed, &Env::fixture(), &contract);
+    let correct = check_program_correct(&typed, &Env::fixture(), &contract, &cert).unwrap();
     let safety = derive_semantic_safety(&correct);
     assert!(safety.trace_safe);
     assert!(safety.runtime_type_safe);
@@ -71,10 +71,10 @@ fn program_correct_derives_semantic_safety() {
 fn erasure_preserves_computational_evidence() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let cert = tipo_core::generate_certificate(&typed, &Env::default(), &contract);
-    let correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    let cert = tipo_core::generate_certificate(&typed, &Env::fixture(), &contract);
+    let correct = check_program_correct(&typed, &Env::fixture(), &contract, &cert).unwrap();
     let erased = erase_program_correct(&correct);
-    let report = verify_erasure(&typed, &contract, &cert).unwrap();
+    let report = verify_erasure(&typed, &Env::fixture(), &contract, &cert).unwrap();
     assert_eq!(erased.typed_ir_digest, report.erased.typed_ir_digest);
     assert_eq!(
         erased.ownership_ir_digest,
@@ -99,8 +99,8 @@ fn erasure_preserves_computational_evidence() {
 fn erased_program_contains_no_proof_obligations() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let cert = tipo_core::generate_certificate(&typed, &Env::default(), &contract);
-    let correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    let cert = tipo_core::generate_certificate(&typed, &Env::fixture(), &contract);
+    let correct = check_program_correct(&typed, &Env::fixture(), &contract, &cert).unwrap();
     let erased = erase_program_correct(&correct);
     let json = serde_json::to_string(&erased).unwrap();
     assert!(!json.contains("obligations"));
@@ -112,9 +112,9 @@ fn erased_program_contains_no_proof_obligations() {
 fn semantic_safety_projection_rejects_corrupted_evidence() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let cert = tipo_core::generate_certificate(&typed, &Env::default(), &contract);
+    let cert = tipo_core::generate_certificate(&typed, &Env::fixture(), &contract);
 
-    let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    let mut correct = check_program_correct(&typed, &Env::fixture(), &contract, &cert).unwrap();
     correct
         .outcome
         .trace
@@ -122,11 +122,11 @@ fn semantic_safety_projection_rejects_corrupted_evidence() {
         .push(tipo_core::TraceEvent::Drop(tipo_core::ResourceId(999)));
     assert!(!derive_semantic_safety(&correct).trace_safe);
 
-    let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    let mut correct = check_program_correct(&typed, &Env::fixture(), &contract, &cert).unwrap();
     correct.typed.ty = tipo_core::Type::Handle;
     assert!(!derive_semantic_safety(&correct).runtime_type_safe);
 
-    let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    let mut correct = check_program_correct(&typed, &Env::fixture(), &contract, &cert).unwrap();
     correct
         .outcome
         .terminal_state
@@ -134,12 +134,12 @@ fn semantic_safety_projection_rejects_corrupted_evidence() {
         .insert(tipo_core::ResourceId(0), tipo_core::ResourceState::Owned);
     assert!(!derive_semantic_safety(&correct).terminal_resources_match);
 
-    let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    let mut correct = check_program_correct(&typed, &Env::fixture(), &contract, &cert).unwrap();
     correct.contract_report.ensure_satisfied = false;
     assert!(!derive_semantic_safety(&correct).specification_satisfied);
     assert!(!derive_semantic_safety(&correct).all());
 
-    let mut correct = check_program_correct(&typed, &Env::default(), &contract, &cert).unwrap();
+    let mut correct = check_program_correct(&typed, &Env::fixture(), &contract, &cert).unwrap();
     correct.effect_ir = tipo_core::EffectIr::default();
     assert!(!derive_semantic_safety(&correct).effect_safe);
     assert!(!derive_semantic_safety(&correct).all());
@@ -151,12 +151,12 @@ fn erasure_rejects_forged_certificate() {
     let contract = contract();
     let cert = tipo_core::forge_certificate(
         &typed,
-        &Env::default(),
+        &Env::fixture(),
         &contract,
         tipo_core::Forgery::OmitDrop,
     );
     assert!(matches!(
-        verify_erasure(&typed, &contract, &cert),
+        verify_erasure(&typed, &Env::fixture(), &contract, &cert),
         Err(CertificateError::OwnershipIrDigestMismatch)
     ));
 }
@@ -166,9 +166,9 @@ fn erasure_rejects_false_contract() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract =
         parse_contract("(contract false-ensure (require #t) (ensure (result) #f))").unwrap();
-    let cert = tipo_core::generate_certificate(&typed, &Env::default(), &contract);
+    let cert = tipo_core::generate_certificate(&typed, &Env::fixture(), &contract);
     assert!(matches!(
-        verify_erasure(&typed, &contract, &cert),
+        verify_erasure(&typed, &Env::fixture(), &contract, &cert),
         Err(CertificateError::Contract(_))
     ));
 }

@@ -23,8 +23,9 @@ use crate::effect_ir::{digest_effect_ir, EffectIr};
 use crate::eval::{eval_typed, validate_execution, EvalOutcome};
 use crate::lower::lower_typed;
 use crate::ownership::{OwnedExpr, OwnedExprKind, OwnedStmt};
+use crate::resolve::ResolvedExpr;
 use crate::trace::{replay_trace, ValidatedTrace};
-use crate::typecheck::TypedExpr;
+use crate::typecheck::{check_resolved, TypedExpr};
 
 pub type Digest = [u8; 32];
 
@@ -38,8 +39,8 @@ pub struct Env {
     pub kernel_configuration: Digest,
 }
 
-impl Default for Env {
-    fn default() -> Self {
+impl Env {
+    pub fn fixture() -> Self {
         Self {
             dependency_digest: digest_bytes(b"tipo-dependencies-m2.2-v1"),
             semantics_version: digest_bytes(b"tipo-semantics-m2.23-v2"),
@@ -130,6 +131,7 @@ pub enum CertificateError {
     BorrowCorrespondence(BorrowCorrespondenceError),
     ErasureMismatch(String),
     Execution(String),
+    TypeCheck(String),
 }
 
 impl fmt::Display for CertificateError {
@@ -166,6 +168,9 @@ impl fmt::Display for CertificateError {
             CertificateError::ErasureMismatch(message) => write!(f, "erasure mismatch: {message}"),
             CertificateError::Execution(error) => {
                 write!(f, "execution validation failure: {error}")
+            }
+            CertificateError::TypeCheck(error) => {
+                write!(f, "resolved input typecheck failed: {error}")
             }
         }
     }
@@ -407,6 +412,27 @@ pub fn generate_certificate(typed: &TypedExpr, env: &Env, contract: &Contract) -
         theorem: CERTIFICATE_THEOREM.into(),
         antt_binding: None,
     }
+}
+
+pub fn generate_certificate_resolved(
+    resolved: &ResolvedExpr,
+    env: &Env,
+    contract: &Contract,
+) -> Result<Certificate, CertificateError> {
+    let typed =
+        check_resolved(resolved).map_err(|error| CertificateError::TypeCheck(error.to_string()))?;
+    Ok(generate_certificate(&typed, env, contract))
+}
+
+pub fn check_certificate_resolved(
+    resolved: &ResolvedExpr,
+    env: &Env,
+    contract: &Contract,
+    certificate: &Certificate,
+) -> Result<CertificateReport, CertificateError> {
+    let typed =
+        check_resolved(resolved).map_err(|error| CertificateError::TypeCheck(error.to_string()))?;
+    check_certificate(&typed, env, contract, certificate)
 }
 
 pub fn generate_certificate_with_antt(

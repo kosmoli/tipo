@@ -130,7 +130,7 @@ fn emits_and_rechecks_canonical_borrow_proof() {
 fn borrow_certificate_verifies_and_erases() {
     let typed = typed("(let ((h (new-handle))) (with-borrow h b (read b)))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker();
     let base = base_proof();
     let cert =
@@ -142,7 +142,7 @@ fn borrow_certificate_verifies_and_erases() {
     .unwrap();
     assert!(report.specification_satisfied);
     let erased =
-        verify_erasure_with_correspondence(&typed, &contract, &cert, &config, &base, THEOREM)
+        verify_erasure_with_correspondence(&typed, &env, &contract, &cert, &config, &base, THEOREM)
             .unwrap();
     assert!(erased.semantic_safety.all());
 }

@@ -31,7 +31,7 @@ fn inputs() -> (tipo_core::Module, tipo_core::ModuleContract) {
 #[test]
 fn module_certificate_round_trip() {
     let (module, contract) = inputs();
-    let env = Env::default();
+    let env = Env::fixture();
     let certificate = generate_module_certificate(&module, &env, &contract).unwrap();
     let correct = check_module_certificate(&module, &env, &contract, &certificate).unwrap();
     assert!(correct.report.specification_satisfied);
@@ -46,7 +46,7 @@ fn module_certificate_round_trip() {
 #[test]
 fn rejects_digest_tampering() {
     let (module, contract) = inputs();
-    let env = Env::default();
+    let env = Env::fixture();
     let certificate = generate_module_certificate(&module, &env, &contract).unwrap();
 
     let mut specification = certificate.clone();
@@ -88,7 +88,7 @@ fn rejects_digest_tampering() {
 #[test]
 fn rejects_metadata_tampering() {
     let (module, contract) = inputs();
-    let env = Env::default();
+    let env = Env::fixture();
     let certificate = generate_module_certificate(&module, &env, &contract).unwrap();
 
     let mut version = certificate.clone();
@@ -130,7 +130,7 @@ fn rejects_metadata_tampering() {
 #[test]
 fn rejects_source_and_contract_tampering() {
     let (module, contract) = inputs();
-    let env = Env::default();
+    let env = Env::fixture();
     let certificate = generate_module_certificate(&module, &env, &contract).unwrap();
 
     let changed_module = parse_module(
@@ -180,7 +180,7 @@ fn named_module_digest_binds_names_and_order() {
 #[test]
 fn module_erasure_round_trip_and_tamper_rejection() {
     let (module, contract) = inputs();
-    let env = Env::default();
+    let env = Env::fixture();
     let certificate = generate_module_certificate(&module, &env, &contract).unwrap();
     let report = verify_module_erasure(&module, &env, &contract, &certificate).unwrap();
     assert!(report.module_execution_equal);
@@ -195,7 +195,7 @@ fn module_erasure_round_trip_and_tamper_rejection() {
 #[test]
 fn module_certificate_rejects_unknown_json_fields() {
     let (module, contract) = inputs();
-    let certificate = generate_module_certificate(&module, &Env::default(), &contract).unwrap();
+    let certificate = generate_module_certificate(&module, &Env::fixture(), &contract).unwrap();
     let mut json = serde_json::to_value(&certificate).unwrap();
     json["call_logs"] = serde_json::json!([]);
     assert!(serde_json::from_value::<tipo_core::ModuleCertificate>(json).is_err());

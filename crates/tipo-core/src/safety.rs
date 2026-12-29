@@ -14,9 +14,9 @@ use crate::eval::{
     ResourceState, State, Value,
 };
 use crate::lower::lower_typed;
-use crate::resolve::BindingId;
+use crate::resolve::{BindingId, ResolvedExpr};
 use crate::trace::{validate_trace, LoanId, ResourceId, Trace};
-use crate::typecheck::{Type, TypedExpr};
+use crate::typecheck::{check_resolved, Type, TypedExpr};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SemanticSafety {
@@ -176,18 +176,31 @@ pub fn erase_program_correct(correct: &ProgramCorrect) -> ErasedProgram {
 
 pub fn verify_erasure(
     typed: &TypedExpr,
+    env: &Env,
     contract: &Contract,
     certificate: &Certificate,
 ) -> Result<ErasureReport, CertificateError> {
     if certificate.antt_binding.is_some() {
         return Err(CertificateError::AnttBindingRequiresFacade);
     }
-    let correct = check_program_correct(typed, &Env::default(), contract, certificate)?;
+    let correct = check_program_correct(typed, env, contract, certificate)?;
     verify_erasure_from_correct(correct, typed, contract)
+}
+
+pub fn verify_erasure_resolved(
+    resolved: &ResolvedExpr,
+    env: &Env,
+    contract: &Contract,
+    certificate: &Certificate,
+) -> Result<ErasureReport, CertificateError> {
+    let typed =
+        check_resolved(resolved).map_err(|error| CertificateError::TypeCheck(error.to_string()))?;
+    verify_erasure(&typed, env, contract, certificate)
 }
 
 pub fn verify_erasure_with_antt(
     typed: &TypedExpr,
+    env: &Env,
     contract: &Contract,
     certificate: &Certificate,
     config: &AnttConfig,
@@ -196,7 +209,7 @@ pub fn verify_erasure_with_antt(
 ) -> Result<ErasureReport, CertificateError> {
     let correct = check_program_correct_with_antt(
         typed,
-        &Env::default(),
+        env,
         contract,
         certificate,
         config,
@@ -208,6 +221,7 @@ pub fn verify_erasure_with_antt(
 
 pub fn verify_erasure_with_correspondence(
     typed: &TypedExpr,
+    env: &Env,
     contract: &Contract,
     certificate: &Certificate,
     config: &AnttConfig,
@@ -216,7 +230,7 @@ pub fn verify_erasure_with_correspondence(
 ) -> Result<ErasureReport, CertificateError> {
     let correct = check_program_correct_with_correspondence(
         typed,
-        &Env::default(),
+        env,
         contract,
         certificate,
         config,

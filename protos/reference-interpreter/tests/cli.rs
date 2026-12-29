@@ -1,7 +1,42 @@
 use std::process::Command;
+use std::sync::OnceLock;
+
+fn tipo_command() -> Command {
+    static FAKE_ANTT: OnceLock<std::path::PathBuf> = OnceLock::new();
+    let binary = FAKE_ANTT.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("tipo-cli-default-antt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let binary = dir.join("fake-antt");
+        std::fs::write(
+            &binary,
+            r#"#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1" == "--version" ]]; then
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c)"
+  exit 0
+fi
+if [[ "$1" == "report" ]]; then
+  echo '{"antt":{"version":"0.0.0","kernel_build":"src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c"},"verdict":"accepted","holes":{"declarations":0,"goals":0},"axioms":[],"axioms_reached":[],"axioms_not_accepted":[],"trust":{"clean":true,"assumed":[],"on_trust":[],"on_trust_elsewhere":0,"native_extensions":[]},"modules":[]}'
+  exit 0
+fi
+exit 1
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(
+            &binary,
+            std::os::unix::fs::PermissionsExt::from_mode(0o755),
+        )
+        .unwrap();
+        binary
+    });
+    let mut command = Command::new(env!("CARGO_BIN_EXE_tipo"));
+    command.env("ANTT_BIN", binary).env_remove("ANTT_SOURCE");
+    command
+}
 
 fn run(args: &[&str], input: &str) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_tipo"))
+    tipo_command()
         .args(args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -27,11 +62,11 @@ fn cli_authority_resolves_real_bundle() {
         r#"#!/usr/bin/env bash
 set -euo pipefail
 if [[ "$1" == "--version" ]]; then
-  echo "antt 0.0.0 (build src-test.bid-test)"
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c)"
   exit 0
 fi
 if [[ "$1" == "report" ]]; then
-  echo '{"antt":{"version":"0.0.0","kernel_build":"src-test.bid-test"},"verdict":"accepted","holes":{"declarations":0,"goals":0},"axioms":[],"axioms_reached":[],"axioms_not_accepted":[],"trust":{"clean":true,"assumed":[],"on_trust":[],"on_trust_elsewhere":0,"native_extensions":[]},"modules":[]}'
+  echo '{"antt":{"version":"0.0.0","kernel_build":"src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c"},"verdict":"accepted","holes":{"declarations":0,"goals":0},"axioms":[],"axioms_reached":[],"axioms_not_accepted":[],"trust":{"clean":true,"assumed":[],"on_trust":[],"on_trust_elsewhere":0,"native_extensions":[]},"modules":[]}'
   exit 0
 fi
 exit 1
@@ -39,7 +74,7 @@ exit 1
     )
     .unwrap();
     std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let output = tipo_command()
         .arg("authority")
         .env("ANTT_BIN", &binary)
         .env_remove("ANTT_SOURCE")
@@ -47,8 +82,11 @@ exit 1
         .unwrap();
     assert!(output.status.success(), "{:?}", output.stderr);
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(json["kernel"]["kernel_build"], "src-test.bid-test");
-    assert_eq!(json["dependency_files"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        json["kernel"]["kernel_build"],
+        "src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c"
+    );
+    assert_eq!(json["dependency_files"].as_array().unwrap().len(), 5);
     assert!(json["semantics_files"].as_array().unwrap().len() >= 10);
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -65,7 +103,11 @@ fn cli_check_antt_emits_receipt() {
         r#"#!/usr/bin/env bash
 set -euo pipefail
 if [[ "$1" == "--version" ]]; then
-  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c)"
+  exit 0
+fi
+if [[ "$1" == "report" ]]; then
+  echo '{"antt":{"version":"0.0.0","kernel_build":"src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c"},"verdict":"accepted","holes":{"declarations":0,"goals":0},"axioms":[],"axioms_reached":[],"axioms_not_accepted":[],"trust":{"clean":true,"assumed":[],"on_trust":[],"on_trust_elsewhere":0,"native_extensions":[]},"modules":[]}'
   exit 0
 fi
 if [[ "$1" == "check" ]]; then
@@ -83,7 +125,7 @@ exit 1
     std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
     let proof = dir.join("Toy.antt");
     std::fs::write(&proof, "data Toy : Type 0 where\n  toy : Toy\n").unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let output = tipo_command()
         .args(["check-antt", proof.to_str().unwrap(), "toy"])
         .env("ANTT_BIN", &binary)
         .env_remove("ANTT_SOURCE")
@@ -94,7 +136,7 @@ exit 1
     assert!(json.contains("\"admitted\": 2"));
     assert!(json.contains("\"theorem_name\": \"toy\""));
     assert!(json.contains("Nat → Nat"));
-    let empty_source = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let empty_source = tipo_command()
         .args(["check-antt", proof.to_str().unwrap(), "toy"])
         .env("ANTT_BIN", &binary)
         .env("ANTT_SOURCE", "")
@@ -116,7 +158,11 @@ fn cli_certify_verify_and_erase_with_antt_binding() {
         r#"#!/usr/bin/env bash
 set -euo pipefail
 if [[ "$1" == "--version" ]]; then
-  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c)"
+  exit 0
+fi
+if [[ "$1" == "report" ]]; then
+  echo '{"antt":{"version":"0.0.0","kernel_build":"src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c"},"verdict":"accepted","holes":{"declarations":0,"goals":0},"axioms":[],"axioms_reached":[],"axioms_not_accepted":[],"trust":{"clean":true,"assumed":[],"on_trust":[],"on_trust_elsewhere":0,"native_extensions":[]},"modules":[]}'
   exit 0
 fi
 if [[ "$1" == "check" ]]; then
@@ -143,7 +189,7 @@ exit 1
     )
     .unwrap();
     std::fs::write(&proof, "data Toy : Type 0 where\n  toy : Toy\n").unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let output = tipo_command()
         .args([
             "certify",
             source.to_str().unwrap(),
@@ -162,7 +208,7 @@ exit 1
     assert!(json.contains("antt_binding"));
     std::fs::write(&certificate, json.as_bytes()).unwrap();
 
-    let verified = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let verified = tipo_command()
         .args([
             "verify",
             source.to_str().unwrap(),
@@ -179,7 +225,7 @@ exit 1
         .unwrap();
     assert!(verified.status.success(), "{:?}", verified.stderr);
 
-    let erased = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let erased = tipo_command()
         .args([
             "verify-erasure",
             source.to_str().unwrap(),
@@ -197,14 +243,14 @@ exit 1
     assert!(erased.status.success(), "{:?}", erased.stderr);
     assert!(String::from_utf8_lossy(&erased.stdout).contains("specification_satisfied"));
 
-    let without_facade = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let without_facade = tipo_command()
         .args([
             "verify",
             source.to_str().unwrap(),
             certificate.to_str().unwrap(),
             contract.to_str().unwrap(),
         ])
-        .env_remove("ANTT_BIN")
+        .env("ANTT_BIN", &binary)
         .env_remove("ANTT_SOURCE")
         .output()
         .unwrap();
@@ -225,7 +271,11 @@ fn cli_correspondence_certify_verify_and_erase() {
         r#"#!/usr/bin/env bash
 set -euo pipefail
 if [[ "$1" == "--version" ]]; then
-  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c)"
+  exit 0
+fi
+if [[ "$1" == "report" ]]; then
+  echo '{"antt":{"version":"0.0.0","kernel_build":"src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c"},"verdict":"accepted","holes":{"declarations":0,"goals":0},"axioms":[],"axioms_reached":[],"axioms_not_accepted":[],"trust":{"clean":true,"assumed":[],"on_trust":[],"on_trust_elsewhere":0,"native_extensions":[]},"modules":[]}'
   exit 0
 fi
 if [[ "$1" == "check" ]]; then
@@ -253,7 +303,7 @@ exit 1
     )
     .unwrap();
 
-    let emitted = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let emitted = tipo_command()
         .args([
             "emit-correspondence-proof",
             source.to_str().unwrap(),
@@ -265,7 +315,7 @@ exit 1
     assert!(emitted.status.success(), "{:?}", emitted.stderr);
     assert!(String::from_utf8_lossy(&emitted.stdout).contains("tipoSemanticSafety"));
 
-    let output = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let output = tipo_command()
         .args([
             "certify",
             source.to_str().unwrap(),
@@ -284,7 +334,7 @@ exit 1
     std::fs::write(&certificate, output.stdout).unwrap();
 
     for mode in ["verify", "verify-erasure"] {
-        let checked = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        let checked = tipo_command()
             .args([
                 mode,
                 source.to_str().unwrap(),
@@ -320,7 +370,11 @@ fn cli_borrow_correspondence_certify_verify_and_erase() {
         r#"#!/usr/bin/env bash
 set -euo pipefail
 if [[ "$1" == "--version" ]]; then
-  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c)"
+  exit 0
+fi
+if [[ "$1" == "report" ]]; then
+  echo '{"antt":{"version":"0.0.0","kernel_build":"src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c"},"verdict":"accepted","holes":{"declarations":0,"goals":0},"axioms":[],"axioms_reached":[],"axioms_not_accepted":[],"trust":{"clean":true,"assumed":[],"on_trust":[],"on_trust_elsewhere":0,"native_extensions":[]},"modules":[]}'
   exit 0
 fi
 if [[ "$1" == "check" ]]; then
@@ -352,7 +406,7 @@ exit 1
     )
     .unwrap();
 
-    let emitted = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let emitted = tipo_command()
         .args([
             "emit-borrow-correspondence-proof",
             source.to_str().unwrap(),
@@ -364,7 +418,7 @@ exit 1
     assert!(emitted.status.success(), "{:?}", emitted.stderr);
     assert!(String::from_utf8_lossy(&emitted.stdout).contains("tipoBorrowSemanticSafety"));
 
-    let output = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let output = tipo_command()
         .args([
             "certify",
             source.to_str().unwrap(),
@@ -383,7 +437,7 @@ exit 1
     std::fs::write(&certificate, output.stdout).unwrap();
 
     for mode in ["verify", "verify-erasure"] {
-        let checked = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        let checked = tipo_command()
             .args([
                 mode,
                 source.to_str().unwrap(),
@@ -416,7 +470,11 @@ fn cli_borrow_lowering_certify_verify_and_erase() {
         r#"#!/usr/bin/env bash
 set -euo pipefail
 if [[ "$1" == "--version" ]]; then
-  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c)"
+  exit 0
+fi
+if [[ "$1" == "report" ]]; then
+  echo '{"antt":{"version":"0.0.0","kernel_build":"src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c"},"verdict":"accepted","holes":{"declarations":0,"goals":0},"axioms":[],"axioms_reached":[],"axioms_not_accepted":[],"trust":{"clean":true,"assumed":[],"on_trust":[],"on_trust_elsewhere":0,"native_extensions":[]},"modules":[]}'
   exit 0
 fi
 if [[ "$1" == "check" ]]; then
@@ -448,7 +506,7 @@ exit 1
     )
     .unwrap();
 
-    let emitted = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let emitted = tipo_command()
         .args([
             "emit-borrow-lowering-proof",
             source.to_str().unwrap(),
@@ -460,7 +518,7 @@ exit 1
     assert!(emitted.status.success(), "{:?}", emitted.stderr);
     assert!(String::from_utf8_lossy(&emitted.stdout).contains("tipoBorrowLowerSemanticSafety"));
 
-    let output = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let output = tipo_command()
         .args([
             "certify",
             source.to_str().unwrap(),
@@ -479,7 +537,7 @@ exit 1
     std::fs::write(&certificate, output.stdout).unwrap();
 
     for mode in ["verify", "verify-erasure"] {
-        let checked = Command::new(env!("CARGO_BIN_EXE_tipo"))
+        let checked = tipo_command()
             .args([
                 mode,
                 source.to_str().unwrap(),
@@ -742,7 +800,11 @@ fn cli_proof_core_emit_check_and_tamper() {
         r#"#!/usr/bin/env bash
 set -euo pipefail
 if [[ "$1" == "--version" ]]; then
-  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52."
+  echo "antt 0.0.0 (build src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c)"
+  exit 0
+fi
+if [[ "$1" == "report" ]]; then
+  echo '{"antt":{"version":"0.0.0","kernel_build":"src-93853b9e74d029077d6ddc899b3da4c4e0f1053fcf4937c649c3d21337cc1a52.bid-f45c14dbed047e1072eb0afd33f69e337334351c"},"verdict":"accepted","holes":{"declarations":0,"goals":0},"axioms":[],"axioms_reached":[],"axioms_not_accepted":[],"trust":{"clean":true,"assumed":[],"on_trust":[],"on_trust_elsewhere":0,"native_extensions":[]},"modules":[]}'
   exit 0
 fi
 if [[ "$1" == "check" ]]; then
@@ -769,7 +831,7 @@ exit 1
     .unwrap();
     std::fs::write(&base, "-- base --\n").unwrap();
 
-    let emitted = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let emitted = tipo_command()
         .args([
             "emit-proof-core-proof",
             request.to_str().unwrap(),
@@ -783,7 +845,7 @@ exit 1
     assert!(proof_source.contains("committed-proof-core-safe"));
     std::fs::write(&proof, proof_source.as_bytes()).unwrap();
 
-    let checked = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let checked = tipo_command()
         .args([
             "check-proof-core",
             request.to_str().unwrap(),
@@ -802,7 +864,7 @@ exit 1
 
     let tampered = proof_source.replace("t-step-delete", "t-step-unit");
     std::fs::write(&proof, tampered.as_bytes()).unwrap();
-    let rejected = Command::new(env!("CARGO_BIN_EXE_tipo"))
+    let rejected = tipo_command()
         .args([
             "check-proof-core",
             request.to_str().unwrap(),

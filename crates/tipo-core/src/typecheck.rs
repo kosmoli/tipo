@@ -648,6 +648,13 @@ pub fn check_resolved(expr: &ResolvedExpr) -> Result<TypedExpr, TypeError> {
     Checker::new().check_expr(expr)
 }
 
+pub fn check_resolved_expected(
+    expr: &ResolvedExpr,
+    expected: &Type,
+) -> Result<TypedExpr, TypeError> {
+    Checker::new().check_expr_expected(expr, expected)
+}
+
 pub fn check(expr: &Expr) -> Result<(), TypeError> {
     let resolved = resolve(expr).map_err(TypeError::Resolve)?;
     check_resolved(&resolved).map(|_| ())

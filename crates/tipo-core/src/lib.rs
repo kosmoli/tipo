@@ -1,5 +1,6 @@
 mod antt;
 mod ast;
+pub mod authority;
 mod borrow_correspondence;
 mod certificate;
 mod contract;
@@ -26,6 +27,9 @@ pub use antt::{
     ANTT_EXPECTED_COMMIT, ANTT_EXPECTED_VERSION, ANTT_SAFETY_THEOREM_FRAGMENT,
 };
 pub use ast::{Expr, ExprKind, Module, ModuleDecl, TypeExpr};
+pub use authority::{
+    find_project_root, AuthorityBundle, AuthorityError, AxiomSet, FileCommitment, KernelIdentity,
+};
 pub use borrow_correspondence::{
     borrow_correspondence_source_digest, borrow_lowering_source_digest,
     check_borrow_correspondence_source, check_borrow_lowering_source,
@@ -34,13 +38,13 @@ pub use borrow_correspondence::{
     BorrowLowerManifest, BORROW_CORRESPONDENCE_THEOREM, BORROW_LOWERING_THEOREM,
 };
 pub use certificate::{
-    check_certificate, check_certificate_with_antt, check_certificate_with_correspondence,
-    check_program_correct, check_program_correct_with_antt,
+    check_certificate, check_certificate_resolved, check_certificate_with_antt,
+    check_certificate_with_correspondence, check_program_correct, check_program_correct_with_antt,
     check_program_correct_with_correspondence, digest_coverage, digest_ownership, digest_to_hex,
-    digest_typed, forge_certificate, generate_certificate, generate_certificate_with_antt,
-    generate_certificate_with_correspondence, parse_digest_hex, required_obligations, AnttBinding,
-    Certificate, CertificateError, CertificateReport, Digest, Env, Forgery, ProgramCorrect,
-    ProofObligation, CERTIFICATE_THEOREM, CERTIFICATE_VERSION,
+    digest_typed, forge_certificate, generate_certificate, generate_certificate_resolved,
+    generate_certificate_with_antt, generate_certificate_with_correspondence, parse_digest_hex,
+    required_obligations, AnttBinding, Certificate, CertificateError, CertificateReport, Digest,
+    Env, Forgery, ProgramCorrect, ProofObligation, CERTIFICATE_THEOREM, CERTIFICATE_VERSION,
 };
 pub use contract::{
     bind_module_contract, check_contract, module_specification_digest, parse_contract,
@@ -87,16 +91,16 @@ pub use resolve::{
 };
 pub use safety::{
     computational_digest, derive_semantic_safety, erase_program_correct, verify_erasure,
-    verify_erasure_with_antt, verify_erasure_with_correspondence, ErasedProgram, ErasureReport,
-    SemanticSafety,
+    verify_erasure_resolved, verify_erasure_with_antt, verify_erasure_with_correspondence,
+    ErasedProgram, ErasureReport, SemanticSafety,
 };
 pub use trace::{
     no_double_delete, replay_trace, resource_safe, validate_trace, LoanId, ResourceId, Trace,
     TraceEvent, TraceValidationError, ValidatedTrace,
 };
 pub use typecheck::{
-    check, check_module, check_resolved, Ownership, RegionId, Type, TypeError, TypedExpr,
-    TypedExprKind, TypedModule, TypedModuleDecl,
+    check, check_module, check_resolved, check_resolved_expected, Ownership, RegionId, Type,
+    TypeError, TypedExpr, TypedExprKind, TypedModule, TypedModuleDecl,
 };
 
 use tipo_syntax::parse_all;

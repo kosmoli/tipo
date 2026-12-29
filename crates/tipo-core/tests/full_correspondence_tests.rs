@@ -137,7 +137,7 @@ fn module_inputs() -> (
            (body (contract body-unit (require #t) (ensure (result) (= result (unit))))))",
     )
     .unwrap();
-    let certificate = generate_module_certificate(&module, &Env::default(), &contract).unwrap();
+    let certificate = generate_module_certificate(&module, &Env::fixture(), &contract).unwrap();
     (module, contract, certificate)
 }
 
@@ -152,12 +152,12 @@ fn module_correspondence_source_regenerates_and_checks_with_real_antt() {
     .unwrap();
     let (module, contract, certificate) = module_inputs();
     let source =
-        emit_module_correspondence_source(&base, &module, &Env::default(), &contract, &certificate)
+        emit_module_correspondence_source(&base, &module, &Env::fixture(), &contract, &certificate)
             .unwrap();
     let manifest = check_module_correspondence_source(
         &base,
         &module,
-        &Env::default(),
+        &Env::fixture(),
         &contract,
         &certificate,
         MODULE_CORRESPONDENCE_THEOREM,
@@ -169,7 +169,7 @@ fn module_correspondence_source_regenerates_and_checks_with_real_antt() {
     assert!(check_module_correspondence_source(
         &base,
         &module,
-        &Env::default(),
+        &Env::fixture(),
         &contract,
         &certificate,
         MODULE_CORRESPONDENCE_THEOREM,
@@ -199,9 +199,9 @@ fn module_correspondence_includes_closed_constant_declaration() {
            (body (contract body-unit (require #t) (ensure (result) (= result (unit))))))",
     )
     .unwrap();
-    let certificate = generate_module_certificate(&module, &Env::default(), &contract).unwrap();
+    let certificate = generate_module_certificate(&module, &Env::fixture(), &contract).unwrap();
     let source =
-        emit_module_correspondence_source(&base, &module, &Env::default(), &contract, &certificate)
+        emit_module_correspondence_source(&base, &module, &Env::fixture(), &contract, &certificate)
             .unwrap();
     assert!(source.contains("tipoFullModuleDecl0Safety"));
     assert!(source.contains("CommittedProofCoreSafety"));
@@ -226,11 +226,11 @@ fn module_correspondence_rejects_global_dependent_function_bodies() {
            (body (contract body-unit (require #t) (ensure (result) (= result (unit))))))",
     )
     .unwrap();
-    let certificate = generate_module_certificate(&module, &Env::default(), &contract).unwrap();
+    let certificate = generate_module_certificate(&module, &Env::fixture(), &contract).unwrap();
     assert!(emit_module_correspondence_source(
         &base,
         &module,
-        &Env::default(),
+        &Env::fixture(),
         &contract,
         &certificate,
     )
@@ -251,11 +251,11 @@ fn module_correspondence_rejects_unsupported_contract_predicates() {
            (body (contract body-unit (require #t) (ensure (result) (= result (unit))))))",
     )
     .unwrap();
-    let certificate = generate_module_certificate(&module, &Env::default(), &contract).unwrap();
+    let certificate = generate_module_certificate(&module, &Env::fixture(), &contract).unwrap();
     assert!(emit_module_correspondence_source(
         &base,
         &module,
-        &Env::default(),
+        &Env::fixture(),
         &contract,
         &certificate,
     )
@@ -276,14 +276,14 @@ fn module_correspondence_uses_digest_only_body_fallback() {
            (body (contract body-bool (require #t) (ensure (result) (= result #t)))))",
     )
     .unwrap();
-    let certificate = generate_module_certificate(&module, &Env::default(), &contract).unwrap();
+    let certificate = generate_module_certificate(&module, &Env::fixture(), &contract).unwrap();
     let source =
-        emit_module_correspondence_source(&base, &module, &Env::default(), &contract, &certificate)
+        emit_module_correspondence_source(&base, &module, &Env::fixture(), &contract, &certificate)
             .unwrap();
     let manifest = check_module_correspondence_source(
         &base,
         &module,
-        &Env::default(),
+        &Env::fixture(),
         &contract,
         &certificate,
         MODULE_CORRESPONDENCE_THEOREM,

@@ -29,7 +29,7 @@ fn other_contract() -> Contract {
 #[test]
 fn valid_certificate_is_accepted() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let cert = generate_certificate(&typed, &env, &contract);
     let report = check_certificate(&typed, &env, &contract, &cert).unwrap();
@@ -43,7 +43,7 @@ fn valid_certificate_is_accepted() {
 #[test]
 fn omitted_drop_certificate_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let cert = forge_certificate(&typed, &env, &contract, Forgery::OmitDrop);
     assert!(matches!(
@@ -55,7 +55,7 @@ fn omitted_drop_certificate_is_rejected() {
 #[test]
 fn tampered_lowering_certificate_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let cert = forge_certificate(&typed, &env, &contract, Forgery::TamperLowering);
     assert!(matches!(
@@ -67,7 +67,7 @@ fn tampered_lowering_certificate_is_rejected() {
 #[test]
 fn forged_coverage_digest_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let cert = forge_certificate(&typed, &env, &contract, Forgery::ForgedCoverageDigest);
     assert!(matches!(
@@ -79,7 +79,7 @@ fn forged_coverage_digest_is_rejected() {
 #[test]
 fn wrong_environment_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let cert = forge_certificate(&typed, &env, &contract, Forgery::WrongEnv);
     assert!(matches!(
@@ -91,7 +91,7 @@ fn wrong_environment_is_rejected() {
 #[test]
 fn missing_obligation_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let cert = forge_certificate(&typed, &env, &contract, Forgery::MissingObligation);
     assert!(matches!(
@@ -103,7 +103,7 @@ fn missing_obligation_is_rejected() {
 #[test]
 fn missing_satisfies_obligation_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let mut cert = generate_certificate(&typed, &env, &contract);
     cert.obligations
@@ -117,7 +117,7 @@ fn missing_satisfies_obligation_is_rejected() {
 #[test]
 fn wrong_specification_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let cert = generate_certificate(&typed, &env, &contract);
     assert!(matches!(
@@ -129,7 +129,7 @@ fn wrong_specification_is_rejected() {
 #[test]
 fn wrong_specification_name_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let mut cert = generate_certificate(&typed, &env, &contract);
     cert.specification_name = "other".into();
@@ -142,7 +142,7 @@ fn wrong_specification_name_is_rejected() {
 #[test]
 fn false_ensure_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract =
         parse_contract("(contract false-ensure (require #t) (ensure (result) #f))").unwrap();
     let cert = generate_certificate(&typed, &env, &contract);
@@ -155,7 +155,7 @@ fn false_ensure_is_rejected() {
 #[test]
 fn unsupported_version_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let mut cert = generate_certificate(&typed, &env, &contract);
     cert.version += 1;
@@ -168,7 +168,7 @@ fn unsupported_version_is_rejected() {
 #[test]
 fn typed_ir_digest_mismatch_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let mut cert = generate_certificate(&typed, &env, &contract);
     cert.typed_ir_digest[0] ^= 0xff;
@@ -186,7 +186,7 @@ fn invalid_execution_certificate_is_rejected() {
         ownership: tipo_core::Ownership::Owned,
         span: tipo_syntax::Span { start: 0, end: 1 },
     };
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let cert = generate_certificate(&typed, &env, &contract);
     assert!(matches!(
@@ -198,7 +198,7 @@ fn invalid_execution_certificate_is_rejected() {
 #[test]
 fn certificate_json_round_trip_preserves_verification() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let cert = generate_certificate(&typed, &env, &contract);
     let json = serde_json::to_string(&cert).unwrap();
@@ -218,12 +218,12 @@ fn quantified_contract_certificate_and_erasure_round_trip() {
         "(contract id-bool (forall (x Bool) (require #t) (ensure (result) (= result x))))",
     )
     .unwrap();
-    let env = Env::default();
+    let env = Env::fixture();
     let certificate = generate_certificate(&function, &env, &contract);
     let report = check_certificate(&function, &env, &contract, &certificate).unwrap();
     assert!(report.specification_bound);
     assert!(report.specification_satisfied);
-    let erasure = verify_erasure(&function, &contract, &certificate).unwrap();
+    let erasure = verify_erasure(&function, &env, &contract, &certificate).unwrap();
     assert!(erasure.trace_equal);
     assert!(erasure.result_equal);
     assert!(erasure.terminal_state_equal);

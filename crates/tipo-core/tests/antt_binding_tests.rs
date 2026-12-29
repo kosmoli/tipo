@@ -64,7 +64,7 @@ exit 1
 fn bound_certificate_verifies() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker("SemanticSafety");
     let cert =
         generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM).unwrap();
@@ -83,7 +83,7 @@ fn bound_certificate_verifies() {
 fn missing_binding_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker("SemanticSafety");
     let cert = generate_certificate(&typed, &env, &contract);
     assert!(matches!(
@@ -96,7 +96,7 @@ fn missing_binding_is_rejected() {
 fn tampered_binding_digest_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker("SemanticSafety");
     let mut cert =
         generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM).unwrap();
@@ -111,7 +111,7 @@ fn tampered_binding_digest_is_rejected() {
 fn tampered_binding_effect_digest_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker("SemanticSafety");
     let mut cert =
         generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM).unwrap();
@@ -126,7 +126,7 @@ fn tampered_binding_effect_digest_is_rejected() {
 fn tampered_receipt_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker("SemanticSafety");
     let mut cert =
         generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM).unwrap();
@@ -141,7 +141,7 @@ fn tampered_receipt_is_rejected() {
 fn wrong_proof_source_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker("SemanticSafety");
     let cert =
         generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM).unwrap();
@@ -163,7 +163,7 @@ fn wrong_proof_source_is_rejected() {
 fn wrong_theorem_fragment_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker("Nat → Nat");
     assert!(matches!(
         generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM),
@@ -175,7 +175,7 @@ fn wrong_theorem_fragment_is_rejected() {
 fn bound_certificate_with_wrong_fragment_is_rejected() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker("SemanticSafety");
     let mut cert =
         generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM).unwrap();
@@ -190,7 +190,7 @@ fn bound_certificate_with_wrong_fragment_is_rejected() {
 fn bound_certificate_requires_facade() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker("SemanticSafety");
     let cert =
         generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM).unwrap();
@@ -199,7 +199,7 @@ fn bound_certificate_requires_facade() {
         Err(CertificateError::AnttBindingRequiresFacade)
     ));
     assert!(matches!(
-        verify_erasure(&typed, &contract, &cert),
+        verify_erasure(&typed, &env, &contract, &cert),
         Err(CertificateError::AnttBindingRequiresFacade)
     ));
 }
@@ -208,12 +208,12 @@ fn bound_certificate_requires_facade() {
 fn bound_erasure_verifies() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker("SemanticSafety");
     let cert =
         generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM).unwrap();
     let report =
-        verify_erasure_with_antt(&typed, &contract, &cert, &config, PROOF, THEOREM).unwrap();
+        verify_erasure_with_antt(&typed, &env, &contract, &cert, &config, PROOF, THEOREM).unwrap();
     assert!(report.semantic_safety.all());
 }
 
@@ -221,7 +221,7 @@ fn bound_erasure_verifies() {
 fn bound_certificate_json_round_trip_preserves_verification() {
     let typed = typed("(let ((h (new-handle))) (unit))");
     let contract = contract();
-    let env = Env::default();
+    let env = Env::fixture();
     let config = fake_checker("SemanticSafety");
     let cert =
         generate_certificate_with_antt(&typed, &env, &contract, &config, PROOF, THEOREM).unwrap();

@@ -190,7 +190,7 @@ fn effect_digest_is_stable_and_sensitive() {
 #[test]
 fn certificate_report_and_erasure_bind_effect_ir() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let certificate = generate_certificate(&typed, &env, &contract);
     let expected = EffectIr::infer_expr(&typed).digest();
@@ -205,14 +205,14 @@ fn certificate_report_and_erasure_bind_effect_ir() {
 
     let erased = erase_program_correct(&correct);
     assert_eq!(erased.effect_ir_digest, expected);
-    let erasure = verify_erasure(&typed, &contract, &certificate).unwrap();
+    let erasure = verify_erasure(&typed, &env, &contract, &certificate).unwrap();
     assert_eq!(erasure.erased.effect_ir_digest, expected);
 }
 
 #[test]
 fn certificate_rejects_effect_digest_and_theorem_tampering() {
     let typed = typed("(let ((h (new-handle))) (unit))");
-    let env = Env::default();
+    let env = Env::fixture();
     let contract = contract();
     let mut certificate = generate_certificate(&typed, &env, &contract);
     certificate.effect_ir_digest[0] ^= 0xff;
@@ -232,7 +232,7 @@ fn certificate_rejects_effect_digest_and_theorem_tampering() {
 #[test]
 fn module_certificate_and_erasure_bind_effect_ir() {
     let (module, contract) = module_inputs();
-    let env = Env::default();
+    let env = Env::fixture();
     let certificate = generate_module_certificate(&module, &env, &contract).unwrap();
     let typed = check_module(&module).unwrap();
     let expected = EffectIr::infer_module(&typed).digest();
@@ -250,7 +250,7 @@ fn module_certificate_and_erasure_bind_effect_ir() {
 #[test]
 fn module_certificate_rejects_effect_digest_tampering() {
     let (module, contract) = module_inputs();
-    let env = Env::default();
+    let env = Env::fixture();
     let mut certificate = generate_module_certificate(&module, &env, &contract).unwrap();
     certificate.effect_ir_digest[0] ^= 0xff;
     assert!(matches!(

@@ -10,20 +10,22 @@ use tipo_core::proof_core_correspondence::{
     check_proof_core_source, emit_proof_core_proof, encode_proof_core_run, ProofCoreRequest,
 };
 use tipo_core::{
-    check, check_antt_proof, check_certificate, check_certificate_with_antt,
-    check_certificate_with_correspondence, check_contract, check_module, check_module_certificate,
-    check_module_correspondence_source, check_resolved, check_typed_proof_core_source,
-    emit_borrow_correspondence_proof, emit_borrow_lowering_proof, emit_correspondence_proof,
-    emit_module_correspondence_source, emit_typed_proof_core_source, encode_borrow_correspondence,
-    encode_borrow_lowering, encode_correspondence, eval, eval_module, eval_typed,
-    eval_typed_module, forge_certificate, generate_certificate, generate_certificate_with_antt,
-    generate_certificate_with_correspondence, generate_module_certificate, no_double_delete,
-    parse_contract, parse_module, parse_module_contract, parse_program, resolve, resource_safe,
-    validate_execution, verify_erasure, verify_erasure_with_antt,
-    verify_erasure_with_correspondence, verify_module_erasure, AnttConfig, Certificate, Env,
-    EvalOutcome, Forgery, ModuleCertificate, Type, TypedExpr, ANTT_EXPECTED_COMMIT,
-    BORROW_CORRESPONDENCE_THEOREM, BORROW_LOWERING_THEOREM, CORRESPONDENCE_THEOREM,
-    MODULE_CORRESPONDENCE_THEOREM,
+    check, check_antt_proof, check_certificate, check_certificate_resolved,
+    check_certificate_with_antt, check_certificate_with_correspondence, check_contract,
+    check_module, check_module_certificate, check_module_correspondence_source, check_resolved,
+    check_resolved_expected, check_typed_proof_core_source, emit_borrow_correspondence_proof,
+    emit_borrow_lowering_proof, emit_correspondence_proof, emit_module_correspondence_source,
+    emit_typed_proof_core_source, encode_borrow_correspondence, encode_borrow_lowering,
+    encode_correspondence, eval, eval_module, eval_typed, eval_typed_module, find_project_root,
+    forge_certificate, generate_certificate, generate_certificate_resolved,
+    generate_certificate_with_antt, generate_certificate_with_correspondence,
+    generate_module_certificate, no_double_delete, parse_contract, parse_module,
+    parse_module_contract, parse_program, resolve, resolve_module, resource_safe,
+    validate_execution, verify_erasure, verify_erasure_resolved, verify_erasure_with_antt,
+    verify_erasure_with_correspondence, verify_module_erasure, AnttConfig, AuthorityBundle,
+    Certificate, Env, EvalOutcome, Forgery, ModuleCertificate, ResolvedExpr, Type,
+    ANTT_EXPECTED_COMMIT, BORROW_CORRESPONDENCE_THEOREM, BORROW_LOWERING_THEOREM,
+    CORRESPONDENCE_THEOREM, MODULE_CORRESPONDENCE_THEOREM,
 };
 
 fn read_input(path: Option<&str>) -> Result<String, String> {
@@ -95,6 +97,16 @@ fn antt_config_from_env() -> AnttConfig {
     config
 }
 
+fn authority_from_env() -> Result<AuthorityBundle, String> {
+    let current = env::current_dir().map_err(|error| error.to_string())?;
+    let root = find_project_root(&current).map_err(|error| error.to_string())?;
+    AuthorityBundle::resolve(&root, &antt_config_from_env()).map_err(|error| error.to_string())
+}
+
+fn authority_env_from_env() -> Result<Env, String> {
+    Ok(authority_from_env()?.commitment())
+}
+
 fn proof_core_request_from_path(path: &str) -> Result<ProofCoreRequest, String> {
     let input = read_input(Some(path))?;
     serde_json::from_str(&input)
@@ -116,14 +128,19 @@ fn execute_proof_core_request(
     Ok((initial, executed))
 }
 
-fn typed_function_from_module(path: &str) -> Result<TypedExpr, String> {
+fn resolved_function_from_module(path: &str) -> Result<(ResolvedExpr, Type), String> {
     let input = read_input(Some(path))?;
     let module = parse_module(&input)?;
     let typed = check_module(&module).map_err(|error| error.to_string())?;
     if typed.declarations.len() != 1 {
         return Err("quantified function contracts require exactly one module declaration".into());
     }
-    Ok(typed.declarations[0].value.clone())
+    let expected = typed.declarations[0].ty.clone();
+    let resolved = resolve_module(&module).map_err(|error| error.to_string())?;
+    Ok((
+        resolved.declarations.into_iter().next().unwrap().value,
+        expected,
+    ))
 }
 
 fn antt_binding_from_args(args: &[String]) -> Result<Option<(AnttConfig, String, String)>, String> {
@@ -179,10 +196,19 @@ fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
         return Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|authority|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
         );
     }
     let mode = args[0].as_str();
+
+    if mode == "authority" {
+        let bundle = authority_from_env()?;
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&bundle).map_err(|error| error.to_string())?
+        );
+        return Ok(());
+    }
 
     if mode == "check-antt" {
         let path = args
@@ -385,15 +411,11 @@ fn run() -> Result<(), String> {
         )
         .map_err(|error| format!("invalid module certificate JSON: {error}"))?;
         let base = read_input(Some(base_path))?;
+        let env = authority_env_from_env()?;
         if mode == "emit-module-correspondence-proof" {
-            let source = emit_module_correspondence_source(
-                &base,
-                &module,
-                &Env::default(),
-                &contract,
-                &certificate,
-            )
-            .map_err(|error| error.to_string())?;
+            let source =
+                emit_module_correspondence_source(&base, &module, &env, &contract, &certificate)
+                    .map_err(|error| error.to_string())?;
             print!("{source}");
             return Ok(());
         }
@@ -404,7 +426,7 @@ fn run() -> Result<(), String> {
         let manifest = check_module_correspondence_source(
             &base,
             &module,
-            &Env::default(),
+            &env,
             &contract,
             &certificate,
             MODULE_CORRESPONDENCE_THEOREM,
@@ -428,8 +450,9 @@ fn run() -> Result<(), String> {
         let module = parse_module(&read_input(Some(module_path))?)?;
         let contract = parse_module_contract(&read_input(Some(contract_path))?)
             .map_err(|error| error.to_string())?;
-        let certificate = generate_module_certificate(&module, &Env::default(), &contract)
-            .map_err(|error| error.to_string())?;
+        let certificate =
+            generate_module_certificate(&module, &authority_env_from_env()?, &contract)
+                .map_err(|error| error.to_string())?;
         println!(
             "{}",
             serde_json::to_string_pretty(&certificate).map_err(|error| error.to_string())?
@@ -455,13 +478,13 @@ fn run() -> Result<(), String> {
                 .map_err(|error| format!("{certificate_path}: {error}"))?,
         )
         .map_err(|error| format!("invalid module certificate JSON: {error}"))?;
+        let env = authority_env_from_env()?;
         let value = if mode == "verify-module" {
-            let correct =
-                check_module_certificate(&module, &Env::default(), &contract, &certificate)
-                    .map_err(|error| error.to_string())?;
+            let correct = check_module_certificate(&module, &env, &contract, &certificate)
+                .map_err(|error| error.to_string())?;
             serde_json::to_value(correct.report).map_err(|error| error.to_string())?
         } else {
-            let report = verify_module_erasure(&module, &Env::default(), &contract, &certificate)
+            let report = verify_module_erasure(&module, &env, &contract, &certificate)
                 .map_err(|error| error.to_string())?;
             serde_json::to_value(report).map_err(|error| error.to_string())?
         };
@@ -479,13 +502,16 @@ fn run() -> Result<(), String> {
         let contract_path = args
             .get(2)
             .ok_or_else(|| "missing contract file".to_string())?;
-        let typed = typed_function_from_module(module_path)?;
+        let (resolved, expected) = resolved_function_from_module(module_path)?;
+        let typed =
+            check_resolved_expected(&resolved, &expected).map_err(|error| error.to_string())?;
         let contract_input = read_input(Some(contract_path))?;
         let contract = parse_contract(&contract_input).map_err(|error| error.to_string())?;
         if contract.parameter.is_none() {
             return Err("certify-function requires a quantified contract".into());
         }
-        let certificate = generate_certificate(&typed, &Env::default(), &contract);
+        let env = authority_env_from_env()?;
+        let certificate = generate_certificate(&typed, &env, &contract);
         println!(
             "{}",
             serde_json::to_string_pretty(&certificate).map_err(|error| error.to_string())?
@@ -503,23 +529,26 @@ fn run() -> Result<(), String> {
         let contract_path = args
             .get(3)
             .ok_or_else(|| "missing contract file".to_string())?;
-        let typed = typed_function_from_module(module_path)?;
+        let (resolved, expected) = resolved_function_from_module(module_path)?;
+        let typed =
+            check_resolved_expected(&resolved, &expected).map_err(|error| error.to_string())?;
         let contract_input = read_input(Some(contract_path))?;
         let contract = parse_contract(&contract_input).map_err(|error| error.to_string())?;
         if contract.parameter.is_none() {
             return Err("function verification requires a quantified contract".into());
         }
+        let env = authority_env_from_env()?;
         let certificate: Certificate = serde_json::from_str(
             &fs::read_to_string(certificate_path)
                 .map_err(|error| format!("{certificate_path}: {error}"))?,
         )
         .map_err(|error| format!("invalid certificate JSON: {error}"))?;
         let value = if mode == "verify-function" {
-            let report = check_certificate(&typed, &Env::default(), &contract, &certificate)
+            let report = check_certificate(&typed, &env, &contract, &certificate)
                 .map_err(|error| error.to_string())?;
             serde_json::to_value(report).map_err(|error| error.to_string())?
         } else {
-            let report = verify_erasure(&typed, &contract, &certificate)
+            let report = verify_erasure(&typed, &env, &contract, &certificate)
                 .map_err(|error| error.to_string())?;
             serde_json::to_value(report).map_err(|error| error.to_string())?
         };
@@ -543,7 +572,7 @@ fn run() -> Result<(), String> {
         let resolved = resolve(&program).map_err(|error| error.to_string())?;
         let typed = check_resolved(&resolved).map_err(|error| error.to_string())?;
         let contract = parse_contract(&contract_input).map_err(|error| error.to_string())?;
-        let env = Env::default();
+        let env = authority_env_from_env()?;
         let certificate = if mode == "forge" {
             let kind = parse_forgery(&flag_value(&args, "--kind")?)?;
             forge_certificate(&typed, &env, &contract, kind)
@@ -570,7 +599,8 @@ fn run() -> Result<(), String> {
                         &theorem,
                     )
                     .map_err(|error| error.to_string())?,
-                    None => generate_certificate(&typed, &env, &contract),
+                    None => generate_certificate_resolved(&resolved, &env, &contract)
+                        .map_err(|error| error.to_string())?,
                 }
             }
         };
@@ -608,11 +638,12 @@ fn run() -> Result<(), String> {
         } else {
             antt_binding_from_args(&args)?
         };
+        let env = authority_env_from_env()?;
         let value = if mode == "verify" {
             let report = if let Some((base_proof, theorem)) = correspondence {
                 check_certificate_with_correspondence(
                     &typed,
-                    &Env::default(),
+                    &env,
                     &contract,
                     &certificate,
                     &antt_config_from_env(),
@@ -623,14 +654,14 @@ fn run() -> Result<(), String> {
                 match binding {
                     Some((config, proof_source, theorem)) => check_certificate_with_antt(
                         &typed,
-                        &Env::default(),
+                        &env,
                         &contract,
                         &certificate,
                         &config,
                         &proof_source,
                         &theorem,
                     ),
-                    None => check_certificate(&typed, &Env::default(), &contract, &certificate),
+                    None => check_certificate_resolved(&resolved, &env, &contract, &certificate),
                 }
             }
             .map_err(|error| error.to_string())?;
@@ -639,6 +670,7 @@ fn run() -> Result<(), String> {
             let report = if let Some((base_proof, theorem)) = correspondence {
                 verify_erasure_with_correspondence(
                     &typed,
+                    &env,
                     &contract,
                     &certificate,
                     &antt_config_from_env(),
@@ -649,13 +681,14 @@ fn run() -> Result<(), String> {
                 match binding {
                     Some((config, proof_source, theorem)) => verify_erasure_with_antt(
                         &typed,
+                        &env,
                         &contract,
                         &certificate,
                         &config,
                         &proof_source,
                         &theorem,
                     ),
-                    None => verify_erasure(&typed, &contract, &certificate),
+                    None => verify_erasure_resolved(&resolved, &env, &contract, &certificate),
                 }
             }
             .map_err(|error| error.to_string())?;
@@ -699,7 +732,7 @@ fn run() -> Result<(), String> {
         }
         "run-raw-module" => raw_execute(eval_module(&parse_module(&input)?)),
         _ => Err(
-            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
+            "usage: tipo <check|run|run-raw|check-module|run-module|run-raw-module|authority|certify|verify|verify-erasure|certify-function|verify-function|verify-function-erasure|certify-module|verify-module|verify-module-erasure|emit-typed-proof-core-proof|check-typed-proof-core|emit-module-correspondence-proof|check-module-correspondence|forge|check-antt|emit-correspondence-proof|emit-borrow-correspondence-proof|emit-borrow-lowering-proof|emit-proof-core-proof|check-proof-core> [args]".into(),
         ),
     }
 }
