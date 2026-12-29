@@ -16156,6 +16156,146 @@ fExecHasTypeExecutes :
   FEval bindings ctx expr state events ctx' value final
 fExecHasTypeExecutes typed input = (fExecHasTypeRun typed input).evaluated
 
+data FCont : Type 0 where
+  fk-let : FType → FExpr → FCont
+  fk-let-body : List FBinding → List FSlot → FCont
+  fk-if : FExpr → FExpr → FCont
+  fk-apply-func : FExpr → FCont
+  fk-apply-arg : FValue → FCont
+  fk-apply-return : List FBinding → List FSlot → FCont
+
+data FConfig : Type 0 where
+  fc-eval : List FBinding → List FSlot → FExpr → BState → List FCont → FConfig
+  fc-done : List FBinding → List FSlot → FValue → BState → List FCont → FConfig
+
+data FStep : FConfig → List BEvent → FConfig → Type 0 where
+  f-step-unit : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {kont : List FCont} →
+    FStep (fc-eval bindings ctx f-unit state kont) nil
+      (fc-done bindings ctx fv-unit state kont)
+  f-step-bool : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {value : BBool} {kont : List FCont} →
+    FStep (fc-eval bindings ctx (f-bool value) state kont) nil
+      (fc-done bindings ctx (fv-bool value) state kont)
+  f-step-int : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {value : Nat} {kont : List FCont} →
+    FStep (fc-eval bindings ctx (f-int value) state kont) nil
+      (fc-done bindings ctx (fv-int value) state kont)
+  f-step-new : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {kont : List FCont} →
+    NotMem state.nextId state.allocated → NotMem state.nextId state.deleted →
+    FStep (fc-eval bindings ctx f-new state kont)
+      (cons (resource-event (ev-allocate state.nextId)) nil)
+      (fc-done bindings ctx (fv-handle state.nextId)
+        (record state {
+          nextId = suc state.nextId;
+          allocated = cons state.nextId state.allocated;
+        }) kont)
+  f-step-var-copy : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index : Nat} {slot : FSlot} {value : FValue} {kont : List FCont} →
+    FAt FSlot index ctx slot → FSlotValue slot value → FCopyableSlot slot →
+    FStep (fc-eval bindings ctx (f-var index) state kont) nil
+      (fc-done bindings ctx value state kont)
+  f-step-var-move : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index id : Nat} {kont : List FCont} →
+    FAt FSlot index ctx (fs-owned id) → BLive id state →
+    FStep (fc-eval bindings ctx (f-var index) state kont) nil
+      (fc-done bindings (fSetAt FSlot index (fs-moved id) ctx)
+        (fv-handle id) state kont)
+  f-step-let : {bindings : List FBinding} {ctx : List FSlot} {ty : FType}
+    {valueExpr body : FExpr} {state : BState} {kont : List FCont} →
+    FStep (fc-eval bindings ctx (f-let ty valueExpr body) state kont) nil
+      (fc-eval bindings ctx valueExpr state (cons (fk-let ty body) kont))
+  f-step-if : {bindings : List FBinding} {ctx : List FSlot}
+    {cond thenExpr elseExpr : FExpr} {state : BState} {kont : List FCont} →
+    FStep (fc-eval bindings ctx (f-if cond thenExpr elseExpr) state kont) nil
+      (fc-eval bindings ctx cond state (cons (fk-if thenExpr elseExpr) kont))
+  f-step-move : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index id : Nat} {kont : List FCont} →
+    FAt FSlot index ctx (fs-owned id) → BLive id state →
+    FStep (fc-eval bindings ctx (f-move index) state kont) nil
+      (fc-done bindings (fSetAt FSlot index (fs-moved id) ctx)
+        (fv-handle id) state kont)
+  f-step-delete : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index id : Nat} {kont : List FCont} →
+    FAt FSlot index ctx (fs-owned id) → BLive id state → NoActiveLoan id state.active →
+    FStep (fc-eval bindings ctx (f-delete index) state kont)
+      (cons (resource-event (ev-delete id)) nil)
+      (fc-done bindings (fSetAt FSlot index (fs-deleted id) ctx) fv-unit
+        (record state { deleted = cons id state.deleted }) kont)
+  f-step-lambda : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {arg res : FType} {body : FExpr} {kont : List FCont} →
+    FStep (fc-eval bindings ctx (f-lambda arg res body) state kont) nil
+      (fc-done bindings ctx (fv-function arg res body) state kont)
+  f-step-apply : {bindings : List FBinding} {ctx : List FSlot}
+    {func argument : FExpr} {state : BState} {kont : List FCont} →
+    FStep (fc-eval bindings ctx (f-apply func argument) state kont) nil
+      (fc-eval bindings ctx func state (cons (fk-apply-func argument) kont))
+  f-step-let-value : {bindings : List FBinding} {ctx : List FSlot} {ty : FType}
+    {body : FExpr} {value : FValue} {state : BState} {kont : List FCont}
+    {binding : FBinding} {slot : FSlot} →
+    FLetBinding ty binding → FValueSlot value binding slot →
+    FStep (fc-done bindings ctx value state (cons (fk-let ty body) kont)) nil
+      (fc-eval (cons binding bindings) (cons slot ctx) body state
+        (cons (fk-let-body bindings ctx) kont))
+  f-step-let-body : {bindings : List FBinding} {ctx : List FSlot}
+    {binding : FBinding} {slot : FSlot} {value : FValue}
+    {state final : BState} {events : List BEvent} {kont : List FCont} →
+    FLetClean slot value state events final →
+    FStep (fc-done (cons binding bindings) (cons slot ctx) value state
+      (cons (fk-let-body bindings ctx) kont)) events
+      (fc-done bindings ctx value final kont)
+  f-step-if-true : {bindings : List FBinding} {ctx : List FSlot}
+    {thenExpr elseExpr : FExpr} {state : BState} {kont : List FCont} →
+    FStep (fc-done bindings ctx (fv-bool b-true) state
+      (cons (fk-if thenExpr elseExpr) kont)) nil
+      (fc-eval bindings ctx thenExpr state kont)
+  f-step-if-false : {bindings : List FBinding} {ctx : List FSlot}
+    {thenExpr elseExpr : FExpr} {state : BState} {kont : List FCont} →
+    FStep (fc-done bindings ctx (fv-bool b-false) state
+      (cons (fk-if thenExpr elseExpr) kont)) nil
+      (fc-eval bindings ctx elseExpr state kont)
+  f-step-apply-func : {bindings : List FBinding} {ctx : List FSlot}
+    {argument : FExpr} {arg res : FType} {body : FExpr}
+    {state : BState} {kont : List FCont} →
+    FStep (fc-done bindings ctx (fv-function arg res body) state
+      (cons (fk-apply-func argument) kont)) nil
+      (fc-eval bindings ctx argument state
+        (cons (fk-apply-arg (fv-function arg res body)) kont))
+  f-step-apply-arg : {bindings : List FBinding} {ctx : List FSlot}
+    {arg res : FType} {body : FExpr} {argumentValue : FValue}
+    {state : BState} {kont : List FCont} {binding : FBinding} {slot : FSlot} →
+    (baseArg : FBaseType arg) → FValueHasType argumentValue arg →
+    FLetBinding arg binding → FValueSlot argumentValue binding slot →
+    FStep (fc-done bindings ctx argumentValue state
+      (cons (fk-apply-arg (fv-function arg res body)) kont)) nil
+      (fc-eval (cons (fBaseBinding baseArg) nil) (cons slot nil) body state
+        (cons (fk-apply-return bindings ctx) kont))
+  f-step-apply-return : {bindings : List FBinding} {caller : List FSlot}
+    {arg res : FType} {body : FExpr} {binding : FBinding} {slot : FSlot}
+    {value : FValue} {state final : BState} {events : List BEvent}
+    {kont : List FCont} {baseArg : FBaseType arg} →
+    FLetClean slot value state events final →
+    FStep (fc-done (cons (fBaseBinding baseArg) nil) (cons slot nil) value state
+      (cons (fk-apply-return bindings caller) kont)) events
+      (fc-done bindings caller value final kont)
+
+data FSteps : FConfig → List BEvent → FConfig → Type 0 where
+  f-steps-nil : {config : FConfig} → FSteps config nil config
+  f-steps-cons : {before mid after : FConfig} {first second : List BEvent} →
+    FStep before first mid → FSteps mid second after →
+    FSteps before (append BEvent first second) after
+
+data FTerminal : FConfig → Type 0 where
+  f-terminal-done : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} →
+    FTerminal (fc-done bindings ctx value state nil)
+
+data FProgress : FConfig → Type 0 where
+  f-progress-terminal : {config : FConfig} → FTerminal config → FProgress config
+  f-progress-step : {before after : FConfig} {events : List BEvent} →
+    FStep before events after → FProgress before
+
 fArgumentUseBSound :
   {ty : FType} {expr : FExpr} →
   Id BBool (fArgumentUseB ty expr) b-true → FArgumentUse ty expr
@@ -17448,8 +17588,7 @@ m231HandleContext = record {
   matches = fcm-owned fcm-nil;
   consistent = fcc-owned (mem-head, notMemZeroNil) no-active-loan-nil fcc-nil;
   linear = fcl-owned fno-nil fcl-nil;
-  wellFormed = tStateWellFormedDelete {s = btState1}
-    (mem-head, notMemZeroNil) tInitialWellFormed;
+  wellFormed = tStateWellFormedAlloc tInitialWellFormed notMemZeroNil notMemZeroNil;
   noLoans = Prim.refl;
 }
 
@@ -17477,19 +17616,20 @@ m231IllTypedBodySteps :
 unfolding append
 m231IllTypedBodySteps =
   f-steps-cons
-    (f-step-apply fb-int)
+    f-step-apply
     (f-steps-cons
-      fe-lambda
+      f-step-lambda
       (f-steps-cons
-        (f-step-apply-func fb-int)
+        f-step-apply-func
         (f-steps-cons
-          fe-int
+          f-step-int
           (f-steps-cons
             (f-step-apply-arg fb-int fvht-int f-let-binding-int fvs-int)
             (f-steps-cons
-              fe-unit
+              f-step-unit
               (f-steps-cons
-                (f-step-apply-return flc-int)
+                (f-step-apply-return {res = ft-int} {body = f-unit}
+                  {binding = fbind-int} {baseArg = fb-int} flc-int)
                 f-steps-nil))))))
 
 m231IllTypedBodyNoEval :
@@ -17507,7 +17647,8 @@ m231ZeroStep = f-steps-nil
 m231OneStep :
   FSteps (fc-eval nil nil f-unit bInitial nil) nil
     (fc-done nil nil fv-unit bInitial nil)
-m231OneStep = f-steps-cons fe-unit f-steps-nil
+unfolding append
+m231OneStep = f-steps-cons f-step-unit f-steps-nil
 
 m231IdentityProgress :
   FProgress (fc-eval nil nil m228IdentityApply bInitial nil)
