@@ -1,4 +1,4 @@
-# M2.24 proof interface
+# M2.25 proof interface
 
 ## Top-level checker interface
 
@@ -15,6 +15,31 @@ from exact dependency manifests, specification files, the AnTT binary/version/
 source commit, and the AnTT report axiom projection. Expression certification
 uses resolved-input wrappers that re-run typechecking. See
 `specs/authority-input.md`.
+
+## Proof-core certificate checker
+
+`specs/checker-soundness.md` defines the restricted closed-run checker:
+
+```text
+tCheckCertificateSound :
+  tCheckCertificate certificate = b-true → ProofCoreCertificateOK certificate
+
+tCheckCertificateComplete :
+  ProofCoreCertificateOK certificate → tCheckCertificate certificate = b-true
+
+tCheckCertificateCommittedSound :
+  tCheckCertificate (mk-proof-core-certificate commitment run) = b-true →
+  CommittedProofCoreSafety commitment ...
+
+tCheckCertificateCommittedComplete :
+  CommittedProofCoreSafety commitment ... →
+  tCheckCertificate (proofCoreCertificateOfCommitted certificate) = b-true
+```
+
+The checker validates inference, initial/current configurations, flattened
+events, every linked step, and tail linking. It covers only closed proof-core
+runs from `bInitial`; metadata, digests, effects, contracts, functions, modules,
+and Rust correspondence remain separate.
 
 ## ProgramCorrect
 

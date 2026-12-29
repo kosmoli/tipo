@@ -1,6 +1,6 @@
 # tipo
 
-M2.24 prototype for the tipo language: a minimal Scheme reader, Typed Core,
+M2.25 prototype for the tipo language: a minimal Scheme reader, Typed Core,
 explicit Ownership IR, cleanup coverage, untrusted certificate generation,
 independent derivation checking, closed-expression contracts, finite quantified
 function contracts, total ordered module contracts and module certificates,
@@ -19,7 +19,8 @@ a total fuel-indexed run recorder with successful-run reflection, inference
 completeness/none-rejection, complete done/stuck/limit run reflection, and an
 inductive proof-core failure relation with exact stuck-error reflection, and a
 conservative Effect IR with digest-bound certificates, and authoritative
-environment/input closure.
+environment/input closure, and a proved executable proof-core certificate
+checker.
 
 See `specs/`, `docs/adr/decisions.md`, and `docs/toolchain.md` for the frozen
 contract and reproducible verification setup.
@@ -27,5 +28,5 @@ contract and reproducible verification setup.
 Run the full verification with:
 
 ```sh
-ANTT_BIN=/path/to/antt ./scripts/verify_m2_24.sh
+ANTT_BIN=/path/to/antt ./scripts/verify_m2_25.sh
 ```

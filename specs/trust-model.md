@@ -1,6 +1,6 @@
-# M2.24 trust model
+# M2.25 trust model
 
-Trusted in M2.24:
+Trusted in M2.25:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -20,6 +20,8 @@ Implemented but not formally trusted:
 - the independent derivation checker and SHA-256 digest commitments;
 - authoritative dependency/specification/kernel/axiom bundle resolution;
 - resolved-input rechecking at expression certificate entry points;
+- the executable closed proof-core certificate checker and its bridge to
+  `CommittedProofCoreSafety`;
 - closed-expression contract parsing and satisfaction checking;
 - finite quantified function-contract parsing, witness enumeration, and checking;
 - total ordered module-contract parsing, binding, execution, and checking;
@@ -84,9 +86,11 @@ completeness. M2.23 adds conservative effect summaries and proves that every
 encoded `TSteps` run emits only events accounted for by its summary. M2.24
 removes placeholder environment defaults, resolves authority from real files
 and AnTT reports, and re-runs typechecking at expression certificate entry
-points. The Rust `proof_core` mirror is tested against an independent
-oracle, not directly verified. The M2.13 derivation, contract, erasure, AnTT
-facade, receipt-binding,
+points. M2.25 adds an executable linked-run certificate checker, proves its
+soundness and completeness against `ProofCoreCertificateOK`, and bridges
+acceptance to `CommittedProofCoreSafety`. The Rust `proof_core` mirror is tested
+against an independent oracle, not directly verified. The M2.13 derivation,
+contract, erasure, AnTT facade, receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,
 accounting-preservation, and raw-execution checks are executable and tested,
 but not proved. The Rust `proof_core` mirror, run recorder, and canonical

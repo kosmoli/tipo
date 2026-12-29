@@ -124,3 +124,5 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-118 | Expression and module certificates move to v2 and bind a domain-separated Effect IR digest through checking, AnTT binding, semantic safety, and erasure. |
 | ADR-119 | M2.24 keeps `Env` as the v2 commitment DTO but removes its default; production authority is resolved from exact dependency/specification files and the AnTT binary/report. |
 | ADR-120 | Expression certificate CLI entry points re-run typechecking from resolved input; typed-level APIs remain trusted-input helpers and erasure never recovers authority from the certificate. |
+| ADR-121 | M2.25 checks closed proof-core certificates through a linked `TRunRecord`, with explicit inference, endpoint, flattened-event, per-step, and tail-link gates. |
+| ADR-122 | The AnTT certificate checker is proved sound and complete against `ProofCoreCertificateOK` and bridged to `CommittedProofCoreSafety`; Rust serde, metadata, effects, contracts, functions, and modules remain outside that theorem. |

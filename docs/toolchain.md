@@ -1,4 +1,4 @@
-# M2.24 toolchain and reproducibility
+# M2.25 toolchain and reproducibility
 
 ## Pinned inputs
 
@@ -10,7 +10,7 @@
 
 ## Build
 
-The M2.24 checker was built with:
+The M2.25 checker was built with:
 
 ```sh
 CARGO_PROFILE_RELEASE_LTO=false \
@@ -26,7 +26,7 @@ the `antt` binary showed `-C overflow-checks=on`.
 Put `antt` on `PATH`, or set `ANTT_BIN` explicitly:
 
 ```sh
-ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_24.sh
+ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_25.sh
 ```
 
 Resolve and print the authoritative environment bundle with:
@@ -72,6 +72,10 @@ antt type --no-cache Lib.antt tStepFailsUnsupported
 antt type --no-cache Lib.antt tStepsEffectSafe
 antt type --no-cache Lib.antt tClosedRunEffectSafe
 antt type --no-cache Lib.antt effectCommitmentSound
+antt type --no-cache Lib.antt tCheckCertificateSound
+antt type --no-cache Lib.antt tCheckCertificateComplete
+antt type --no-cache Lib.antt tCheckCertificateCommittedSound
+antt type --no-cache Lib.antt tCheckCertificateCommittedComplete
 
 Canonical artifact commands:
 
