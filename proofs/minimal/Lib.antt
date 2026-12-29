@@ -13658,12 +13658,1399 @@ unfolding rCheckReceipt rClaimGateB rClaimEqB rCanonicalClaim rReceiptClaim
   tNatEqB tNatListEqB tLoansEqB tLoanEqB
 m227WrongExprRefl = Prim.refl
 
+-- M2.28 first-order unary function semantics.
+data FType : Type 0 where
+  ft-unit : FType
+  ft-bool : FType
+  ft-int : FType
+  ft-handle : FType
+  ft-arrow : FType → FType → FType
+
+data FBaseType : FType → Type 0 where
+  fb-unit : FBaseType ft-unit
+  fb-bool : FBaseType ft-bool
+  fb-int : FBaseType ft-int
+  fb-handle : FBaseType ft-handle
+
+data FExpr : Type 0 where
+  f-unit : FExpr
+  f-bool : BBool → FExpr
+  f-int : Nat → FExpr
+  f-new : FExpr
+  f-var : Nat → FExpr
+  f-let : FType → FExpr → FExpr → FExpr
+  f-if : FExpr → FExpr → FExpr → FExpr
+  f-move : Nat → FExpr
+  f-delete : Nat → FExpr
+  f-lambda : FType → FType → FExpr → FExpr
+  f-apply : FExpr → FExpr → FExpr
+
+data FValue : Type 0 where
+  fv-unit : FValue
+  fv-bool : BBool → FValue
+  fv-int : Nat → FValue
+  fv-handle : Nat → FValue
+  fv-function : FType → FType → FExpr → FValue
+
+data FBinding : Type 0 where
+  fbind-unit : FBinding
+  fbind-bool : FBinding
+  fbind-int : FBinding
+  fbind-owned : FBinding
+  fbind-moved : FBinding
+  fbind-deleted : FBinding
+  fbind-function : FType → FType → FBinding
+
+data FSlot : Type 0 where
+  fs-unit : FSlot
+  fs-bool : BBool → FSlot
+  fs-int : Nat → FSlot
+  fs-owned : Nat → FSlot
+  fs-moved : Nat → FSlot
+  fs-deleted : Nat → FSlot
+  fs-function : FType → FType → FExpr → FSlot
+
+abbrev FAt : (A : Type 0) → Nat → List A → A → Type 0
+FAt A = TAt A
+
+f-at-zero : {x : FSlot} {xs : List FSlot} → FAt FSlot zero (cons x xs) x
+f-at-zero = t-at-zero
+
+f-at-suc :
+  {index : Nat} {x y : FSlot} {xs : List FSlot} →
+  FAt FSlot index xs x → FAt FSlot (suc index) (cons y xs) x
+f-at-suc at = t-at-suc at
+
+fBindingType : FBinding → FType
+fBindingType fbind-unit = ft-unit
+fBindingType fbind-bool = ft-bool
+fBindingType fbind-int = ft-int
+fBindingType fbind-owned = ft-handle
+fBindingType fbind-moved = ft-handle
+fBindingType fbind-deleted = ft-handle
+fBindingType (fbind-function arg res) = ft-arrow arg res
+
+fSlotBinding : FSlot → FBinding
+fSlotBinding fs-unit = fbind-unit
+fSlotBinding (fs-bool _) = fbind-bool
+fSlotBinding (fs-int _) = fbind-int
+fSlotBinding (fs-owned _) = fbind-owned
+fSlotBinding (fs-moved _) = fbind-moved
+fSlotBinding (fs-deleted _) = fbind-deleted
+fSlotBinding (fs-function arg res body) = fbind-function arg res
+
+fBindings : List FSlot → List FBinding
+fBindings nil = nil
+fBindings (cons slot rest) = cons (fSlotBinding slot) (fBindings rest)
+
+fBaseBinding : {ty : FType} → FBaseType ty → FBinding
+fBaseBinding fb-unit = fbind-unit
+fBaseBinding fb-bool = fbind-bool
+fBaseBinding fb-int = fbind-int
+fBaseBinding fb-handle = fbind-owned
+
+fBaseTypeB : FType → BBool
+fBaseTypeB ft-unit = b-true
+fBaseTypeB ft-bool = b-true
+fBaseTypeB ft-int = b-true
+fBaseTypeB ft-handle = b-true
+fBaseTypeB (ft-arrow _ _) = b-false
+
+fTypeEqB : FType → FType → BBool
+fTypeEqB ft-unit ft-unit = b-true
+fTypeEqB ft-unit ft-bool = b-false
+fTypeEqB ft-unit ft-int = b-false
+fTypeEqB ft-unit ft-handle = b-false
+fTypeEqB ft-unit (ft-arrow _ _) = b-false
+fTypeEqB ft-bool ft-unit = b-false
+fTypeEqB ft-bool ft-bool = b-true
+fTypeEqB ft-bool ft-int = b-false
+fTypeEqB ft-bool ft-handle = b-false
+fTypeEqB ft-bool (ft-arrow _ _) = b-false
+fTypeEqB ft-int ft-unit = b-false
+fTypeEqB ft-int ft-bool = b-false
+fTypeEqB ft-int ft-int = b-true
+fTypeEqB ft-int ft-handle = b-false
+fTypeEqB ft-int (ft-arrow _ _) = b-false
+fTypeEqB ft-handle ft-unit = b-false
+fTypeEqB ft-handle ft-bool = b-false
+fTypeEqB ft-handle ft-int = b-false
+fTypeEqB ft-handle ft-handle = b-true
+fTypeEqB ft-handle (ft-arrow _ _) = b-false
+fTypeEqB (ft-arrow _ _) ft-unit = b-false
+fTypeEqB (ft-arrow _ _) ft-bool = b-false
+fTypeEqB (ft-arrow _ _) ft-int = b-false
+fTypeEqB (ft-arrow _ _) ft-handle = b-false
+fTypeEqB (ft-arrow arg1 res1) (ft-arrow arg2 res2) =
+  tAndB (fTypeEqB arg1 arg2) (fTypeEqB res1 res2)
+
+data FReadableBinding : FBinding → Type 0 where
+  f-readable-unit : FReadableBinding fbind-unit
+  f-readable-bool : FReadableBinding fbind-bool
+  f-readable-int : FReadableBinding fbind-int
+  f-readable-owned : FReadableBinding fbind-owned
+  f-readable-function :
+    {arg res : FType} → FReadableBinding (fbind-function arg res)
+
+data FLetBinding : FType → FBinding → Type 0 where
+  f-let-binding-unit : FLetBinding ft-unit fbind-unit
+  f-let-binding-bool : FLetBinding ft-bool fbind-bool
+  f-let-binding-int : FLetBinding ft-int fbind-int
+  f-let-binding-handle : FLetBinding ft-handle fbind-owned
+  f-let-binding-function :
+    {arg res : FType} → FBaseType arg → FBaseType res →
+    FLetBinding (ft-arrow arg res) (fbind-function arg res)
+
+data FArgumentUse : FType → FExpr → Type 0 where
+  f-argument-unit : {expr : FExpr} → FArgumentUse ft-unit expr
+  f-argument-bool : {expr : FExpr} → FArgumentUse ft-bool expr
+  f-argument-int : {expr : FExpr} → FArgumentUse ft-int expr
+  f-argument-handle-new : FArgumentUse ft-handle f-new
+  f-argument-handle-move : {index : Nat} → FArgumentUse ft-handle (f-move index)
+
+fArgumentUseB : FType → FExpr → BBool
+fArgumentUseB ft-unit expr = b-true
+fArgumentUseB ft-bool expr = b-true
+fArgumentUseB ft-int expr = b-true
+fArgumentUseB ft-handle f-new = b-true
+fArgumentUseB ft-handle (f-move index) = b-true
+fArgumentUseB ft-handle expr = b-false
+fArgumentUseB (ft-arrow _ _) expr = b-false
+
+data FHasType : List FBinding → FExpr → FType → Type 0 where
+  fth-unit : {ctx : List FBinding} → FHasType ctx f-unit ft-unit
+  fth-bool : {ctx : List FBinding} {value : BBool} →
+    FHasType ctx (f-bool value) ft-bool
+  fth-int : {ctx : List FBinding} {value : Nat} →
+    FHasType ctx (f-int value) ft-int
+  fth-new : {ctx : List FBinding} → FHasType ctx f-new ft-handle
+  fth-var : {ctx : List FBinding} {index : Nat} {binding : FBinding} →
+    FAt FBinding index ctx binding → FReadableBinding binding →
+    FHasType ctx (f-var index) (fBindingType binding)
+  fth-let : {ctx : List FBinding} {ty out : FType}
+    {value body : FExpr} {binding : FBinding} →
+    FHasType ctx value ty → FLetBinding ty binding →
+    FHasType (cons binding ctx) body out → FHasType ctx (f-let ty value body) out
+  fth-if : {ctx : List FBinding} {out : FType}
+    {cond thenExpr elseExpr : FExpr} →
+    FHasType ctx cond ft-bool → FHasType ctx thenExpr out →
+    FHasType ctx elseExpr out → FHasType ctx (f-if cond thenExpr elseExpr) out
+  fth-move : {ctx : List FBinding} {index : Nat} →
+    FAt FBinding index ctx fbind-owned → FHasType ctx (f-move index) ft-handle
+  fth-delete : {ctx : List FBinding} {index : Nat} →
+    FAt FBinding index ctx fbind-owned → FHasType ctx (f-delete index) ft-unit
+  fth-lambda : {ctx : List FBinding} {arg res : FType} {body : FExpr} →
+    (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
+    FHasType (cons (fBaseBinding baseArg) nil) body res →
+    FHasType ctx (f-lambda arg res body) (ft-arrow arg res)
+  fth-apply : {ctx : List FBinding} {arg res : FType}
+    {func argument : FExpr} →
+    FHasType ctx func (ft-arrow arg res) → FHasType ctx argument arg →
+    FArgumentUse arg argument → FHasType ctx (f-apply func argument) res
+
+data FValueHasType : FValue → FType → Type 0 where
+  fvht-unit : FValueHasType fv-unit ft-unit
+  fvht-bool : {value : BBool} → FValueHasType (fv-bool value) ft-bool
+  fvht-int : {value : Nat} → FValueHasType (fv-int value) ft-int
+  fvht-handle : {id : Nat} → FValueHasType (fv-handle id) ft-handle
+  fvht-function : {arg res : FType} {body : FExpr} →
+    (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
+    FHasType (cons (fBaseBinding baseArg) nil) body res →
+    FValueHasType (fv-function arg res body) (ft-arrow arg res)
+
+data FValueSlot : FValue → FBinding → FSlot → Type 0 where
+  fvs-unit : FValueSlot fv-unit fbind-unit fs-unit
+  fvs-bool : {value : BBool} → FValueSlot (fv-bool value) fbind-bool (fs-bool value)
+  fvs-int : {value : Nat} → FValueSlot (fv-int value) fbind-int (fs-int value)
+  fvs-handle : {id : Nat} → FValueSlot (fv-handle id) fbind-owned (fs-owned id)
+  fvs-function : {arg res : FType} {body : FExpr} →
+    (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
+    FHasType (cons (fBaseBinding baseArg) nil) body res →
+    FValueSlot (fv-function arg res body) (fbind-function arg res)
+      (fs-function arg res body)
+
+data FSlotValue : FSlot → FValue → Type 0 where
+  fsv-unit : FSlotValue fs-unit fv-unit
+  fsv-bool : {value : BBool} → FSlotValue (fs-bool value) (fv-bool value)
+  fsv-int : {value : Nat} → FSlotValue (fs-int value) (fv-int value)
+  fsv-handle : {id : Nat} → FSlotValue (fs-owned id) (fv-handle id)
+  fsv-function : {arg res : FType} {body : FExpr} →
+    (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
+    FHasType (cons (fBaseBinding baseArg) nil) body res →
+    FSlotValue (fs-function arg res body) (fv-function arg res body)
+
+fValueType : FValue → FType
+fValueType fv-unit = ft-unit
+fValueType (fv-bool _) = ft-bool
+fValueType (fv-int _) = ft-int
+fValueType (fv-handle _) = ft-handle
+fValueType (fv-function arg res body) = ft-arrow arg res
+
+fBindingAt : Nat → List FBinding → TOption FBinding
+fBindingAt zero (cons binding rest) = to-some binding
+fBindingAt (suc index) (cons binding rest) = fBindingAt index rest
+fBindingAt index nil = to-none
+
+fReadableB : FBinding → BBool
+fReadableB fbind-unit = b-true
+fReadableB fbind-bool = b-true
+fReadableB fbind-int = b-true
+fReadableB fbind-owned = b-true
+fReadableB fbind-moved = b-false
+fReadableB fbind-deleted = b-false
+fReadableB (fbind-function _ _) = b-true
+
+fOwnedB : FBinding → BBool
+fOwnedB fbind-owned = b-true
+fOwnedB fbind-unit = b-false
+fOwnedB fbind-bool = b-false
+fOwnedB fbind-int = b-false
+fOwnedB fbind-moved = b-false
+fOwnedB fbind-deleted = b-false
+fOwnedB (fbind-function _ _) = b-false
+
+fBaseBindingF : FType → TOption FBinding
+fBaseBindingF ft-unit = to-some fbind-unit
+fBaseBindingF ft-bool = to-some fbind-bool
+fBaseBindingF ft-int = to-some fbind-int
+fBaseBindingF ft-handle = to-some fbind-owned
+fBaseBindingF (ft-arrow _ _) = to-none
+
+fApplyResult : FType → FType → TOption FType
+fApplyResult (ft-arrow arg res) found =
+  tBBoolElim (fTypeEqB found arg) (to-some res) to-none
+fApplyResult ft-unit found = to-none
+fApplyResult ft-bool found = to-none
+fApplyResult ft-int found = to-none
+fApplyResult ft-handle found = to-none
+
+fLetBindingF : FType → TOption FBinding
+fLetBindingF ft-unit = to-some fbind-unit
+fLetBindingF ft-bool = to-some fbind-bool
+fLetBindingF ft-int = to-some fbind-int
+fLetBindingF ft-handle = to-some fbind-owned
+fLetBindingF (ft-arrow arg res) =
+  tBBoolElim (tAndB (fBaseTypeB arg) (fBaseTypeB res))
+    (to-some (fbind-function arg res)) to-none
+
+fApplyArgumentUseB : FType → FExpr → BBool
+fApplyArgumentUseB (ft-arrow arg res) argument = fArgumentUseB arg argument
+fApplyArgumentUseB ft-unit argument = b-false
+fApplyArgumentUseB ft-bool argument = b-false
+fApplyArgumentUseB ft-int argument = b-false
+fApplyArgumentUseB ft-handle argument = b-false
+
+fInfer : List FBinding → FExpr → TOption FType
+fInfer ctx f-unit = to-some ft-unit
+fInfer ctx (f-bool value) = to-some ft-bool
+fInfer ctx (f-int value) = to-some ft-int
+fInfer ctx f-new = to-some ft-handle
+fInfer ctx (f-var index) =
+  tOptionBind (fBindingAt index ctx)
+    (λ binding. tBBoolElim (fReadableB binding)
+      (to-some (fBindingType binding)) to-none)
+fInfer ctx (f-let ty value body) =
+  tOptionBind (fInfer ctx value)
+    (λ found. tBBoolElim (fTypeEqB found ty)
+      (tOptionBind (fLetBindingF ty) (λ binding. fInfer (cons binding ctx) body))
+      to-none)
+fInfer ctx (f-if cond thenExpr elseExpr) =
+  tOptionBind (fInfer ctx cond)
+    (λ condType. tBBoolElim (fTypeEqB condType ft-bool)
+      (tOptionBind (fInfer ctx thenExpr)
+        (λ thenType. tOptionBind (fInfer ctx elseExpr)
+          (λ elseType. tBBoolElim (fTypeEqB thenType elseType)
+            (to-some thenType) to-none)))
+      to-none)
+fInfer ctx (f-move index) =
+  tOptionBind (fBindingAt index ctx)
+    (λ binding. tBBoolElim (fOwnedB binding) (to-some ft-handle) to-none)
+fInfer ctx (f-delete index) =
+  tOptionBind (fBindingAt index ctx)
+    (λ binding. tBBoolElim (fOwnedB binding) (to-some ft-unit) to-none)
+fInfer ctx (f-lambda arg res body) =
+  tBBoolElim (tAndB (fBaseTypeB arg) (fBaseTypeB res))
+    (tOptionBind (fBaseBindingF arg)
+      (λ binding. tOptionBind (fInfer (cons binding nil) body)
+        (λ found. tBBoolElim (fTypeEqB found res)
+          (to-some (ft-arrow arg res)) to-none)))
+    to-none
+fInfer ctx (f-apply func argument) =
+  tOptionBind (fInfer ctx func)
+    (λ funcType. tOptionBind (fInfer ctx argument)
+      (λ found. tBBoolElim (fApplyArgumentUseB funcType argument)
+        (fApplyResult funcType found) to-none))
+
+fSetAt : (A : Type 0) → Nat → A → List A → List A
+fSetAt A zero value (cons _ rest) = cons value rest
+fSetAt A (suc index) value (cons head rest) =
+  cons head (fSetAt A index value rest)
+fSetAt A zero value nil = nil
+fSetAt A (suc index) value nil = nil
+
+data FDiscardValue : FValue → BState → List BEvent → BState → Type 0 where
+  f-discard-unit : {state : BState} → FDiscardValue fv-unit state nil state
+  f-discard-bool : {value : BBool} {state : BState} →
+    FDiscardValue (fv-bool value) state nil state
+  f-discard-int : {value : Nat} {state : BState} →
+    FDiscardValue (fv-int value) state nil state
+  f-discard-function : {arg res : FType} {body : FExpr} {state : BState} →
+    FDiscardValue (fv-function arg res body) state nil state
+  f-discard-handle : {id : Nat} {state : BState} →
+    BLive id state → NoActiveLoan id state.active →
+    FDiscardValue (fv-handle id) state
+      (cons (resource-event (ev-drop id)) nil)
+      (record state { deleted = cons id state.deleted })
+
+data FDifferent : Nat → FValue → Type 0 where
+  f-different-unit : {id : Nat} → FDifferent id fv-unit
+  f-different-bool : {id : Nat} {value : BBool} → FDifferent id (fv-bool value)
+  f-different-int : {id : Nat} {value : Nat} → FDifferent id (fv-int value)
+  f-different-function :
+    {id : Nat} {arg res : FType} {body : FExpr} →
+    FDifferent id (fv-function arg res body)
+  f-different-handle : {id other : Nat} →
+    (NatEq other id → ⊥) → FDifferent id (fv-handle other)
+
+data FLetClean : FSlot → FValue → BState → List BEvent → BState → Type 0 where
+  flc-unit : {value : FValue} {state : BState} →
+    FLetClean fs-unit value state nil state
+  flc-bool : {value : FValue} {literal : BBool} {state : BState} →
+    FLetClean (fs-bool literal) value state nil state
+  flc-int : {value : FValue} {literal : Nat} {state : BState} →
+    FLetClean (fs-int literal) value state nil state
+  flc-function : {arg res : FType} {body : FExpr} {value : FValue}
+    {state : BState} →
+    FLetClean (fs-function arg res body) value state nil state
+  flc-moved : {id : Nat} {value : FValue} {state : BState} →
+    FLetClean (fs-moved id) value state nil state
+  flc-deleted : {id : Nat} {value : FValue} {state : BState} →
+    FLetClean (fs-deleted id) value state nil state
+  flc-keep : {id : Nat} {state : BState} →
+    FLetClean (fs-owned id) (fv-handle id) state nil state
+  flc-drop : {id : Nat} {value : FValue} {state : BState} →
+    FDifferent id value → BLive id state → NoActiveLoan id state.active →
+    FLetClean (fs-owned id) value state
+      (cons (resource-event (ev-drop id)) nil)
+      (record state { deleted = cons id state.deleted })
+
+data FEval :
+  List FBinding → List FSlot → FExpr → BState → List BEvent →
+  List FSlot → FValue → BState → Type 0 where
+  fe-unit : {bindings : List FBinding} {ctx : List FSlot} {state : BState} →
+    FEval bindings ctx f-unit state nil ctx fv-unit state
+  fe-bool : {bindings : List FBinding} {ctx : List FSlot} {value : BBool}
+    {state : BState} →
+    FEval bindings ctx (f-bool value) state nil ctx (fv-bool value) state
+  fe-int : {bindings : List FBinding} {ctx : List FSlot} {value : Nat}
+    {state : BState} →
+    FEval bindings ctx (f-int value) state nil ctx (fv-int value) state
+  fe-new : {bindings : List FBinding} {ctx : List FSlot} {state : BState} →
+    NotMem state.nextId state.allocated → NotMem state.nextId state.deleted →
+    FEval bindings ctx f-new state
+      (cons (resource-event (ev-allocate state.nextId)) nil)
+      ctx (fv-handle state.nextId)
+      (record state {
+        nextId = suc state.nextId;
+        allocated = cons state.nextId state.allocated;
+      })
+  fe-var : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index : Nat} {slot : FSlot} {value : FValue} →
+    FAt FSlot index ctx slot → FSlotValue slot value →
+    FEval bindings ctx (f-var index) state nil ctx value state
+  fe-let : {bindings : List FBinding} {ctx : List FSlot} {ty out : FType}
+    {valueExpr body : FExpr} {state mid sf final : BState}
+    {first second cleanup : List BEvent} {ctx1 : List FSlot}
+    {value result : FValue} {binding : FBinding} {slot cleanedSlot : FSlot} →
+    FEval bindings ctx valueExpr state first ctx1 value mid →
+    FLetBinding ty binding → FValueSlot value binding slot →
+    FEval (cons binding bindings) (cons slot ctx1) body mid second
+      (cons cleanedSlot ctx1) result sf →
+    FLetClean cleanedSlot result sf cleanup final →
+    FEval bindings ctx (f-let ty valueExpr body) state
+      (append BEvent first (append BEvent second cleanup)) ctx1 result final
+  fe-if-true : {bindings : List FBinding} {ctx : List FSlot}
+    {cond thenExpr elseExpr : FExpr} {state mid final : BState}
+    {first second : List BEvent} {ctx1 ctx2 : List FSlot} {result : FValue} →
+    FEval bindings ctx cond state first ctx1 (fv-bool b-true) mid →
+    FEval bindings ctx1 thenExpr mid second ctx2 result final →
+    FEval bindings ctx (f-if cond thenExpr elseExpr) state
+      (append BEvent first second) ctx2 result final
+  fe-if-false : {bindings : List FBinding} {ctx : List FSlot}
+    {cond thenExpr elseExpr : FExpr} {state mid final : BState}
+    {first second : List BEvent} {ctx1 ctx2 : List FSlot} {result : FValue} →
+    FEval bindings ctx cond state first ctx1 (fv-bool b-false) mid →
+    FEval bindings ctx1 elseExpr mid second ctx2 result final →
+    FEval bindings ctx (f-if cond thenExpr elseExpr) state
+      (append BEvent first second) ctx2 result final
+  fe-move : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index id : Nat} →
+    FAt FSlot index ctx (fs-owned id) → BLive id state →
+    FEval bindings ctx (f-move index) state nil
+      (fSetAt FSlot index (fs-moved id) ctx) (fv-handle id) state
+  fe-delete : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {index id : Nat} →
+    FAt FSlot index ctx (fs-owned id) → BLive id state →
+    NoActiveLoan id state.active →
+    FEval bindings ctx (f-delete index) state
+      (cons (resource-event (ev-delete id)) nil)
+      (fSetAt FSlot index (fs-deleted id) ctx) fv-unit
+      (record state { deleted = cons id state.deleted })
+  fe-lambda : {bindings : List FBinding} {ctx : List FSlot}
+    {arg res : FType} {body : FExpr} {state : BState} →
+    FEval bindings ctx (f-lambda arg res body) state nil ctx
+      (fv-function arg res body) state
+  fe-apply : {bindings : List FBinding} {ctx ctx1 ctx2 : List FSlot}
+    {func argument body : FExpr} {arg res declaredResult : FType}
+    {state mid argState bodyState final : BState}
+    {first second third cleanup : List BEvent}
+    {argumentValue result : FValue} {binding : FBinding}
+    {slot cleanedSlot : FSlot} →
+    (baseArg : FBaseType arg) →
+    FEval bindings ctx func state first ctx1 (fv-function arg res body) mid →
+    FEval bindings ctx1 argument mid second ctx2 argumentValue argState →
+    FHasType (cons (fBaseBinding baseArg) nil) body res →
+    Id FType res declaredResult →
+    FHasType bindings func (ft-arrow arg declaredResult) →
+    FValueHasType argumentValue arg → FLetBinding arg binding →
+    FValueSlot argumentValue binding slot →
+    FEval (cons (fBaseBinding baseArg) nil) (cons slot nil) body argState third
+      (cons cleanedSlot nil) result bodyState →
+    FLetClean cleanedSlot result bodyState cleanup final →
+    FEval bindings ctx (f-apply func argument) state
+      (append BEvent first (append BEvent second (append BEvent third cleanup)))
+      ctx2 result final
+
+data FCtxMatches : List FBinding → List FSlot → Type 0 where
+  fcm-nil : FCtxMatches nil nil
+  fcm-unit : {bindings : List FBinding} {ctx : List FSlot} →
+    FCtxMatches bindings ctx → FCtxMatches (cons fbind-unit bindings) (cons fs-unit ctx)
+  fcm-bool : {value : BBool} {bindings : List FBinding} {ctx : List FSlot} →
+    FCtxMatches bindings ctx → FCtxMatches (cons fbind-bool bindings) (cons (fs-bool value) ctx)
+  fcm-int : {value : Nat} {bindings : List FBinding} {ctx : List FSlot} →
+    FCtxMatches bindings ctx → FCtxMatches (cons fbind-int bindings) (cons (fs-int value) ctx)
+  fcm-owned : {bindings : List FBinding} {ctx : List FSlot} {id : Nat} →
+    FCtxMatches bindings ctx → FCtxMatches (cons fbind-owned bindings) (cons (fs-owned id) ctx)
+  fcm-moved : {bindings : List FBinding} {ctx : List FSlot} {id : Nat} →
+    FCtxMatches bindings ctx → FCtxMatches (cons fbind-owned bindings) (cons (fs-moved id) ctx)
+  fcm-deleted : {bindings : List FBinding} {ctx : List FSlot} {id : Nat} →
+    FCtxMatches bindings ctx → FCtxMatches (cons fbind-owned bindings) (cons (fs-deleted id) ctx)
+  fcm-function : {bindings : List FBinding} {ctx : List FSlot}
+    {arg res : FType} {body : FExpr} →
+    FCtxMatches bindings ctx →
+    FCtxMatches (cons (fbind-function arg res) bindings) (cons (fs-function arg res body) ctx)
+
+data FCtxConsistent : List FSlot → BState → Type 0 where
+  fcc-nil : {state : BState} → FCtxConsistent nil state
+  fcc-unit : {ctx : List FSlot} {state : BState} →
+    FCtxConsistent ctx state → FCtxConsistent (cons fs-unit ctx) state
+  fcc-bool : {value : BBool} {ctx : List FSlot} {state : BState} →
+    FCtxConsistent ctx state → FCtxConsistent (cons (fs-bool value) ctx) state
+  fcc-int : {value : Nat} {ctx : List FSlot} {state : BState} →
+    FCtxConsistent ctx state → FCtxConsistent (cons (fs-int value) ctx) state
+  fcc-owned : {id : Nat} {ctx : List FSlot} {state : BState} →
+    BLive id state → NoActiveLoan id state.active → FCtxConsistent ctx state →
+    FCtxConsistent (cons (fs-owned id) ctx) state
+  fcc-moved : {id : Nat} {ctx : List FSlot} {state : BState} →
+    Mem id state.allocated → FCtxConsistent ctx state →
+    FCtxConsistent (cons (fs-moved id) ctx) state
+  fcc-deleted : {id : Nat} {ctx : List FSlot} {state : BState} →
+    Mem id state.deleted → FCtxConsistent ctx state →
+    FCtxConsistent (cons (fs-deleted id) ctx) state
+  fcc-function : {arg res : FType} {body : FExpr} {ctx : List FSlot}
+    {state : BState} →
+    FValueHasType (fv-function arg res body) (ft-arrow arg res) →
+    FCtxConsistent ctx state → FCtxConsistent (cons (fs-function arg res body) ctx) state
+
+data FValueLive : FValue → BState → Type 0 where
+  flv-unit : {state : BState} → FValueLive fv-unit state
+  flv-bool : {value : BBool} {state : BState} → FValueLive (fv-bool value) state
+  flv-int : {value : Nat} {state : BState} → FValueLive (fv-int value) state
+  flv-function : {arg res : FType} {body : FExpr} {state : BState} →
+    FValueLive (fv-function arg res body) state
+  flv-handle : {id : Nat} {state : BState} → BLive id state →
+    FValueLive (fv-handle id) state
+
+fSlotValueReadable :
+  {slot : FSlot} {value : FValue} →
+  FSlotValue slot value → FReadableBinding (fSlotBinding slot)
+unfolding fSlotBinding
+fSlotValueReadable fsv-unit = f-readable-unit
+fSlotValueReadable fsv-bool = f-readable-bool
+fSlotValueReadable fsv-int = f-readable-int
+fSlotValueReadable fsv-handle = f-readable-owned
+fSlotValueReadable (fsv-function baseArg baseRes bodyTyped) = f-readable-function
+
+fCtxMatchesAtValue :
+  {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+  {slot : FSlot} {value : FValue} →
+  FCtxMatches bindings ctx → FAt FSlot index ctx slot → FSlotValue slot value →
+  FAt FBinding index bindings (fSlotBinding slot)
+unfolding fSlotBinding
+fCtxMatchesAtValue fcm-nil at slotValue = elim at [ ]
+fCtxMatchesAtValue (fcm-unit rest) t-at-zero fsv-unit = t-at-zero
+fCtxMatchesAtValue (fcm-bool rest) t-at-zero fsv-bool = t-at-zero
+fCtxMatchesAtValue (fcm-int rest) t-at-zero fsv-int = t-at-zero
+fCtxMatchesAtValue (fcm-owned rest) t-at-zero fsv-handle = t-at-zero
+fCtxMatchesAtValue (fcm-moved rest) t-at-zero slotValue = elim slotValue [ ]
+fCtxMatchesAtValue (fcm-deleted rest) t-at-zero slotValue = elim slotValue [ ]
+fCtxMatchesAtValue (fcm-function rest) t-at-zero
+  (fsv-function baseArg baseRes bodyTyped) = t-at-zero
+fCtxMatchesAtValue (fcm-unit rest) (t-at-suc at) slotValue =
+  t-at-suc (fCtxMatchesAtValue rest at slotValue)
+fCtxMatchesAtValue (fcm-bool rest) (t-at-suc at) slotValue =
+  t-at-suc (fCtxMatchesAtValue rest at slotValue)
+fCtxMatchesAtValue (fcm-int rest) (t-at-suc at) slotValue =
+  t-at-suc (fCtxMatchesAtValue rest at slotValue)
+fCtxMatchesAtValue (fcm-owned rest) (t-at-suc at) slotValue =
+  t-at-suc (fCtxMatchesAtValue rest at slotValue)
+fCtxMatchesAtValue (fcm-moved rest) (t-at-suc at) slotValue =
+  t-at-suc (fCtxMatchesAtValue rest at slotValue)
+fCtxMatchesAtValue (fcm-deleted rest) (t-at-suc at) slotValue =
+  t-at-suc (fCtxMatchesAtValue rest at slotValue)
+fCtxMatchesAtValue (fcm-function rest) (t-at-suc at) slotValue =
+  t-at-suc (fCtxMatchesAtValue rest at slotValue)
+
+fCtxMatchesCons :
+  {bindings : List FBinding} {ctx : List FSlot} {ty : FType}
+  {binding : FBinding} {slot : FSlot} {value : FValue} →
+  FCtxMatches bindings ctx → FLetBinding ty binding → FValueSlot value binding slot →
+  FCtxMatches (cons binding bindings) (cons slot ctx)
+fCtxMatchesCons rest f-let-binding-unit fvs-unit = fcm-unit rest
+fCtxMatchesCons rest f-let-binding-bool fvs-bool = fcm-bool rest
+fCtxMatchesCons rest f-let-binding-int fvs-int = fcm-int rest
+fCtxMatchesCons rest f-let-binding-handle fvs-handle = fcm-owned rest
+fCtxMatchesCons rest (f-let-binding-function baseArg baseRes)
+  (fvs-function _ _ bodyTyped) = fcm-function rest
+
+fCtxMatchesTail :
+  {binding : FBinding} {slot : FSlot} {bindings : List FBinding}
+  {ctx : List FSlot} →
+  FCtxMatches (cons binding bindings) (cons slot ctx) → FCtxMatches bindings ctx
+fCtxMatchesTail (fcm-unit rest) = rest
+fCtxMatchesTail (fcm-bool rest) = rest
+fCtxMatchesTail (fcm-int rest) = rest
+fCtxMatchesTail (fcm-owned rest) = rest
+fCtxMatchesTail (fcm-moved rest) = rest
+fCtxMatchesTail (fcm-deleted rest) = rest
+fCtxMatchesTail (fcm-function rest) = rest
+
+fCtxMatchesSetMoved :
+  {bindings : List FBinding} {ctx : List FSlot} {index id : Nat} →
+  FCtxMatches bindings ctx → FAt FSlot index ctx (fs-owned id) →
+  FCtxMatches bindings (fSetAt FSlot index (fs-moved id) ctx)
+unfolding fSetAt
+fCtxMatchesSetMoved fcm-nil at = elim at [ ]
+fCtxMatchesSetMoved (fcm-owned rest) t-at-zero = fcm-moved rest
+fCtxMatchesSetMoved (fcm-unit rest) (t-at-suc at) =
+  fcm-unit (fCtxMatchesSetMoved rest at)
+fCtxMatchesSetMoved (fcm-bool rest) (t-at-suc at) =
+  fcm-bool (fCtxMatchesSetMoved rest at)
+fCtxMatchesSetMoved (fcm-int rest) (t-at-suc at) =
+  fcm-int (fCtxMatchesSetMoved rest at)
+fCtxMatchesSetMoved (fcm-owned rest) (t-at-suc at) =
+  fcm-owned (fCtxMatchesSetMoved rest at)
+fCtxMatchesSetMoved (fcm-moved rest) (t-at-suc at) =
+  fcm-moved (fCtxMatchesSetMoved rest at)
+fCtxMatchesSetMoved (fcm-deleted rest) (t-at-suc at) =
+  fcm-deleted (fCtxMatchesSetMoved rest at)
+fCtxMatchesSetMoved (fcm-function rest) (t-at-suc at) =
+  fcm-function (fCtxMatchesSetMoved rest at)
+
+fCtxMatchesSetDeleted :
+  {bindings : List FBinding} {ctx : List FSlot} {index id : Nat} →
+  FCtxMatches bindings ctx → FAt FSlot index ctx (fs-owned id) →
+  FCtxMatches bindings (fSetAt FSlot index (fs-deleted id) ctx)
+unfolding fSetAt
+fCtxMatchesSetDeleted fcm-nil at = elim at [ ]
+fCtxMatchesSetDeleted (fcm-owned rest) t-at-zero = fcm-deleted rest
+fCtxMatchesSetDeleted (fcm-unit rest) (t-at-suc at) =
+  fcm-unit (fCtxMatchesSetDeleted rest at)
+fCtxMatchesSetDeleted (fcm-bool rest) (t-at-suc at) =
+  fcm-bool (fCtxMatchesSetDeleted rest at)
+fCtxMatchesSetDeleted (fcm-int rest) (t-at-suc at) =
+  fcm-int (fCtxMatchesSetDeleted rest at)
+fCtxMatchesSetDeleted (fcm-owned rest) (t-at-suc at) =
+  fcm-owned (fCtxMatchesSetDeleted rest at)
+fCtxMatchesSetDeleted (fcm-moved rest) (t-at-suc at) =
+  fcm-moved (fCtxMatchesSetDeleted rest at)
+fCtxMatchesSetDeleted (fcm-deleted rest) (t-at-suc at) =
+  fcm-deleted (fCtxMatchesSetDeleted rest at)
+fCtxMatchesSetDeleted (fcm-function rest) (t-at-suc at) =
+  fcm-function (fCtxMatchesSetDeleted rest at)
+
+fEvalPreservesMatches :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+  {state final : BState} {events : List BEvent} {value : FValue} →
+  FCtxMatches bindings ctx →
+  FEval bindings ctx expr state events ctx' value final →
+  FCtxMatches bindings ctx'
+fEvalPreservesMatches matches fe-unit = matches
+fEvalPreservesMatches matches fe-bool = matches
+fEvalPreservesMatches matches fe-int = matches
+fEvalPreservesMatches matches (fe-new notAllocated notDeleted) = matches
+fEvalPreservesMatches matches (fe-var at slotValue) = matches
+fEvalPreservesMatches matches
+  (fe-let valueEval letBinding valueSlot bodyEval clean) =
+  let valueMatches = fEvalPreservesMatches matches valueEval in
+  let bodyMatches = fEvalPreservesMatches
+    (fCtxMatchesCons valueMatches letBinding valueSlot) bodyEval in
+  fCtxMatchesTail bodyMatches
+fEvalPreservesMatches matches (fe-if-true condEval thenEval) =
+  fEvalPreservesMatches (fEvalPreservesMatches matches condEval) thenEval
+fEvalPreservesMatches matches (fe-if-false condEval elseEval) =
+  fEvalPreservesMatches (fEvalPreservesMatches matches condEval) elseEval
+fEvalPreservesMatches matches (fe-move at live) =
+  fCtxMatchesSetMoved matches at
+fEvalPreservesMatches matches (fe-delete at live noLoan) =
+  fCtxMatchesSetDeleted matches at
+fEvalPreservesMatches matches (fe-lambda) = matches
+fEvalPreservesMatches matches
+  (fe-apply baseArg funcEval argumentEval bodyTyped resultEq evalFuncTyped argumentType
+    letBinding valueSlot bodyEval clean) =
+  fEvalPreservesMatches (fEvalPreservesMatches matches funcEval) argumentEval
+
+fAtBindings :
+  {index : Nat} {ctx : List FSlot} {slot : FSlot} →
+  FAt FSlot index ctx slot →
+  FAt FBinding index (fBindings ctx) (fSlotBinding slot)
+unfolding fBindings
+fAtBindings t-at-zero = t-at-zero
+fAtBindings (t-at-suc at) = t-at-suc (fAtBindings at)
+
+fSlotValueHasType :
+  {slot : FSlot} {value : FValue} →
+  FSlotValue slot value → FValueHasType value (fBindingType (fSlotBinding slot))
+unfolding fSlotBinding fBindingType
+fSlotValueHasType fsv-unit = fvht-unit
+fSlotValueHasType fsv-bool = fvht-bool
+fSlotValueHasType fsv-int = fvht-int
+fSlotValueHasType fsv-handle = fvht-handle
+fSlotValueHasType (fsv-function baseArg baseRes bodyTyped) =
+  fvht-function baseArg baseRes bodyTyped
+
+fAtBindingSlotEq :
+  {index : Nat} {ctx : List FSlot} {binding : FBinding} {slot : FSlot} →
+  FAt FBinding index (fBindings ctx) binding →
+  FAt FSlot index ctx slot →
+  Id FBinding binding (fSlotBinding slot)
+unfolding fBindings
+fAtBindingSlotEq {ctx = nil} atBinding atSlot = elim atBinding [ ]
+fAtBindingSlotEq {index = zero} {ctx = cons slot rest} t-at-zero t-at-zero =
+  Prim.refl
+fAtBindingSlotEq {index = suc index} {ctx = cons slot rest}
+  (t-at-suc atBinding) (t-at-suc atSlot) =
+  fAtBindingSlotEq {ctx = rest} atBinding atSlot
+
+fBindingTypeRespect :
+  {first second : FBinding} →
+  Id FBinding first second → Id FType (fBindingType first) (fBindingType second)
+fBindingTypeRespect Prim.refl = Prim.refl
+
+fHasTypeValueRespect :
+  {first second : FType} {value : FValue} →
+  Id FType first second → FValueHasType value first → FValueHasType value second
+fHasTypeValueRespect Prim.refl typed = typed
+
+fLetBindingBaseEq :
+  {ty : FType} {binding : FBinding} →
+  (base : FBaseType ty) → FLetBinding ty binding →
+  Id FBinding binding (fBaseBinding base)
+unfolding fBaseBinding
+fLetBindingBaseEq fb-unit f-let-binding-unit = Prim.refl
+fLetBindingBaseEq fb-bool f-let-binding-bool = Prim.refl
+fLetBindingBaseEq fb-int f-let-binding-int = Prim.refl
+fLetBindingBaseEq fb-handle f-let-binding-handle = Prim.refl
+
+fCtxMatchesRespect :
+  {first second : List FBinding} {ctx : List FSlot} →
+  Id (List FBinding) first second → FCtxMatches first ctx → FCtxMatches second ctx
+fCtxMatchesRespect Prim.refl matches = matches
+
+fIdCong :
+  {A B : Type 0} {f : A → B} {first second : A} →
+  Id A first second → Id B (f first) (f second)
+fIdCong Prim.refl = Prim.refl
+
+fIdCong2 :
+  {A B C : Type 0} {f : A → B → C} {first1 second1 : A}
+  {first2 second2 : B} →
+  Id A first1 second1 → Id B first2 second2 →
+  Id C (f first1 first2) (f second1 second2)
+fIdCong2 Prim.refl Prim.refl = Prim.refl
+
+fAtUnique :
+  {A : Type 0} {index : Nat} {ctx : List A} {first second : A} →
+  FAt A index ctx first → FAt A index ctx second → Id A first second
+fAtUnique {ctx = nil} first second = elim first [ ]
+fAtUnique {index = zero} {ctx = cons head rest} t-at-zero t-at-zero = Prim.refl
+fAtUnique {index = suc index} {ctx = cons head rest}
+  (t-at-suc first) (t-at-suc second) = fAtUnique first second
+
+fLetBindingUnique :
+  {ty : FType} {first second : FBinding} →
+  FLetBinding ty first → FLetBinding ty second → Id FBinding first second
+fLetBindingUnique f-let-binding-unit f-let-binding-unit = Prim.refl
+fLetBindingUnique f-let-binding-bool f-let-binding-bool = Prim.refl
+fLetBindingUnique f-let-binding-int f-let-binding-int = Prim.refl
+fLetBindingUnique f-let-binding-handle f-let-binding-handle = Prim.refl
+fLetBindingUnique (f-let-binding-function baseArg1 baseRes1)
+  (f-let-binding-function baseArg2 baseRes2) = Prim.refl
+
+fHasTypeCtxRespect :
+  {first second : List FBinding} {expr : FExpr} {ty : FType} →
+  Id (List FBinding) first second → FHasType first expr ty → FHasType second expr ty
+fHasTypeCtxRespect Prim.refl typed = typed
+
+fArrowInj :
+  {arg res arg' res' : FType} →
+  Id FType (ft-arrow arg res) (ft-arrow arg' res') →
+  Id FType arg arg' × Id FType res res'
+fArrowInj Prim.refl = (Prim.refl, Prim.refl)
+
+fHasTypeUnique :
+  {ctx : List FBinding} {expr : FExpr} {first second : FType} →
+  FHasType ctx expr first → FHasType ctx expr second → Id FType first second
+fHasTypeUnique fth-unit fth-unit = Prim.refl
+fHasTypeUnique fth-bool fth-bool = Prim.refl
+fHasTypeUnique fth-int fth-int = Prim.refl
+fHasTypeUnique fth-new fth-new = Prim.refl
+fHasTypeUnique (fth-var at1 readable1) (fth-var at2 readable2) =
+  fBindingTypeRespect (fAtUnique at1 at2)
+fHasTypeUnique (fth-let value1 let1 body1) (fth-let value2 let2 body2) =
+  let bindingEq = fLetBindingUnique let1 let2 in
+  let body2' = fHasTypeCtxRespect
+    (fIdCong2 {f = cons} (idSym bindingEq) Prim.refl) body2 in
+  fHasTypeUnique body1 body2'
+fHasTypeUnique (fth-if cond1 then1 else1) (fth-if cond2 then2 else2) =
+  fHasTypeUnique then1 then2
+fHasTypeUnique (fth-move at1) (fth-move at2) = Prim.refl
+fHasTypeUnique (fth-delete at1) (fth-delete at2) = Prim.refl
+fHasTypeUnique (fth-lambda baseArg1 baseRes1 body1)
+  (fth-lambda baseArg2 baseRes2 body2) = Prim.refl
+fHasTypeUnique (fth-apply func1 arg1 use1) (fth-apply func2 arg2 use2) =
+  (fArrowInj (fHasTypeUnique func1 func2)).1
+
+fEvalTypeSound :
+  {bindings : List FBinding} {ctx : List FSlot} {expr : FExpr} {ty : FType}
+  {state final : BState} {events : List BEvent} {ctx' : List FSlot}
+  {value : FValue} →
+  FHasType bindings expr ty → FCtxMatches bindings ctx →
+  FEval bindings ctx expr state events ctx' value final →
+  FValueHasType value ty
+fEvalTypeSound fth-unit matches fe-unit = fvht-unit
+fEvalTypeSound fth-bool matches fe-bool = fvht-bool
+fEvalTypeSound fth-int matches fe-int = fvht-int
+fEvalTypeSound fth-new matches (fe-new notAllocated notDeleted) = fvht-handle
+fEvalTypeSound {bindings = bindings}
+  (fth-var {index = index} {binding = binding} at readable) matches
+  (fe-var {slot = slot} atSlot slotValue) =
+  let atBinding = fCtxMatchesAtValue matches atSlot slotValue in
+  fHasTypeValueRespect
+    (fBindingTypeRespect (idSym (fAtUnique at atBinding)))
+    (fSlotValueHasType slotValue)
+fEvalTypeSound (fth-let valueTyped letBinding bodyTyped) matches
+  (fe-let valueEval evalLetBinding valueSlot bodyEval clean) =
+  let valueMatches = fEvalPreservesMatches matches valueEval in
+  let bindingEq = fLetBindingUnique letBinding evalLetBinding in
+  let bodyTyped' = fHasTypeCtxRespect
+    (fIdCong2 {f = cons} bindingEq Prim.refl) bodyTyped in
+  fEvalTypeSound bodyTyped'
+    (fCtxMatchesCons valueMatches evalLetBinding valueSlot) bodyEval
+fEvalTypeSound (fth-if condTyped thenTyped elseTyped) matches
+  (fe-if-true condEval thenEval) =
+  fEvalTypeSound thenTyped
+    (fEvalPreservesMatches matches condEval) thenEval
+fEvalTypeSound (fth-if condTyped thenTyped elseTyped) matches
+  (fe-if-false condEval elseEval) =
+  fEvalTypeSound elseTyped
+    (fEvalPreservesMatches matches condEval) elseEval
+fEvalTypeSound (fth-move at) matches (fe-move atSlot live) = fvht-handle
+fEvalTypeSound (fth-delete at) matches (fe-delete atSlot live noLoan) = fvht-unit
+fEvalTypeSound (fth-lambda baseArg baseRes bodyTyped) matches fe-lambda =
+  fvht-function baseArg baseRes bodyTyped
+fEvalTypeSound {ty = res} (fth-apply funcTyped argumentTyped argumentUse) matches
+  (fe-apply baseArg funcEval argumentEval bodyTyped resultEq evalFuncTyped argumentType
+    letBinding valueSlot bodyEval clean) =
+  let staticFuncEq = fHasTypeUnique funcTyped evalFuncTyped in
+  let staticResultEq = (fArrowInj staticFuncEq).1 in
+  let bodyResultEq = idTrans resultEq (idSym staticResultEq) in
+  let consMatches = fCtxMatchesCons fcm-nil letBinding valueSlot in
+  let bindingEq = fLetBindingBaseEq baseArg letBinding in
+  let bodyMatches = fCtxMatchesRespect
+    (fIdCong2 {f = cons} bindingEq Prim.refl) consMatches in
+  fHasTypeValueRespect bodyResultEq
+    (fEvalTypeSound bodyTyped bodyMatches bodyEval)
+
+fArgumentUseBSound :
+  {ty : FType} {expr : FExpr} →
+  Id BBool (fArgumentUseB ty expr) b-true → FArgumentUse ty expr
+unfolding fArgumentUseB
+fArgumentUseBSound {ty = ft-unit} {expr = expr} h = f-argument-unit
+fArgumentUseBSound {ty = ft-bool} {expr = expr} h = f-argument-bool
+fArgumentUseBSound {ty = ft-int} {expr = expr} h = f-argument-int
+fArgumentUseBSound {ty = ft-handle} {expr = f-new} h = f-argument-handle-new
+fArgumentUseBSound {ty = ft-handle} {expr = f-move index} h = f-argument-handle-move
+fArgumentUseBSound {ty = ft-handle} {expr = expr} h = elim h [ ]
+fArgumentUseBSound {ty = ft-arrow _ _} {expr = expr} h = elim h [ ]
+
+fArgumentUseBComplete :
+  {ty : FType} {expr : FExpr} →
+  FArgumentUse ty expr → Id BBool (fArgumentUseB ty expr) b-true
+unfolding fArgumentUseB
+fArgumentUseBComplete (f-argument-unit {expr = expr}) = Prim.refl
+fArgumentUseBComplete (f-argument-bool {expr = expr}) = Prim.refl
+fArgumentUseBComplete (f-argument-int {expr = expr}) = Prim.refl
+fArgumentUseBComplete f-argument-handle-new = Prim.refl
+fArgumentUseBComplete (f-argument-handle-move {index = index}) = Prim.refl
+
+fApplyArgumentUseBSound :
+  {funcType : FType} {argument : FExpr} →
+  Id BBool (fApplyArgumentUseB funcType argument) b-true →
+  (arg res : FType) × Id FType funcType (ft-arrow arg res) ×
+    FArgumentUse arg argument
+unfolding fApplyArgumentUseB
+fApplyArgumentUseBSound {funcType = ft-arrow arg res} {argument = argument} h =
+  (arg, res, Prim.refl, fArgumentUseBSound h)
+fApplyArgumentUseBSound {funcType = ft-unit} h = elim h [ ]
+fApplyArgumentUseBSound {funcType = ft-bool} h = elim h [ ]
+fApplyArgumentUseBSound {funcType = ft-int} h = elim h [ ]
+fApplyArgumentUseBSound {funcType = ft-handle} h = elim h [ ]
+
+fArgumentUseRespect :
+  {arg arg' : FType} {argument : FExpr} →
+  Id FType arg arg' → FArgumentUse arg argument → FArgumentUse arg' argument
+fArgumentUseRespect Prim.refl used = used
+
+fApplyArgumentUseBComplete :
+  {arg res : FType} {argument : FExpr} →
+  FArgumentUse arg argument →
+  Id BBool (fApplyArgumentUseB (ft-arrow arg res) argument) b-true
+unfolding fApplyArgumentUseB
+fApplyArgumentUseBComplete argumentUse = fArgumentUseBComplete argumentUse
+
+fHasTypeRespect :
+  {ctx : List FBinding} {expr : FExpr} {first second : FType} →
+  Id FType first second → FHasType ctx expr first → FHasType ctx expr second
+fHasTypeRespect Prim.refl typed = typed
+
+fBBoolCaseNoneInvTrue :
+  {condition : BBool} {onTrue : TOption FType} {ty : FType} →
+  Id (TOption FType) (tBBoolElim condition onTrue to-none) (to-some ty) →
+  Id BBool condition b-true × Id (TOption FType) onTrue (to-some ty)
+unfolding tBBoolElim
+fBBoolCaseNoneInvTrue {condition = b-true} h = (Prim.refl, h)
+fBBoolCaseNoneInvTrue {condition = b-false} h = elim h [ ]
+
+fBBoolElimRespect :
+  {condition condition' : BBool}
+  {onTrue onTrue' onFalse onFalse' : TOption FType} →
+  Id BBool condition condition' →
+  Id (TOption FType) onTrue onTrue' →
+  Id (TOption FType) onFalse onFalse' →
+  Id (TOption FType) (tBBoolElim condition onTrue onFalse)
+    (tBBoolElim condition' onTrue' onFalse')
+fBBoolElimRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+fTypeEqBTrue :
+  {first second : FType} →
+  Id BBool (fTypeEqB first second) b-true → Id FType first second
+unfolding fTypeEqB
+fTypeEqBTrue {first = ft-unit} {second = ft-unit} h = Prim.refl
+fTypeEqBTrue {first = ft-unit} {second = ft-bool} h = elim h [ ]
+fTypeEqBTrue {first = ft-unit} {second = ft-int} h = elim h [ ]
+fTypeEqBTrue {first = ft-unit} {second = ft-handle} h = elim h [ ]
+fTypeEqBTrue {first = ft-unit} {second = ft-arrow _ _} h = elim h [ ]
+fTypeEqBTrue {first = ft-bool} {second = ft-unit} h = elim h [ ]
+fTypeEqBTrue {first = ft-bool} {second = ft-bool} h = Prim.refl
+fTypeEqBTrue {first = ft-bool} {second = ft-int} h = elim h [ ]
+fTypeEqBTrue {first = ft-bool} {second = ft-handle} h = elim h [ ]
+fTypeEqBTrue {first = ft-bool} {second = ft-arrow _ _} h = elim h [ ]
+fTypeEqBTrue {first = ft-int} {second = ft-unit} h = elim h [ ]
+fTypeEqBTrue {first = ft-int} {second = ft-bool} h = elim h [ ]
+fTypeEqBTrue {first = ft-int} {second = ft-int} h = Prim.refl
+fTypeEqBTrue {first = ft-int} {second = ft-handle} h = elim h [ ]
+fTypeEqBTrue {first = ft-int} {second = ft-arrow _ _} h = elim h [ ]
+fTypeEqBTrue {first = ft-handle} {second = ft-unit} h = elim h [ ]
+fTypeEqBTrue {first = ft-handle} {second = ft-bool} h = elim h [ ]
+fTypeEqBTrue {first = ft-handle} {second = ft-int} h = elim h [ ]
+fTypeEqBTrue {first = ft-handle} {second = ft-handle} h = Prim.refl
+fTypeEqBTrue {first = ft-handle} {second = ft-arrow _ _} h = elim h [ ]
+fTypeEqBTrue {first = ft-arrow _ _} {second = ft-unit} h = elim h [ ]
+fTypeEqBTrue {first = ft-arrow _ _} {second = ft-bool} h = elim h [ ]
+fTypeEqBTrue {first = ft-arrow _ _} {second = ft-int} h = elim h [ ]
+fTypeEqBTrue {first = ft-arrow _ _} {second = ft-handle} h = elim h [ ]
+fTypeEqBTrue {first = ft-arrow arg1 res1} {second = ft-arrow arg2 res2} h =
+  let parts = tAndBTrue h in
+  let resultEq = fTypeEqBTrue parts.1 in
+  let argEq = fTypeEqBTrue parts.0 in
+  idTrans (fIdCong2 {f = ft-arrow} argEq Prim.refl)
+    (fIdCong {f = (λ ty. ft-arrow arg2 ty)} resultEq)
+
+fTypeEqBRefl : {ty : FType} → Id BBool (fTypeEqB ty ty) b-true
+unfolding fTypeEqB tAndB
+fTypeEqBRefl {ty = ft-unit} = Prim.refl
+fTypeEqBRefl {ty = ft-bool} = Prim.refl
+fTypeEqBRefl {ty = ft-int} = Prim.refl
+fTypeEqBRefl {ty = ft-handle} = Prim.refl
+fTypeEqBRefl {ty = ft-arrow arg res} =
+  tAndBRespect (fTypeEqBRefl {ty = arg}) (fTypeEqBRefl {ty = res})
+
+fBaseTypeBSound :
+  {ty : FType} → Id BBool (fBaseTypeB ty) b-true → FBaseType ty
+unfolding fBaseTypeB
+fBaseTypeBSound {ty = ft-unit} h = fb-unit
+fBaseTypeBSound {ty = ft-bool} h = fb-bool
+fBaseTypeBSound {ty = ft-int} h = fb-int
+fBaseTypeBSound {ty = ft-handle} h = fb-handle
+fBaseTypeBSound {ty = ft-arrow _ _} h = elim h [ ]
+
+fBaseTypeBComplete : {ty : FType} → FBaseType ty → Id BBool (fBaseTypeB ty) b-true
+unfolding fBaseTypeB
+fBaseTypeBComplete fb-unit = Prim.refl
+fBaseTypeBComplete fb-bool = Prim.refl
+fBaseTypeBComplete fb-int = Prim.refl
+fBaseTypeBComplete fb-handle = Prim.refl
+
+fBindingAtSound :
+  {index : Nat} {ctx : List FBinding} {binding : FBinding} →
+  Id (TOption FBinding) (fBindingAt index ctx) (to-some binding) →
+  FAt FBinding index ctx binding
+unfolding fBindingAt
+fBindingAtSound {index = zero} {ctx = cons head rest} {binding = binding} h =
+  tAtRespect (toSomeInj h) t-at-zero
+fBindingAtSound {index = suc index} {ctx = cons binding rest} h =
+  t-at-suc (fBindingAtSound h)
+fBindingAtSound {ctx = nil} h = elim h [ ]
+
+fBindingAtComplete :
+  {index : Nat} {ctx : List FBinding} {binding : FBinding} →
+  FAt FBinding index ctx binding →
+  Id (TOption FBinding) (fBindingAt index ctx) (to-some binding)
+unfolding fBindingAt
+fBindingAtComplete {index = zero} {ctx = cons binding rest} t-at-zero = Prim.refl
+fBindingAtComplete {index = suc index} {ctx = cons binding rest} (t-at-suc at) =
+  fBindingAtComplete at
+fBindingAtComplete {ctx = nil} at = elim at [ ]
+
+fReadableBSound :
+  {binding : FBinding} → Id BBool (fReadableB binding) b-true → FReadableBinding binding
+unfolding fReadableB
+fReadableBSound {binding = fbind-unit} h = f-readable-unit
+fReadableBSound {binding = fbind-bool} h = f-readable-bool
+fReadableBSound {binding = fbind-int} h = f-readable-int
+fReadableBSound {binding = fbind-owned} h = f-readable-owned
+fReadableBSound {binding = fbind-moved} h = elim h [ ]
+fReadableBSound {binding = fbind-deleted} h = elim h [ ]
+fReadableBSound {binding = fbind-function _ _} h = f-readable-function
+
+fReadableBComplete :
+  {binding : FBinding} → FReadableBinding binding → Id BBool (fReadableB binding) b-true
+unfolding fReadableB
+fReadableBComplete f-readable-unit = Prim.refl
+fReadableBComplete f-readable-bool = Prim.refl
+fReadableBComplete f-readable-int = Prim.refl
+fReadableBComplete f-readable-owned = Prim.refl
+fReadableBComplete (f-readable-function {arg = arg} {res = res}) = Prim.refl
+
+fOwnedBSound :
+  {binding : FBinding} → Id BBool (fOwnedB binding) b-true → Id FBinding binding fbind-owned
+unfolding fOwnedB
+fOwnedBSound {binding = fbind-owned} h = Prim.refl
+fOwnedBSound {binding = fbind-unit} h = elim h [ ]
+fOwnedBSound {binding = fbind-bool} h = elim h [ ]
+fOwnedBSound {binding = fbind-int} h = elim h [ ]
+fOwnedBSound {binding = fbind-moved} h = elim h [ ]
+fOwnedBSound {binding = fbind-deleted} h = elim h [ ]
+fOwnedBSound {binding = fbind-function _ _} h = elim h [ ]
+
+fOwnedBComplete : Id BBool (fOwnedB fbind-owned) b-true
+unfolding fOwnedB
+fOwnedBComplete = Prim.refl
+
+fBaseBindingFSound :
+  {ty : FType} {binding : FBinding} →
+  Id (TOption FBinding) (fBaseBindingF ty) (to-some binding) →
+  (base : FBaseType ty) × Id FBinding binding (fBaseBinding base)
+unfolding fBaseBindingF fBaseBinding
+fBaseBindingFSound {ty = ft-unit} {binding = fbind-unit} h = (fb-unit, Prim.refl)
+fBaseBindingFSound {ty = ft-unit} {binding = fbind-bool} h = elim h [ ]
+fBaseBindingFSound {ty = ft-unit} {binding = fbind-int} h = elim h [ ]
+fBaseBindingFSound {ty = ft-unit} {binding = fbind-owned} h = elim h [ ]
+fBaseBindingFSound {ty = ft-unit} {binding = fbind-moved} h = elim h [ ]
+fBaseBindingFSound {ty = ft-unit} {binding = fbind-deleted} h = elim h [ ]
+fBaseBindingFSound {ty = ft-unit} {binding = fbind-function _ _} h = elim h [ ]
+fBaseBindingFSound {ty = ft-bool} {binding = fbind-unit} h = elim h [ ]
+fBaseBindingFSound {ty = ft-bool} {binding = fbind-bool} h = (fb-bool, Prim.refl)
+fBaseBindingFSound {ty = ft-bool} {binding = fbind-int} h = elim h [ ]
+fBaseBindingFSound {ty = ft-bool} {binding = fbind-owned} h = elim h [ ]
+fBaseBindingFSound {ty = ft-bool} {binding = fbind-moved} h = elim h [ ]
+fBaseBindingFSound {ty = ft-bool} {binding = fbind-deleted} h = elim h [ ]
+fBaseBindingFSound {ty = ft-bool} {binding = fbind-function _ _} h = elim h [ ]
+fBaseBindingFSound {ty = ft-int} {binding = fbind-unit} h = elim h [ ]
+fBaseBindingFSound {ty = ft-int} {binding = fbind-bool} h = elim h [ ]
+fBaseBindingFSound {ty = ft-int} {binding = fbind-int} h = (fb-int, Prim.refl)
+fBaseBindingFSound {ty = ft-int} {binding = fbind-owned} h = elim h [ ]
+fBaseBindingFSound {ty = ft-int} {binding = fbind-moved} h = elim h [ ]
+fBaseBindingFSound {ty = ft-int} {binding = fbind-deleted} h = elim h [ ]
+fBaseBindingFSound {ty = ft-int} {binding = fbind-function _ _} h = elim h [ ]
+fBaseBindingFSound {ty = ft-handle} {binding = fbind-unit} h = elim h [ ]
+fBaseBindingFSound {ty = ft-handle} {binding = fbind-bool} h = elim h [ ]
+fBaseBindingFSound {ty = ft-handle} {binding = fbind-int} h = elim h [ ]
+fBaseBindingFSound {ty = ft-handle} {binding = fbind-owned} h = (fb-handle, Prim.refl)
+fBaseBindingFSound {ty = ft-handle} {binding = fbind-moved} h = elim h [ ]
+fBaseBindingFSound {ty = ft-handle} {binding = fbind-deleted} h = elim h [ ]
+fBaseBindingFSound {ty = ft-handle} {binding = fbind-function _ _} h = elim h [ ]
+fBaseBindingFSound {ty = ft-arrow _ _} {binding} h = elim h [ ]
+
+fBaseBindingFComplete :
+  {ty : FType} → (base : FBaseType ty) →
+  Id (TOption FBinding) (fBaseBindingF ty) (to-some (fBaseBinding base))
+unfolding fBaseBindingF fBaseBinding
+fBaseBindingFComplete fb-unit = Prim.refl
+fBaseBindingFComplete fb-bool = Prim.refl
+fBaseBindingFComplete fb-int = Prim.refl
+fBaseBindingFComplete fb-handle = Prim.refl
+
+fBindingBoolCaseInvElim :
+  {C : Type 0} {condition : BBool} {onTrue onFalse : TOption FBinding}
+  {binding : FBinding} →
+  Id (TOption FBinding) (tBBoolElim condition onTrue onFalse) (to-some binding) →
+  (Id BBool condition b-true → Id (TOption FBinding) onTrue (to-some binding) → C) →
+  (Id BBool condition b-false → Id (TOption FBinding) onFalse (to-some binding) → C) → C
+unfolding tBBoolElim
+fBindingBoolCaseInvElim {condition = b-true} h onTrue onFalse = onTrue Prim.refl h
+fBindingBoolCaseInvElim {condition = b-false} h onTrue onFalse = onFalse Prim.refl h
+
+fBindingBoolCaseNoneInvTrue :
+  {condition : BBool} {onTrue : TOption FBinding} {binding : FBinding} →
+  Id (TOption FBinding) (tBBoolElim condition onTrue to-none) (to-some binding) →
+  Id BBool condition b-true × Id (TOption FBinding) onTrue (to-some binding)
+unfolding tBBoolElim
+fBindingBoolCaseNoneInvTrue {condition = b-true} h = (Prim.refl, h)
+fBindingBoolCaseNoneInvTrue {condition = b-false} h = elim h [ ]
+
+fFunctionBindingInj :
+  {arg res arg' res' : FType} →
+  Id FBinding (fbind-function arg res) (fbind-function arg' res') →
+  Id FType arg arg' × Id FType res res'
+fFunctionBindingInj Prim.refl = (Prim.refl, Prim.refl)
+
+fLetBindingFunctionRespect :
+  {arg res arg' res' : FType} →
+  Id FType arg arg' → Id FType res res' →
+  FLetBinding (ft-arrow arg res) (fbind-function arg res) →
+  FLetBinding (ft-arrow arg' res') (fbind-function arg' res')
+fLetBindingFunctionRespect Prim.refl Prim.refl typed = typed
+
+fLetBindingRespect :
+  {ty : FType} {first second : FBinding} →
+  Id FBinding first second → FLetBinding ty first → FLetBinding ty second
+fLetBindingRespect Prim.refl typed = typed
+
+fLetBindingFSound :
+  {ty : FType} {binding : FBinding} →
+  Id (TOption FBinding) (fLetBindingF ty) (to-some binding) → FLetBinding ty binding
+unfolding fLetBindingF tBBoolElim tAndB fBaseTypeB
+fLetBindingFSound {ty = ft-unit} {binding = fbind-unit} h = f-let-binding-unit
+fLetBindingFSound {ty = ft-unit} {binding = fbind-bool} h = elim h [ ]
+fLetBindingFSound {ty = ft-unit} {binding = fbind-int} h = elim h [ ]
+fLetBindingFSound {ty = ft-unit} {binding = fbind-owned} h = elim h [ ]
+fLetBindingFSound {ty = ft-unit} {binding = fbind-moved} h = elim h [ ]
+fLetBindingFSound {ty = ft-unit} {binding = fbind-deleted} h = elim h [ ]
+fLetBindingFSound {ty = ft-unit} {binding = fbind-function _ _} h = elim h [ ]
+fLetBindingFSound {ty = ft-bool} {binding = fbind-unit} h = elim h [ ]
+fLetBindingFSound {ty = ft-bool} {binding = fbind-bool} h = f-let-binding-bool
+fLetBindingFSound {ty = ft-bool} {binding = fbind-int} h = elim h [ ]
+fLetBindingFSound {ty = ft-bool} {binding = fbind-owned} h = elim h [ ]
+fLetBindingFSound {ty = ft-bool} {binding = fbind-moved} h = elim h [ ]
+fLetBindingFSound {ty = ft-bool} {binding = fbind-deleted} h = elim h [ ]
+fLetBindingFSound {ty = ft-bool} {binding = fbind-function _ _} h = elim h [ ]
+fLetBindingFSound {ty = ft-int} {binding = fbind-unit} h = elim h [ ]
+fLetBindingFSound {ty = ft-int} {binding = fbind-bool} h = elim h [ ]
+fLetBindingFSound {ty = ft-int} {binding = fbind-int} h = f-let-binding-int
+fLetBindingFSound {ty = ft-int} {binding = fbind-owned} h = elim h [ ]
+fLetBindingFSound {ty = ft-int} {binding = fbind-moved} h = elim h [ ]
+fLetBindingFSound {ty = ft-int} {binding = fbind-deleted} h = elim h [ ]
+fLetBindingFSound {ty = ft-int} {binding = fbind-function _ _} h = elim h [ ]
+fLetBindingFSound {ty = ft-handle} {binding = fbind-unit} h = elim h [ ]
+fLetBindingFSound {ty = ft-handle} {binding = fbind-bool} h = elim h [ ]
+fLetBindingFSound {ty = ft-handle} {binding = fbind-int} h = elim h [ ]
+fLetBindingFSound {ty = ft-handle} {binding = fbind-owned} h = f-let-binding-handle
+fLetBindingFSound {ty = ft-handle} {binding = fbind-moved} h = elim h [ ]
+fLetBindingFSound {ty = ft-handle} {binding = fbind-deleted} h = elim h [ ]
+fLetBindingFSound {ty = ft-handle} {binding = fbind-function _ _} h = elim h [ ]
+fLetBindingFSound {ty = ft-arrow arg res} {binding = fbind-function arg' res'} h =
+  let trueParts = fBindingBoolCaseNoneInvTrue h in
+  let baseParts = tAndBTrue trueParts.0 in
+  fLetBindingRespect (toSomeInj trueParts.1)
+    (f-let-binding-function (fBaseTypeBSound baseParts.0) (fBaseTypeBSound baseParts.1))
+fLetBindingFSound {ty = ft-arrow arg res} {binding = fbind-unit} h =
+  fBindingBoolCaseInvElim {onTrue = to-some (fbind-function arg res)} {onFalse = to-none} h
+    (λ trueEq someEq. elim (toSomeInj {first = fbind-function arg res} someEq) [ ])
+    (λ falseEq noneEq. elim noneEq [ ])
+fLetBindingFSound {ty = ft-arrow arg res} {binding = fbind-bool} h =
+  fBindingBoolCaseInvElim {onTrue = to-some (fbind-function arg res)} {onFalse = to-none} h
+    (λ trueEq someEq. elim (toSomeInj {first = fbind-function arg res} someEq) [ ])
+    (λ falseEq noneEq. elim noneEq [ ])
+fLetBindingFSound {ty = ft-arrow arg res} {binding = fbind-int} h =
+  fBindingBoolCaseInvElim {onTrue = to-some (fbind-function arg res)} {onFalse = to-none} h
+    (λ trueEq someEq. elim (toSomeInj {first = fbind-function arg res} someEq) [ ])
+    (λ falseEq noneEq. elim noneEq [ ])
+fLetBindingFSound {ty = ft-arrow arg res} {binding = fbind-owned} h =
+  fBindingBoolCaseInvElim {onTrue = to-some (fbind-function arg res)} {onFalse = to-none} h
+    (λ trueEq someEq. elim (toSomeInj {first = fbind-function arg res} someEq) [ ])
+    (λ falseEq noneEq. elim noneEq [ ])
+fLetBindingFSound {ty = ft-arrow arg res} {binding = fbind-moved} h =
+  fBindingBoolCaseInvElim {onTrue = to-some (fbind-function arg res)} {onFalse = to-none} h
+    (λ trueEq someEq. elim (toSomeInj {first = fbind-function arg res} someEq) [ ])
+    (λ falseEq noneEq. elim noneEq [ ])
+fLetBindingFSound {ty = ft-arrow arg res} {binding = fbind-deleted} h =
+  fBindingBoolCaseInvElim {onTrue = to-some (fbind-function arg res)} {onFalse = to-none} h
+    (λ trueEq someEq. elim (toSomeInj {first = fbind-function arg res} someEq) [ ])
+    (λ falseEq noneEq. elim noneEq [ ])
+
+fBindingBoolElimRespect :
+  {condition condition' : BBool}
+  {onTrue onTrue' onFalse onFalse' : TOption FBinding} →
+  Id BBool condition condition' →
+  Id (TOption FBinding) onTrue onTrue' →
+  Id (TOption FBinding) onFalse onFalse' →
+  Id (TOption FBinding) (tBBoolElim condition onTrue onFalse)
+    (tBBoolElim condition' onTrue' onFalse')
+fBindingBoolElimRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+fLetBindingFComplete :
+  {ty : FType} {binding : FBinding} →
+  FLetBinding ty binding →
+  Id (TOption FBinding) (fLetBindingF ty) (to-some binding)
+unfolding fLetBindingF tBBoolElim tAndB
+fLetBindingFComplete f-let-binding-unit = Prim.refl
+fLetBindingFComplete f-let-binding-bool = Prim.refl
+fLetBindingFComplete f-let-binding-int = Prim.refl
+fLetBindingFComplete f-let-binding-handle = Prim.refl
+fLetBindingFComplete (f-let-binding-function {arg = arg} {res = res} baseArg baseRes) =
+  fBindingBoolElimRespect {onTrue = to-some (fbind-function arg res)} {onFalse = to-none}
+    (tAndBRespect (fBaseTypeBComplete baseArg) (fBaseTypeBComplete baseRes))
+    Prim.refl Prim.refl
+
+fApplyResultSound :
+  {funcType found ty : FType} →
+  Id (TOption FType) (fApplyResult funcType found) (to-some ty) →
+  (arg res : FType) × Id FType funcType (ft-arrow arg res) ×
+    Id FType found arg × Id FType ty res
+unfolding fApplyResult
+fApplyResultSound {funcType = ft-arrow arg res} {found} {ty} h =
+  let trueParts = fBBoolCaseNoneInvTrue h in
+  (arg, res, Prim.refl, fTypeEqBTrue trueParts.0, idSym (toSomeInj trueParts.1))
+fApplyResultSound {funcType = ft-unit} h = elim h [ ]
+fApplyResultSound {funcType = ft-bool} h = elim h [ ]
+fApplyResultSound {funcType = ft-int} h = elim h [ ]
+fApplyResultSound {funcType = ft-handle} h = elim h [ ]
+
+fOptionBindSomeInv :
+  {A : Type 0} {option : TOption A} {next : A → TOption FType} {ty : FType} →
+  Id (TOption FType) (tOptionBind option next) (to-some ty) →
+  (value : A) × Id (TOption A) option (to-some value) ×
+    Id (TOption FType) (next value) (to-some ty)
+unfolding tOptionBind
+fOptionBindSomeInv {option = to-none} h = elim h [ ]
+fOptionBindSomeInv {option = to-some value} h = (value, Prim.refl, h)
+
+fBBoolCaseInvElim :
+  {C : Type 0} {condition : BBool} {onTrue onFalse : TOption FType} {ty : FType} →
+  Id (TOption FType) (tBBoolElim condition onTrue onFalse) (to-some ty) →
+  (Id BBool condition b-true → Id (TOption FType) onTrue (to-some ty) → C) →
+  (Id BBool condition b-false → Id (TOption FType) onFalse (to-some ty) → C) → C
+unfolding tBBoolElim
+fBBoolCaseInvElim {condition = b-true} h onTrue onFalse = onTrue Prim.refl h
+fBBoolCaseInvElim {condition = b-false} h onTrue onFalse = onFalse Prim.refl h
+
+fOptionNextRespect :
+  {A : Type 0} (next : A → TOption FType) {first second : A} →
+  Id A first second → Id (TOption FType) (next first) (next second)
+fOptionNextRespect next Prim.refl = Prim.refl
+
+fOptionBindSomeRespect :
+  {A : Type 0} {option : TOption A} {next : A → TOption FType}
+  {value : A} {ty : FType} →
+  Id (TOption A) option (to-some value) →
+  Id (TOption FType) (next value) (to-some ty) →
+  Id (TOption FType) (tOptionBind option next) (to-some ty)
+unfolding tOptionBind
+fOptionBindSomeRespect {option = to-none} h resultEq = elim h [ ]
+fOptionBindSomeRespect {option = to-some item} {next = next} {value = value} {ty = ty}
+  h resultEq = idTrans (fOptionNextRespect next (toSomeInj h)) resultEq
+
+fBBoolCaseRespect :
+  {condition condition' : BBool}
+  {onTrue onTrue' onFalse onFalse' : TOption FType} →
+  Id BBool condition condition' →
+  Id (TOption FType) onTrue onTrue' →
+  Id (TOption FType) onFalse onFalse' →
+  Id (TOption FType) (tBBoolElim condition onTrue onFalse)
+    (tBBoolElim condition' onTrue' onFalse')
+fBBoolCaseRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+fInferSound :
+  {ctx : List FBinding} {expr : FExpr} {ty : FType} →
+  Id (TOption FType) (fInfer ctx expr) (to-some ty) → FHasType ctx expr ty
+unfolding fInfer tOptionBind tBBoolElim fOptionBindSomeInv fApplyArgumentUseBSound fApplyResultSound
+fInferSound {ctx} {expr = f-unit} {ty} h = fHasTypeRespect (toSomeInj h) fth-unit
+fInferSound {ctx} {expr = f-bool value} {ty} h = fHasTypeRespect (toSomeInj h) fth-bool
+fInferSound {ctx} {expr = f-int value} {ty} h = fHasTypeRespect (toSomeInj h) fth-int
+fInferSound {ctx} {expr = f-new} {ty} h = fHasTypeRespect (toSomeInj h) fth-new
+fInferSound {ctx} {expr = f-var index} {ty} h =
+  let bindingInv = fOptionBindSomeInv h in
+  let at = fBindingAtSound bindingInv.1 in
+  fBBoolCaseInvElim bindingInv.2
+    (λ readableEq typeEq.
+      fHasTypeRespect (toSomeInj typeEq) (fth-var at (fReadableBSound readableEq)))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-let valueTy value body} {ty} h =
+  let valueInv = fOptionBindSomeInv h in
+  let valueTyped = fInferSound valueInv.1 in
+  fBBoolCaseInvElim valueInv.2
+    (λ typeEq letNext.
+      let bindingInv = fOptionBindSomeInv letNext in
+      fth-let (fHasTypeRespect (fTypeEqBTrue typeEq) valueTyped)
+        (fLetBindingFSound bindingInv.1)
+        (fInferSound {ctx = cons bindingInv.0 ctx} {expr = body} {ty = ty}
+          bindingInv.2))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-if cond thenExpr elseExpr} {ty} h =
+  let condInv = fOptionBindSomeInv h in
+  let condTyped = fInferSound condInv.1 in
+  fBBoolCaseInvElim condInv.2
+    (λ condEq thenNext.
+      let condTypedBool = fHasTypeRespect (fTypeEqBTrue condEq) condTyped in
+      let thenInv = fOptionBindSomeInv thenNext in
+      let thenTyped = fInferSound thenInv.1 in
+      let elseInv = fOptionBindSomeInv thenInv.2 in
+      let elseTyped = fInferSound elseInv.1 in
+      fBBoolCaseInvElim elseInv.2
+        (λ branchesEq typeEq.
+          fHasTypeRespect (toSomeInj typeEq)
+            (fth-if condTypedBool thenTyped
+              (fHasTypeRespect (idSym (fTypeEqBTrue branchesEq)) elseTyped)))
+        (λ falseEq noneEq. elim noneEq [ ]))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-move index} {ty} h =
+  let bindingInv = fOptionBindSomeInv h in
+  let at = fBindingAtSound bindingInv.1 in
+  fBBoolCaseInvElim bindingInv.2
+    (λ ownedEq typeEq.
+      fHasTypeRespect (toSomeInj typeEq)
+        (fth-move (tAtRespect (fOwnedBSound ownedEq) at)))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-delete index} {ty} h =
+  let bindingInv = fOptionBindSomeInv h in
+  let at = fBindingAtSound bindingInv.1 in
+  fBBoolCaseInvElim bindingInv.2
+    (λ ownedEq typeEq.
+      fHasTypeRespect (toSomeInj typeEq)
+        (fth-delete (tAtRespect (fOwnedBSound ownedEq) at)))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-lambda arg res body} {ty} h =
+  fBBoolCaseInvElim h
+    (λ baseEq lambdaNext.
+      let baseParts = tAndBTrue baseEq in
+      let baseArg = fBaseTypeBSound baseParts.0 in
+      let baseRes = fBaseTypeBSound baseParts.1 in
+      let bindingInv = fOptionBindSomeInv lambdaNext in
+      let bodyInv = fOptionBindSomeInv bindingInv.2 in
+      let baseBindingParts = fBaseBindingFSound bindingInv.1 in
+      let bodyTyped = fHasTypeCtxRespect
+        (fIdCong2 {f = cons} baseBindingParts.1 Prim.refl)
+        (fInferSound bodyInv.1) in
+      fBBoolCaseInvElim bodyInv.2
+        (λ resultEq typeEq.
+          fHasTypeRespect (toSomeInj typeEq)
+            (fth-lambda baseBindingParts.0 baseRes
+              (fHasTypeRespect (fTypeEqBTrue resultEq) bodyTyped)))
+        (λ falseEq noneEq. elim noneEq [ ]))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-apply func argument} {ty} h =
+  let funcInv = fOptionBindSomeInv h in
+  let funcTyped = fInferSound {ctx = ctx} {expr = func} {ty = funcInv.0} funcInv.1 in
+  let argInv = fOptionBindSomeInv funcInv.2 in
+  let argTyped = fInferSound {ctx = ctx} {expr = argument} {ty = argInv.0} argInv.1 in
+  fBBoolCaseInvElim argInv.2
+    (λ useEq resultNext.
+      let useParts = fApplyArgumentUseBSound {funcType = funcInv.0} useEq in
+      let applyParts = fApplyResultSound
+        {funcType = funcInv.0} {found = argInv.0} {ty = ty} resultNext in
+      let funcEq = applyParts.2 in
+      let foundEq = applyParts.3 in
+      let tyEq = applyParts.4 in
+      let arrowEq = fArrowInj (idTrans (idSym useParts.2) applyParts.2) in
+      let argumentUse = fArgumentUseRespect arrowEq.0 useParts.3 in
+      fHasTypeRespect (idSym tyEq)
+        (fth-apply
+          (fHasTypeRespect funcEq funcTyped)
+          (fHasTypeRespect foundEq argTyped)
+          argumentUse))
+    (λ falseEq noneEq. elim noneEq [ ])
+
+fInferComplete :
+  {ctx : List FBinding} {expr : FExpr} {ty : FType} →
+  FHasType ctx expr ty → Id (TOption FType) (fInfer ctx expr) (to-some ty)
+unfolding fInfer tOptionBind tBBoolElim tAndB fApplyResult
+fInferComplete fth-unit = Prim.refl
+fInferComplete fth-bool = Prim.refl
+fInferComplete fth-int = Prim.refl
+fInferComplete fth-new = Prim.refl
+fInferComplete (fth-var at readable) =
+  fOptionBindSomeRespect (fBindingAtComplete at)
+    (fBBoolCaseRespect (fReadableBComplete readable) Prim.refl Prim.refl)
+fInferComplete (fth-let valueTyped letBinding bodyTyped) =
+  fOptionBindSomeRespect (fInferComplete valueTyped)
+    (fBBoolCaseRespect fTypeEqBRefl
+      (fOptionBindSomeRespect (fLetBindingFComplete letBinding)
+        (fInferComplete bodyTyped))
+      Prim.refl)
+fInferComplete (fth-if condTyped thenTyped elseTyped) =
+  fOptionBindSomeRespect (fInferComplete condTyped)
+    (fBBoolCaseRespect fTypeEqBRefl
+      (fOptionBindSomeRespect (fInferComplete thenTyped)
+        (fOptionBindSomeRespect (fInferComplete elseTyped)
+          (fBBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl)))
+      Prim.refl)
+fInferComplete (fth-move at) =
+  fOptionBindSomeRespect (fBindingAtComplete at)
+    (fBBoolCaseRespect fOwnedBComplete Prim.refl Prim.refl)
+fInferComplete (fth-delete at) =
+  fOptionBindSomeRespect (fBindingAtComplete at)
+    (fBBoolCaseRespect fOwnedBComplete Prim.refl Prim.refl)
+fInferComplete (fth-lambda baseArg baseRes bodyTyped) =
+  fBBoolCaseRespect
+    (tAndBRespect (fBaseTypeBComplete baseArg) (fBaseTypeBComplete baseRes))
+    (fOptionBindSomeRespect (fBaseBindingFComplete baseArg)
+      (fOptionBindSomeRespect (fInferComplete bodyTyped)
+        (fBBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl)))
+    Prim.refl
+fInferComplete (fth-apply funcTyped argumentTyped argumentUse) =
+  let funcEq = fInferComplete funcTyped in
+  let argumentEq = fInferComplete argumentTyped in
+  fOptionBindSomeRespect funcEq
+    (fOptionBindSomeRespect argumentEq
+      (fBBoolCaseRespect (fApplyArgumentUseBComplete argumentUse)
+        (fBBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl)
+        Prim.refl))
+
+fInferNoneRejects :
+  {ctx : List FBinding} {expr : FExpr} {ty : FType} →
+  FHasType ctx expr ty → Id (TOption FType) (fInfer ctx expr) to-none → ⊥
+fInferNoneRejects typed noneEq =
+  elim (idTrans (idSym (fInferComplete typed)) noneEq) [ ]
+
 -- M2.28 first-order unary function semantics probes.
 abbrev m228IdentityBody : FExpr
 m228IdentityBody = f-var zero
 
 abbrev m228IdentityBodyTyped : FHasType (cons fbind-int nil) m228IdentityBody ft-int
-m228IdentityBodyTyped = fth-var f-at-zero f-readable-int
+unfolding fBindingType fBaseBinding
+m228IdentityBodyTyped = fth-var t-at-zero f-readable-int
 
 abbrev m228Identity : FExpr
 m228Identity = f-lambda ft-int ft-int m228IdentityBody
@@ -13672,28 +15059,32 @@ abbrev m228IdentityApply : FExpr
 m228IdentityApply = f-apply m228Identity (f-int 42)
 
 m228IdentityTyped : FHasType nil m228IdentityApply ft-int
+unfolding fBaseBinding
 m228IdentityTyped =
   fth-apply
     (fth-lambda fb-int fb-int m228IdentityBodyTyped)
-    (fth-int 42)
+    fth-int
+    f-argument-int
 
 m228IdentityEval :
-  FEval nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial
+  FEval nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial
+unfolding fBaseBinding append
 m228IdentityEval =
   fe-apply
-    (fe-lambda ft-int ft-int m228IdentityBody)
-    (fe-int 42)
-    (fe-var f-at-zero (fsv-int 42))
-    (flc-int 42)
+    fb-int
+    (fe-lambda)
+    (fe-int)
+    m228IdentityBodyTyped
+    Prim.refl
+    (fth-lambda fb-int fb-int m228IdentityBodyTyped)
+    fvht-int
+    f-let-binding-int
+    fvs-int
+    (fe-var f-at-zero (fsv-int))
+    (flc-int)
 
 m228IdentityTypeSound : FValueHasType (fv-int 42) ft-int
-m228IdentityTypeSound = fEvalTypeSound m228IdentityTyped m228IdentityEval
-
-m228IdentitySafe :
-  BorrowTraceSafeFrom bInitial nil bInitial × TStateWellFormed bInitial ×
-  FValueLive (fv-int 42) bInitial
-m228IdentitySafe =
-  fEvalSafe m228IdentityTyped fcc-nil tInitialWellFormed m228IdentityEval
+m228IdentityTypeSound = fEvalTypeSound m228IdentityTyped fcm-nil m228IdentityEval
 
 abbrev m228LetFunction : FExpr
 m228LetFunction =
@@ -13701,28 +15092,38 @@ m228LetFunction =
     (f-apply (f-var zero) (f-int 7))
 
 m228LetFunctionTyped : FHasType nil m228LetFunction ft-int
+unfolding fBaseBinding fBindingType
 m228LetFunctionTyped =
   fth-let
     (fth-lambda fb-int fb-int m228IdentityBodyTyped)
     (f-let-binding-function fb-int fb-int)
     (fth-apply
-      (fth-var f-at-zero (f-readable-function fb-int fb-int))
-      (fth-int 7))
+      (fth-var t-at-zero f-readable-function)
+      fth-int
+      f-argument-int)
 
 m228LetFunctionEval :
-  FEval nil m228LetFunction bInitial nil nil (fv-int 7) bInitial
+  FEval nil nil m228LetFunction bInitial nil nil (fv-int 7) bInitial
+unfolding fBaseBinding append fBindingType
 m228LetFunctionEval =
-  fe-let
-    (fe-lambda ft-int ft-int m228IdentityBody)
+  fe-let {out = ft-int}
+    (fe-lambda)
     (f-let-binding-function fb-int fb-int)
-    (fvs-function fb-int fb-int m228IdentityBody m228IdentityBodyTyped)
+    (fvs-function fb-int fb-int m228IdentityBodyTyped)
     (fe-apply
+      fb-int
       (fe-var f-at-zero
-        (fsv-function fb-int fb-int m228IdentityBody m228IdentityBodyTyped))
-      (fe-int 7)
-      (fe-var f-at-zero (fsv-int 7))
-      (flc-int 7))
-    (flc-function fb-int fb-int m228IdentityBody)
+        (fsv-function fb-int fb-int m228IdentityBodyTyped))
+      (fe-int)
+      m228IdentityBodyTyped
+      Prim.refl
+      (fth-var t-at-zero f-readable-function)
+      fvht-int
+      f-let-binding-int
+      fvs-int
+      (fe-var f-at-zero (fsv-int))
+      (flc-int))
+    (flc-function)
 
 abbrev m228Consume : FExpr
 m228Consume = f-apply (f-lambda ft-handle ft-unit f-unit) f-new
@@ -13731,17 +15132,26 @@ m228ConsumeTyped : FHasType nil m228Consume ft-unit
 m228ConsumeTyped =
   fth-apply
     (fth-lambda fb-handle fb-unit (fth-unit))
-    (fth-new)
+    fth-new
+    f-argument-handle-new
 
 m228ConsumeEval :
-  FEval nil m228Consume bInitial
+  FEval nil nil m228Consume bInitial
     (cons (resource-event (ev-allocate zero))
       (cons (resource-event (ev-drop zero)) nil))
     nil fv-unit btState2
+unfolding append
 m228ConsumeEval =
   fe-apply
-    (fe-lambda ft-handle ft-unit f-unit)
+    fb-handle
+    (fe-lambda)
     (fe-new notMemZeroNil notMemZeroNil)
+    fth-unit
+    Prim.refl
+    (fth-lambda fb-handle fb-unit fth-unit)
+    fvht-handle
+    f-let-binding-handle
+    fvs-handle
     (fe-unit)
     (flc-drop f-different-unit (mem-head, notMemZeroNil) no-active-loan-nil)
 
@@ -13750,43 +15160,63 @@ m228ReturnHandle =
   f-apply (f-lambda ft-handle ft-handle (f-move zero)) f-new
 
 m228ReturnHandleTyped : FHasType nil m228ReturnHandle ft-handle
+unfolding fBaseBinding
 m228ReturnHandleTyped =
   fth-apply
-    (fth-lambda fb-handle fb-handle (fth-move f-at-zero))
-    (fth-new)
+    (fth-lambda fb-handle fb-handle (fth-move t-at-zero))
+    fth-new
+    f-argument-handle-new
 
 m228ReturnHandleEval :
-  FEval nil m228ReturnHandle bInitial
+  FEval nil nil m228ReturnHandle bInitial
     (cons (resource-event (ev-allocate zero)) nil)
     nil (fv-handle zero) btState1
+unfolding fBaseBinding fSetAt append
 m228ReturnHandleEval =
   fe-apply
-    (fe-lambda ft-handle ft-handle (f-move zero))
+    fb-handle
+    (fe-lambda)
     (fe-new notMemZeroNil notMemZeroNil)
+    (fth-move t-at-zero)
+    Prim.refl
+    (fth-lambda fb-handle fb-handle (fth-move t-at-zero))
+    fvht-handle
+    f-let-binding-handle
+    fvs-handle
     (fe-move f-at-zero (mem-head, notMemZeroNil))
-    (flc-moved zero)
+    (flc-moved)
 
 abbrev m228DeleteHandle : FExpr
 m228DeleteHandle =
   f-apply (f-lambda ft-handle ft-unit (f-delete zero)) f-new
 
 m228DeleteHandleTyped : FHasType nil m228DeleteHandle ft-unit
+unfolding fBaseBinding
 m228DeleteHandleTyped =
   fth-apply
-    (fth-lambda fb-handle fb-unit (fth-delete f-at-zero))
-    (fth-new)
+    (fth-lambda fb-handle fb-unit (fth-delete t-at-zero))
+    fth-new
+    f-argument-handle-new
 
 m228DeleteHandleEval :
-  FEval nil m228DeleteHandle bInitial
+  FEval nil nil m228DeleteHandle bInitial
     (cons (resource-event (ev-allocate zero))
       (cons (resource-event (ev-delete zero)) nil))
     nil fv-unit btState2
+unfolding fBaseBinding fSetAt append
 m228DeleteHandleEval =
   fe-apply
-    (fe-lambda ft-handle ft-unit (f-delete zero))
+    fb-handle
+    (fe-lambda)
     (fe-new notMemZeroNil notMemZeroNil)
+    (fth-delete t-at-zero)
+    Prim.refl
+    (fth-lambda fb-handle fb-unit (fth-delete t-at-zero))
+    fvht-handle
+    f-let-binding-handle
+    fvs-handle
     (fe-delete f-at-zero (mem-head, notMemZeroNil) no-active-loan-nil)
-    (flc-deleted zero)
+    (flc-deleted)
 
 abbrev m228TwoAlloc : BState
 m228TwoAlloc =
@@ -13799,6 +15229,11 @@ abbrev m228TwoAllocDropZero : BState
 m228TwoAllocDropZero =
   record m228TwoAlloc { deleted = cons zero nil }
 
+abbrev m228NotMemOneZero : NotMem (suc zero) (cons zero nil)
+m228NotMemOneZero =
+  (notMemConsNe {id = zero} {r = suc zero} {xs = nil}
+    (λ eq. elim eq [ ]) (λ mem. elim mem [ ]))
+
 abbrev m228DifferentHandle : FExpr
 m228DifferentHandle =
   f-apply (f-lambda ft-handle ft-handle f-new) f-new
@@ -13808,59 +15243,95 @@ m228DifferentHandleTyped =
   fth-apply
     (fth-lambda fb-handle fb-handle fth-new)
     fth-new
+    f-argument-handle-new
 
 m228DifferentHandleEval :
-  FEval nil m228DifferentHandle bInitial
+  FEval nil nil m228DifferentHandle bInitial
     (cons (resource-event (ev-allocate zero))
       (cons (resource-event (ev-allocate (suc zero)))
         (cons (resource-event (ev-drop zero)) nil)))
     nil (fv-handle (suc zero)) m228TwoAllocDropZero
+unfolding append
 m228DifferentHandleEval =
   fe-apply
-    (fe-lambda ft-handle ft-handle f-new)
+    fb-handle
+    (fe-lambda)
     (fe-new notMemZeroNil notMemZeroNil)
-    (fe-new notMemZeroNil (notMemZeroNil))
-    (flc-drop f-different-unit (mem-tail mem-head, notMemZeroNil)
-      no-active-loan-nil)
+    fth-new
+    Prim.refl
+    (fth-lambda fb-handle fb-handle fth-new)
+    fvht-handle
+    f-let-binding-handle
+    fvs-handle
+    (fe-new {state = btState1}
+      m228NotMemOneZero
+      (λ mem. elim mem [ ]))
+    (flc-drop (f-different-handle (λ eq. elim eq [ ]))
+      (mem-tail mem-head, notMemZeroNil) no-active-loan-nil)
 
 abbrev m228NestedCall : FExpr
 m228NestedCall =
   f-apply
     (f-lambda ft-handle ft-handle
-      (f-apply (f-lambda ft-handle ft-handle (f-move zero)) (f-var zero)))
+      (f-apply (f-lambda ft-handle ft-handle (f-move zero)) (f-move zero)))
     f-new
 
 m228NestedCallTyped : FHasType nil m228NestedCall ft-handle
+unfolding fBaseBinding fBindingType
 m228NestedCallTyped =
   fth-apply
     (fth-lambda fb-handle fb-handle
       (fth-apply
-        (fth-lambda fb-handle fb-handle (fth-move f-at-zero))
-        (fth-var f-at-zero f-readable-owned)))
+        (fth-lambda fb-handle fb-handle (fth-move t-at-zero))
+        (fth-move t-at-zero)
+        f-argument-handle-move))
     fth-new
+    f-argument-handle-new
 
 m228NestedCallEval :
-  FEval nil m228NestedCall bInitial
+  FEval nil nil m228NestedCall bInitial
     (cons (resource-event (ev-allocate zero)) nil)
     nil (fv-handle zero) btState1
+unfolding fBaseBinding fBindingType fSetAt append
 m228NestedCallEval =
   fe-apply
-    (fe-lambda ft-handle ft-handle
-      (f-apply (f-lambda ft-handle ft-handle (f-move zero)) (f-var zero)))
+    fb-handle
+    (fe-lambda)
     (fe-new notMemZeroNil notMemZeroNil)
+    (fth-apply
+      (fth-lambda fb-handle fb-handle (fth-move t-at-zero))
+      (fth-move t-at-zero)
+      f-argument-handle-move)
+    Prim.refl
+    (fth-lambda fb-handle fb-handle
+      (fth-apply
+        (fth-lambda fb-handle fb-handle (fth-move t-at-zero))
+        (fth-move t-at-zero)
+        f-argument-handle-move))
+    fvht-handle
+    f-let-binding-handle
+    fvs-handle
     (fe-apply
-      (fe-lambda ft-handle ft-handle (f-move zero))
-      (fe-var f-at-zero (fsv-handle zero))
+      fb-handle
+      (fe-lambda)
       (fe-move f-at-zero (mem-head, notMemZeroNil))
-      (flc-moved zero))
-    (flc-moved zero)
+      (fth-move t-at-zero)
+      Prim.refl
+      (fth-lambda fb-handle fb-handle (fth-move t-at-zero))
+      fvht-handle
+      f-let-binding-handle
+      fvs-handle
+      (fe-move f-at-zero (mem-head, notMemZeroNil))
+      (flc-moved))
+    (flc-moved)
 
 abbrev m228Capture : FExpr
 m228Capture = f-lambda ft-int ft-int (f-var (suc zero))
 
 m228CaptureInferRefl :
   Id (TOption FType) (fInfer nil m228Capture) to-none
-unfolding fInfer fBindingAt fReadableB
+unfolding fInfer fBindingAt fReadableB tBBoolElim tAndB fBaseTypeB tOptionBind
+  fBaseBindingF
 m228CaptureInferRefl = Prim.refl
 
 m228CaptureRejected :
@@ -13872,7 +15343,7 @@ m228NonFunction = f-apply f-unit f-unit
 
 m228NonFunctionInferRefl :
   Id (TOption FType) (fInfer nil m228NonFunction) to-none
-unfolding fInfer fTypeEqB
+unfolding fInfer fTypeEqB tOptionBind fApplyResult tBBoolElim fApplyArgumentUseB
 m228NonFunctionInferRefl = Prim.refl
 
 m228NonFunctionRejected : FHasType nil m228NonFunction ft-unit → ⊥
@@ -13883,7 +15354,8 @@ m228BadArgument = f-apply m228Identity (f-bool b-true)
 
 m228BadArgumentInferRefl :
   Id (TOption FType) (fInfer nil m228BadArgument) to-none
-unfolding fInfer fTypeEqB
+unfolding fInfer fTypeEqB tOptionBind tBBoolElim tAndB fBaseTypeB fBaseBindingF
+  fBindingAt fReadableB fBindingType fApplyResult fApplyArgumentUseB fArgumentUseB
 m228BadArgumentInferRefl = Prim.refl
 
 m228BadArgumentRejected : FHasType nil m228BadArgument ft-int → ⊥
@@ -13895,10 +15367,34 @@ m228HigherOrder =
 
 m228HigherOrderInferRefl :
   Id (TOption FType) (fInfer nil m228HigherOrder) to-none
-unfolding fInfer fBaseTypeB fTypeEqB
+unfolding fInfer fBaseTypeB fTypeEqB tBBoolElim tAndB
 m228HigherOrderInferRefl = Prim.refl
 
 m228HigherOrderRejected :
   FHasType nil m228HigherOrder
     (ft-arrow (ft-arrow ft-int ft-int) ft-int) → ⊥
 m228HigherOrderRejected typed = fInferNoneRejects typed m228HigherOrderInferRefl
+
+m228LetFunctionTypeSound : FValueHasType (fv-int 7) ft-int
+m228LetFunctionTypeSound =
+  fEvalTypeSound m228LetFunctionTyped fcm-nil m228LetFunctionEval
+
+m228ConsumeTypeSound : FValueHasType fv-unit ft-unit
+m228ConsumeTypeSound =
+  fEvalTypeSound m228ConsumeTyped fcm-nil m228ConsumeEval
+
+m228ReturnHandleTypeSound : FValueHasType (fv-handle zero) ft-handle
+m228ReturnHandleTypeSound =
+  fEvalTypeSound m228ReturnHandleTyped fcm-nil m228ReturnHandleEval
+
+m228DeleteHandleTypeSound : FValueHasType fv-unit ft-unit
+m228DeleteHandleTypeSound =
+  fEvalTypeSound m228DeleteHandleTyped fcm-nil m228DeleteHandleEval
+
+m228DifferentHandleTypeSound : FValueHasType (fv-handle (suc zero)) ft-handle
+m228DifferentHandleTypeSound =
+  fEvalTypeSound m228DifferentHandleTyped fcm-nil m228DifferentHandleEval
+
+m228NestedCallTypeSound : FValueHasType (fv-handle zero) ft-handle
+m228NestedCallTypeSound =
+  fEvalTypeSound m228NestedCallTyped fcm-nil m228NestedCallEval

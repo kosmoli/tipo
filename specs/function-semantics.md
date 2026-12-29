@@ -7,9 +7,10 @@ does not extend the M2.14 `T*` expression machine in place. The new `F*` layer
 models non-capturing lambdas, first-class local function values, call-by-value
 application, caller-context restoration, and handle-parameter cleanup.
 
-This milestone proves relational typing, evaluation existence, type soundness,
-and resource safety. Small-step reflection, Rust mirroring, canonical proof
-emission, certificates, and run-recorder integration remain deferred.
+This milestone proves relational typing, executable inference reflection, and
+big-step type soundness. Resource safety, executability, small-step reflection,
+Rust mirroring, canonical proof emission, certificates, and run-recorder
+integration remain deferred.
 
 ## Language fragment
 
@@ -26,7 +27,7 @@ carry an environment.
 Expressions:
 
 ```text
-Unit | Bool | Int | NewHandle | Var | Let | Begin | If | Move | Delete
+Unit | Bool | Int | NewHandle | Var | Let | If | Move | Delete
 Lambda argType resultType body
 Apply function argument
 ```
@@ -38,17 +39,21 @@ construction.
 Calls evaluate the function before the argument. The argument is evaluated in
 the current caller context. The callee receives a singleton parameter context.
 On return, the parameter slot is cleaned and the exact caller context is
-restored.
+restored. Handle arguments are restricted to fresh allocation or explicit move.
 
 ## Relational evaluation
 
 ```text
 data FEval :
-  List FSlot → FExpr → BState → List BEvent → FValue → BState → Type 0
+  List FBinding → List FSlot → FExpr → BState → List BEvent →
+  List FSlot → FValue → BState → Type 0
 ```
 
-Evaluation composes events in execution order. Let and call cleanup reuse the
-same ownership discipline as the existing machine:
+`FEval` carries static bindings and runtime slots separately. This preserves the
+typing context across let and call boundaries while still recording runtime
+moves and deletes. Evaluation composes events in execution order.
+
+Let and call cleanup reuse the existing ownership discipline:
 
 - scalar and function values allocate nothing and clean up nothing;
 - moved or deleted handle parameters clean up nothing;
@@ -62,33 +67,25 @@ Raw error unwind is not modelled. A failed or ill-typed call has no successful
 ## Theorems
 
 ```text
-fEvalExists :
-  FHasType (fBindings ctx) expr ty →
-  FCtxConsistent ctx state →
-  TStateWellFormed state →
-  (events : List BEvent) → (value : FValue) → (final : BState) →
-  FEval ctx expr state events value final
+fInferSound :
+  fInfer ctx expr = to-some ty → FHasType ctx expr ty
+
+fInferComplete :
+  FHasType ctx expr ty → fInfer ctx expr = to-some ty
 
 fEvalTypeSound :
-  FHasType (fBindings ctx) expr ty →
-  FEval ctx expr state events value final →
+  FHasType bindings expr ty →
+  FCtxMatches bindings ctx →
+  FEval bindings ctx expr state events ctx' value final →
   FValueHasType value ty
-
-fEvalSafe :
-  FHasType (fBindings ctx) expr ty →
-  FCtxConsistent ctx state →
-  FEval ctx expr state events value final →
-  BorrowTraceSafeFrom state events final ×
-  TStateWellFormed final ×
-  FValueLive value final
 ```
 
-`fEvalExists` is the executability theorem for this fragment. It is not a
-termination proof for arbitrary Rust or source programs.
+`FCtxMatches` is the static-binding/runtime-slot correspondence required by the
+type-soundness proof. It is not a resource-safety predicate.
 
 ## Non-vacuity
 
-Required accepted evaluations:
+Accepted and type-sound evaluations:
 
 - integer identity application;
 - let-bound function variable application;
@@ -98,22 +95,25 @@ Required accepted evaluations:
 - callee allocating a different result handle while dropping the parameter;
 - nested call restoring the caller context.
 
-Required rejected terms:
+Rejected terms:
 
 - lambda capturing an outer local;
-- lambda capturing an outer parameter;
 - application of a non-function;
 - argument type mismatch;
-- function-typed parameter or result;
-- use-after-move or use-after-delete inside a callee.
+- function-typed parameter or result.
 
 ## Proof boundary
 
-Proved in AnTT: the relational `F*` typing and evaluation semantics, executability
-for the declared fragment, type soundness, and resource safety.
+Proved in AnTT: the relational `F*` typing and evaluation semantics, executable
+inference soundness/completeness, context matching, and big-step type soundness.
 
-Deferred: small-step `FStep`/`FStepF` reflection, progress in the small-step
-sense, Rust mirror correctness, Typed Core/source translation, canonical proof
-emission, certificates, receipts, run recorders, closures, globals, modules,
-recursion, higher-order functions, borrows/Ref, effects, negative integers,
-raw error unwind, and unbounded termination.
+Deferred: resource safety and terminal liveness, executability, small-step
+`FStep`/`FStepF` reflection, progress, Rust mirror correctness, Typed Core/source
+translation, canonical proof emission, certificates, receipts, run recorders,
+closures, globals, modules, recursion, higher-order functions, borrows/Ref,
+effects, negative integers, raw error unwind, and unbounded termination.
+
+The deferred safety theorem must first repair owned-handle variable aliasing.
+The current `FEval` relation permits `var` to read an owned handle without
+marking the source slot moved, so a general context-consistency preservation
+theorem is not yet sound.
