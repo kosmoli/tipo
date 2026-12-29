@@ -15427,3 +15427,72 @@ m228DifferentHandleTypeSound =
 m228NestedCallTypeSound : FValueHasType (fv-handle zero) ft-handle
 m228NestedCallTypeSound =
   fEvalTypeSound m228NestedCallTyped fcm-nil m228NestedCallEval
+
+-- M2.29 owned-variable move and resource-safety probes.
+m229OwnedVarMove :
+  FEval (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-var zero) btState1
+    nil (cons (fs-moved zero) nil) (fv-handle zero) btState1
+m229OwnedVarMove = fe-var-move f-at-zero (mem-head, notMemZeroNil)
+
+m229CopyVar :
+  FEval (cons fbind-int nil) (cons (fs-int 42) nil) (f-var zero) bInitial
+    nil (cons (fs-int 42) nil) (fv-int 42) bInitial
+m229CopyVar = fe-var-copy f-at-zero fsv-int fcopy-int
+
+m229OwnedVarCopyImpossible :
+  FEval (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-var zero) btState1
+    nil (cons (fs-owned zero) nil) (fv-handle zero) btState1 → ⊥
+m229OwnedVarCopyImpossible = fOwnedVarCopyImpossible
+
+m229MovedVarImpossible :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} →
+  FEval (cons fbind-owned nil) (cons (fs-moved zero) nil) (f-var zero) btState1
+    events ctx' value btState1 → ⊥
+m229MovedVarImpossible = fMovedVarEvalImpossible
+
+m229DeletedVarImpossible :
+  {events : List BEvent} {ctx' : List FSlot} {value : FValue} →
+  FEval (cons fbind-owned nil) (cons (fs-deleted zero) nil) (f-var zero) btState2
+    events ctx' value btState2 → ⊥
+m229DeletedVarImpossible = fDeletedVarEvalImpossible
+
+m229DuplicateOwnedNotLinear :
+  FCtxLinear (cons (fs-owned zero) (cons (fs-owned zero) nil)) → ⊥
+m229DuplicateOwnedNotLinear = fDuplicateOwnedNotLinear
+
+abbrev m229HandleVarApply : FExpr
+m229HandleVarApply =
+  f-apply (f-lambda ft-handle ft-unit f-unit) (f-var zero)
+
+m229HandleVarApplyTyped :
+  FHasType (cons fbind-owned nil) m229HandleVarApply ft-unit
+unfolding fBaseBinding
+m229HandleVarApplyTyped =
+  fth-apply
+    (fth-lambda fb-handle fb-unit fth-unit)
+    (fth-var t-at-zero f-readable-owned)
+    f-argument-handle-var
+
+m229IdentitySafe :
+  FResourceReport bInitial nil nil nil (fv-int 42) bInitial ×
+    FValueHasType (fv-int 42) ft-int
+m229IdentitySafe =
+  fEvalSafe m228IdentityTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
+    no-active-loans-nil m228IdentityEval
+
+m229ConsumeSafe :
+  FResourceReport bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
+    nil nil fv-unit btState2 × FValueHasType fv-unit ft-unit
+m229ConsumeSafe =
+  fEvalSafe m228ConsumeTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
+    no-active-loans-nil m228ConsumeEval
+
+m229NestedCallSafe :
+  FResourceReport bInitial
+    (cons (resource-event (ev-allocate zero)) nil)
+    nil nil (fv-handle zero) btState1 × FValueHasType (fv-handle zero) ft-handle
+m229NestedCallSafe =
+  fEvalSafe m228NestedCallTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
+    no-active-loans-nil m228NestedCallEval
