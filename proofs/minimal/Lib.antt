@@ -11132,3 +11132,87 @@ tipoProofCoreUnitCorrect :
     TStep (tc-eval nil t-unit bInitial nil) nil (tc-done nil tv-unit bInitial nil)
 tipoProofCoreUnitCorrect =
   tipoProofCoreCheckerEvaluatorSound tInferUnitRefl tStepFUnitRefl
+
+-- M2.25 executable proof-core certificate checker probes.
+abbrev m225UnitCommitment : ProofCoreCommitment
+m225UnitCommitment = mk-proof-core-commitment t-unit tt-unit nil tv-unit bInitial
+
+abbrev m225UnitCertificate : ProofCoreCertificate
+m225UnitCertificate = mk-proof-core-certificate m225UnitCommitment m220UnitRecord
+
+tCheckCertificateUnitRefl :
+  Id BBool (tCheckCertificate m225UnitCertificate) b-true
+unfolding tCheckCertificate
+tCheckCertificateUnitRefl = Prim.refl
+
+abbrev m225WrongResultCertificate : ProofCoreCertificate
+m225WrongResultCertificate =
+  mk-proof-core-certificate
+    (mk-proof-core-commitment t-unit tt-bool nil tv-unit bInitial) m220UnitRecord
+
+tCheckCertificateWrongResultRefl :
+  Id BBool (tCheckCertificate m225WrongResultCertificate) b-false
+unfolding tCheckCertificate
+tCheckCertificateWrongResultRefl = Prim.refl
+
+abbrev m225WrongValueCertificate : ProofCoreCertificate
+m225WrongValueCertificate =
+  mk-proof-core-certificate
+    (mk-proof-core-commitment t-unit tt-unit nil (tv-int zero) bInitial) m220UnitRecord
+
+tCheckCertificateWrongValueRefl :
+  Id BBool (tCheckCertificate m225WrongValueCertificate) b-false
+unfolding tCheckCertificate
+tCheckCertificateWrongValueRefl = Prim.refl
+
+abbrev m225WrongEventsCertificate : ProofCoreCertificate
+m225WrongEventsCertificate =
+  mk-proof-core-certificate
+    (mk-proof-core-commitment t-unit tt-unit
+      (cons (resource-event (ev-allocate zero)) nil) tv-unit bInitial) m220UnitRecord
+
+tCheckCertificateWrongEventsRefl :
+  Id BBool (tCheckCertificate m225WrongEventsCertificate) b-false
+unfolding tCheckCertificate
+tCheckCertificateWrongEventsRefl = Prim.refl
+
+abbrev m225ForgedRecord : TRunRecord
+m225ForgedRecord =
+  tr-cons m220UnitInitial (cons (resource-event (ev-allocate zero)) nil)
+    m220UnitFinal (tr-init m220UnitFinal)
+
+abbrev m225ForgedStepCertificate : ProofCoreCertificate
+m225ForgedStepCertificate =
+  mk-proof-core-certificate
+    (mk-proof-core-commitment t-unit tt-unit
+      (cons (resource-event (ev-allocate zero)) nil) tv-unit bInitial) m225ForgedRecord
+
+tCheckCertificateForgedStepRefl :
+  Id BBool (tCheckCertificate m225ForgedStepCertificate) b-false
+unfolding tCheckCertificate
+tCheckCertificateForgedStepRefl = Prim.refl
+
+abbrev m225ExtraTerminalRecord : TRunRecord
+m225ExtraTerminalRecord =
+  tr-cons m220UnitInitial nil m220UnitFinal
+    (tr-cons m220UnitFinal nil m220UnitFinal (tr-init m220UnitFinal))
+
+abbrev m225ExtraTerminalCertificate : ProofCoreCertificate
+m225ExtraTerminalCertificate =
+  mk-proof-core-certificate m225UnitCommitment m225ExtraTerminalRecord
+
+tCheckCertificateExtraTerminalRefl :
+  Id BBool (tCheckCertificate m225ExtraTerminalCertificate) b-false
+unfolding tCheckCertificate
+tCheckCertificateExtraTerminalRefl = Prim.refl
+
+abbrev m225IllTypedCertificate : ProofCoreCertificate
+m225IllTypedCertificate =
+  mk-proof-core-certificate
+    (mk-proof-core-commitment (t-delete zero) tt-unit nil tv-unit bInitial)
+    (tr-init (tc-eval nil (t-delete zero) bInitial nil))
+
+tCheckCertificateIllTypedRefl :
+  Id BBool (tCheckCertificate m225IllTypedCertificate) b-false
+unfolding tCheckCertificate
+tCheckCertificateIllTypedRefl = Prim.refl
