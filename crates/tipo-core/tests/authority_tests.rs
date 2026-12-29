@@ -137,6 +137,21 @@ fn authority_digest_is_stable_and_file_sensitive() {
 }
 
 #[test]
+fn authority_kernel_identity_is_binary_sensitive() {
+    let (root, config) = fixture_root("kernel-binary", &accepted_report());
+    let first = AuthorityBundle::resolve(&root.0, &config).unwrap();
+    let mut binary = fs::read(&config.binary).unwrap();
+    binary.extend_from_slice(b"\n# changed\n");
+    fs::write(&config.binary, binary).unwrap();
+    let second = AuthorityBundle::resolve(&root.0, &config).unwrap();
+    assert_ne!(first.kernel.binary_sha256, second.kernel.binary_sha256);
+    assert_ne!(
+        first.commitment().kernel_configuration,
+        second.commitment().kernel_configuration
+    );
+}
+
+#[test]
 fn authority_rejects_holes_axioms_and_dirty_trust() {
     let mut report: serde_json::Value = serde_json::from_str(&accepted_report()).unwrap();
     report["holes"]["declarations"] = serde_json::json!(1);

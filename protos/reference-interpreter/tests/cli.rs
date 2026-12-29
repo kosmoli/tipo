@@ -91,6 +91,13 @@ exit 1
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+fn authority_commitment() -> serde_json::Value {
+    let output = run(&["authority"], "");
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let bundle: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    bundle["commitment"].clone()
+}
+
 #[test]
 fn cli_check_antt_emits_receipt() {
     use std::os::unix::fs::PermissionsExt;
@@ -745,6 +752,8 @@ fn cli_certify_and_verify_round_trip() {
     let json = String::from_utf8_lossy(&output.stdout);
     assert!(json.contains("ownership_ir_digest"));
     assert!(json.contains("Satisfies"));
+    let cert_json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(cert_json["env"], authority_commitment());
     std::fs::write(&certificate, json.as_bytes()).unwrap();
     let verified = run(&["verify", &source, &certificate, &contract], "");
     assert!(verified.status.success(), "{:?}", verified.stderr);
@@ -968,6 +977,8 @@ fn cli_module_certificate_certify_verify_and_erase() {
         "",
     );
     assert!(certified.status.success(), "{:?}", certified.stderr);
+    let cert_json: serde_json::Value = serde_json::from_slice(&certified.stdout).unwrap();
+    assert_eq!(cert_json["env"], authority_commitment());
     std::fs::write(&certificate, certified.stdout).unwrap();
 
     let verified = run(
