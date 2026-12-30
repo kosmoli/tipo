@@ -1,4 +1,4 @@
-# M2.37 formalization matrix
+# M2.38 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -43,12 +43,13 @@
 | First-order function resource safety | Proved (successful `FEval`) | Owned-variable copy/move repair, `FCtxLinear`/`FCtxDisjoint`/`FValueUnalias`, `fEvalSafeFrame`, and typed `fEvalSafe`; plain `FHasType` executability deferred |
 | First-order function executability | Proved (execution-aware fragment) | Output-indexed `FExecHasType`, `FExecClean` plans, `fLetCleanExists`, `fExecHasTypeHasType`, `fExecHasTypeValueTyped`, `fExecHasTypeRun`, and `fExecHasTypeExecutes`; plain `FHasType` executability deferred |
 | First-order function small-step semantics | Proved (forward reflection/initial progress) | CEK-style `FCont`/`FConfig`/`FStep`/`FSteps`, `fEvalSteps`, `fProgressOfSteps`, and `fExecHasTypeProgress`; unqualified static cleanup preservation, static residual executability/progress, and unrestricted reverse reflection deferred |
-| First-order function determinism | Proved (output determinism) | Total `fStepF`, `fStepFComplete`, `fStepDeterministic`, `fStepsTerminalDeterministic`, and `fEvalDeterministic`; arbitrary `fStepF` soundness/failure reflection deferred |
+| First-order function determinism | Proved (output determinism) | Total `fStepF`, `fStepFComplete`, `fStepDeterministic`, `fStepsTerminalDeterministic`, and `fEvalDeterministic`; unrestricted raw computed-step soundness and structured failure reflection deferred |
 | First-order function residual typing | Proved (execution-aware preservation/progress) | `FKontExec`/`FConfigExec`, `fExecHasTypeConfigExec`, `fExecHasTypeDoneConfigExec`, `fStepPreservesConfigExec`, `fStepsPreserveConfigExec`, and `fConfigExecProgress`; unqualified static cleanup preservation, static executability/progress, and unrestricted reverse reflection deferred |
 | First-order function typed reverse reflection | Proved (closed typed adequacy) | `fEvalOutputRespect` and `fConfigExecStepsEval` reconstruct output-exact `FEval` from `FConfigExec` plus a terminal run; unrestricted reverse reflection remains false |
 | First-order function static residual typing | Proved (projection/inhabitation) | Value-indexed `FContStackHasType`/`FConfigHasType`, `fKontExecContStackHasType`, `fConfigExecHasType`, `fHasTypeConfigHasType`, and `fValueHasTypeDoneConfigHasType`; static executability/progress deferred |
 | First-order function static preservation | Proved (non-cleanup step / execution-aware run) | `fStepPreservesConfigHasType` with `FStepNonCleanup`, plus `fStepPreservesConfigExecHasType` and `fStepsPreserveConfigExecHasType`; unqualified static cleanup preservation deferred |
 | First-order function cleanup readiness | Proved (ready step / ready run) | `FConfigCleanupReady`, `fConfigExecCleanupReady`, `fStepPreservesConfigHasTypeReady`, `FStepsCleanupReady`, and `fStepsPreserveConfigHasTypeReady`; deriving readiness from static typing alone deferred |
+| First-order function computed-step soundness | Proved (typed/ready scope) | `fStepFSound`, `FComputedSteps`, `fStepsComputed`, `fComputedStepsToStepsExec`, `fStepFConfigExecStuckTerminal`, and `fConfigExecComputedStepsEval`; unrestricted raw soundness and structured failure reflection deferred |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract/effect checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
@@ -124,8 +125,10 @@ static residual configuration/continuation typing and its projection from
 execution-aware evidence. M2.36 repairs the static stack for pending evaluation
 and proves non-cleanup static step preservation plus
 execution-aware-run-to-static preservation. M2.37 adds explicit cleanup
-readiness and full forward preservation for ready steps and ready runs. The
-Rust `proof_core` mirror, recorder, generator,
+readiness and full forward preservation for ready steps and ready runs. M2.38
+proves typed computed-step soundness, computed/relational run bridges,
+terminal stuck characterization, and computed-run `FEval` adequacy. The Rust
+`proof_core` mirror, recorder, generator,
 Typed Core bridge, and module proof emitter are tested, not proved.
 M2.13 adds canonical nested resource
 correspondence, borrow-trace safety, structural borrow lowering, borrow result

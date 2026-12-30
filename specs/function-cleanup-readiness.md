@@ -85,8 +85,7 @@ Deferred: deriving cleanup readiness from static typing alone, unqualified
 static cleanup preservation, static residual executability/progress,
 termination, liveness, cleanup/resource safety beyond the reused
 execution-aware theorems, event accounting, reverse reflection from static
-typing, structural run-to-derivation correspondence, arbitrary `fStepF`
-soundness/failure reflection, Rust mirror correctness, Typed Core/source
+typing, structural run-to-derivation correspondence, unrestricted raw computed-step soundness and structured stuck/error reflection, Rust mirror correctness, Typed Core/source
 translation, canonical proof emission, certificates, closures, globals,
 modules, recursion, higher-order functions, borrows/Ref, effects, and negative
 integers.

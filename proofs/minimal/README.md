@@ -1,4 +1,4 @@
-# M2.37 AnTT proof
+# M2.38 AnTT proof
 
 `Lib.antt` proves:
 
@@ -142,9 +142,13 @@ The file also contains machine-checked non-vacuity probes:
 - `FConfigCleanupReady` makes cleanup readiness explicit;
   `fStepPreservesConfigHasTypeReady` and `fStepsPreserveConfigHasTypeReady`
   prove full forward preservation for ready steps and ready runs.
+- `fStepFSound` reflects typed computed steps to relational `FStep`;
+  `FComputedSteps`, `fStepsComputed`, and `fComputedStepsToStepsExec` bridge
+  computed and relational runs, while `fConfigExecComputedStepsEval` recovers
+  `FEval` from a typed computed terminal run.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.37 facade checks this file in a fresh temporary project and returns a receipt
+M2.38 facade checks this file in a fresh temporary project and returns a receipt
 for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
@@ -192,13 +196,15 @@ terminal run. M2.35 adds static residual configuration/continuation typing and
 its projection from execution-aware evidence. M2.36 repairs the static stack
 for pending evaluation and proves non-cleanup static step preservation plus
 execution-aware-run-to-static preservation. M2.37 adds explicit cleanup
-readiness and full forward preservation for ready steps/runs. Plain `FHasType`
+readiness and full forward preservation for ready steps/runs. M2.38 proves
+typed computed-step soundness, computed/relational run bridges, terminal stuck
+characterization, and computed-run `FEval` adequacy. Plain `FHasType`
 executability remains deferred because static typing does not thread runtime
 move/delete state; deriving cleanup readiness from static typing alone,
-unqualified static cleanup preservation, static residual
-executability/progress, unrestricted reverse reflection, and arbitrary
-`fStepF` soundness/failure reflection also remain deferred. The Rust
-`proof_core` mirror,
+unqualified static cleanup preservation, unrestricted raw computed-step
+soundness, structured stuck/error reflection, static residual
+executability/progress, unrestricted reverse reflection, and arbitrary raw
+`fStepF` failure reflection also remain deferred. The Rust `proof_core` mirror,
 
 Machine-check command:
 
@@ -211,5 +217,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 1957 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 2013 declaration(s) admitted, 0 rejected, 0 with holes
 ```

@@ -1,4 +1,4 @@
-# M2.37 proof interface
+# M2.38 proof interface
 
 ## Top-level checker interface
 
@@ -242,8 +242,8 @@ fEvalDeterministic :
 ```
 
 Unqualified `FSteps` determinism remains false because zero-step and one-step
-nil-event runs coexist. `fStepF` soundness for arbitrary interpreter results and
-structured failure reflection remain deferred.
+nil-event runs coexist. M2.38 proves typed computed-step soundness; unrestricted
+raw computed-step soundness and structured failure reflection remain deferred.
 
 ## First-order function residual typing
 
@@ -371,6 +371,34 @@ Non-cleanup configuration heads are ready without extra evidence. Let-body
 and apply-return cleanup heads carry `FConfigExec`. `FStepsCleanupReady`
 carries readiness at every intermediate configuration and can be constructed
 from execution-aware typing plus an `FSteps` run.
+
+## First-order function computed-step soundness
+
+`specs/function-computed-step-soundness.md` proves typed soundness of the
+deterministic interpreter and bridges computed and relational runs.
+
+```text
+fStepFSound :
+  Id FStepResult (fStepF config) (fs-step events next) →
+  FConfigExec config out → FStep config events next
+
+fComputedStepsToStepsExec :
+  FConfigExec before out → FComputedSteps before events after →
+  FSteps before events after
+
+fStepFConfigExecStuckTerminal :
+  FConfigExec config out → Id FStepResult (fStepF config) fs-stuck →
+  FTerminal config
+
+fConfigExecComputedStepsEval :
+  FConfigExec (fc-eval bindings ctx expr state nil) ty →
+  FComputedSteps (fc-eval bindings ctx expr state nil) events
+    (fc-done bindings ctx' value final nil) →
+  FEval bindings ctx expr state events ctx' value final
+```
+
+Unrestricted raw computed-step soundness remains false for ill-typed function
+slots and values; the `FConfigExec` premise is load-bearing.
 
 ## ProgramCorrect
 
