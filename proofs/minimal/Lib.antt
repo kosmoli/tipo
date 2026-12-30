@@ -16233,6 +16233,7 @@ data FKontExec :
     FArgumentUse arg argument →
     FExecHasType bindings ctx argument state argEvents ctx1 argumentValue argState arg →
     (baseArg : FBaseType arg) →
+    (functionTyped : FValueHasType (fv-function arg res body) (ft-arrow arg res)) →
     FHasType (cons (fBaseBinding baseArg) nil) body res →
     FLetBinding arg binding →
     FValueSlot argumentValue binding slot →
@@ -16324,17 +16325,18 @@ data FContStackHasType :
     FValueHasType result bodyTy →
     FContStackHasType bindings ctx result rest out →
     FContStackHasType bindings ctx value (cons (fk-let ty body) rest) out
-  fcs-let-body : {outerBindings : List FBinding} {outerCtx : List FSlot}
-    {binding : FBinding} {slot : FSlot} {value : FValue}
+  fcs-let-body : {outerBindings : List FBinding} {outerCtx ctx : List FSlot}
+    {binding : FBinding} {value : FValue}
     {rest : List FCont} {out : FType} →
-    FCtxMatches (cons binding outerBindings) (cons slot outerCtx) →
+    FCtxMatches (cons binding outerBindings) ctx →
     FContStackHasType outerBindings outerCtx value rest out →
-    FContStackHasType (cons binding outerBindings) (cons slot outerCtx) value
+    FContStackHasType (cons binding outerBindings) ctx value
       (cons (fk-let-body outerBindings outerCtx) rest) out
   fcs-if : {bindings : List FBinding} {ctx tailCtx : List FSlot}
     {condition result : FValue} {thenExpr elseExpr : FExpr}
     {branchTy out : FType} {rest : List FCont} →
     FCtxMatches bindings ctx →
+    FValueHasType condition ft-bool →
     FHasType bindings thenExpr branchTy → FHasType bindings elseExpr branchTy →
     FValueHasType result branchTy →
     FContStackHasType bindings tailCtx result rest out →
@@ -16343,7 +16345,9 @@ data FContStackHasType :
     {functionValue result : FValue} {argument : FExpr} {arg res out : FType}
     {body : FExpr} {rest : List FCont} →
     FCtxMatches bindings ctx → FHasType bindings argument arg →
-    FArgumentUse arg argument → (baseArg : FBaseType arg) →
+    FArgumentUse arg argument →
+    (functionTyped : FValueHasType functionValue (ft-arrow arg res)) →
+    (baseArg : FBaseType arg) →
     FHasType (cons (fBaseBinding baseArg) nil) body res →
     FValueHasType result res →
     FContStackHasType bindings tailCtx result rest out →
@@ -16358,25 +16362,62 @@ data FContStackHasType :
     FContStackHasType bindings ctx result rest out →
     FContStackHasType bindings ctx argumentValue
       (cons (fk-apply-arg (fv-function arg res body)) rest) out
-  fcs-apply-return : {outerBindings : List FBinding} {caller : List FSlot}
-    {arg : FType} {baseArg : FBaseType arg} {slot : FSlot} {value : FValue}
+  fcs-apply-return : {outerBindings : List FBinding} {caller ctx : List FSlot}
+    {arg : FType} {baseArg : FBaseType arg} {value : FValue}
     {rest : List FCont} {out : FType} →
-    FCtxMatches (cons (fBaseBinding baseArg) nil) (cons slot nil) →
+    FCtxMatches (cons (fBaseBinding baseArg) nil) ctx →
     FContStackHasType outerBindings caller value rest out →
-    FContStackHasType (cons (fBaseBinding baseArg) nil) (cons slot nil) value
+    FContStackHasType (cons (fBaseBinding baseArg) nil) ctx value
       (cons (fk-apply-return outerBindings caller) rest) out
+
+data FContTypeStackHasType :
+  List FBinding → List FCont → FType → FType → Type 0 where
+  fcts-nil : {bindings : List FBinding} {ty : FType} →
+    FContTypeStackHasType bindings nil ty ty
+  fcts-let : {bindings : List FBinding} {ty bodyTy out : FType}
+    {body : FExpr} {rest : List FCont} {binding : FBinding} →
+    FLetBinding ty binding → FHasType (cons binding bindings) body bodyTy →
+    FContTypeStackHasType bindings rest bodyTy out →
+    FContTypeStackHasType bindings (cons (fk-let ty body) rest) ty out
+  fcts-let-body : {outerBindings : List FBinding} {outerCtx : List FSlot}
+    {binding : FBinding} {input out : FType} {rest : List FCont} →
+    FContTypeStackHasType outerBindings rest input out →
+    FContTypeStackHasType (cons binding outerBindings)
+      (cons (fk-let-body outerBindings outerCtx) rest) input out
+  fcts-if : {bindings : List FBinding} {branchTy out : FType}
+    {thenExpr elseExpr : FExpr} {rest : List FCont} →
+    FHasType bindings thenExpr branchTy → FHasType bindings elseExpr branchTy →
+    FContTypeStackHasType bindings rest branchTy out →
+    FContTypeStackHasType bindings (cons (fk-if thenExpr elseExpr) rest)
+      ft-bool out
+  fcts-apply-func : {bindings : List FBinding} {arg res out : FType}
+    {argument : FExpr} {rest : List FCont} →
+    FHasType bindings argument arg → FArgumentUse arg argument →
+    FContTypeStackHasType bindings rest res out →
+    FContTypeStackHasType bindings (cons (fk-apply-func argument) rest)
+      (ft-arrow arg res) out
+  fcts-apply-arg : {bindings : List FBinding} {arg res out : FType}
+    {body : FExpr} {rest : List FCont} →
+    (baseArg : FBaseType arg) → FHasType (cons (fBaseBinding baseArg) nil) body res →
+    FContTypeStackHasType bindings rest res out →
+    FContTypeStackHasType bindings
+      (cons (fk-apply-arg (fv-function arg res body)) rest) arg out
+  fcts-apply-return : {outerBindings : List FBinding} {caller : List FSlot}
+    {arg : FType} {baseArg : FBaseType arg} {input out : FType} {rest : List FCont} →
+    FContTypeStackHasType outerBindings rest input out →
+    FContTypeStackHasType (cons (fBaseBinding baseArg) nil)
+      (cons (fk-apply-return outerBindings caller) rest) input out
 
 data FConfigHasType : FConfig → FType → Type 0 where
   fch-eval-nil : {bindings : List FBinding} {ctx : List FSlot}
     {expr : FExpr} {state : BState} {ty : FType} →
     FHasType bindings expr ty → FCtxMatches bindings ctx →
     FConfigHasType (fc-eval bindings ctx expr state nil) ty
-  fch-eval-kont : {bindings : List FBinding} {ctx resultCtx : List FSlot}
-    {expr : FExpr} {state : BState} {value : FValue} {ty out : FType}
-    {cont : FCont} {rest : List FCont} →
-    FHasType bindings expr ty → FValueHasType value ty →
-    FContStackHasType bindings resultCtx value (cons cont rest) out →
-    FConfigHasType (fc-eval bindings ctx expr state (cons cont rest)) out
+  fch-eval-kont : {bindings : List FBinding} {ctx : List FSlot}
+    {expr : FExpr} {state : BState} {ty out : FType} {kont : List FCont} →
+    FHasType bindings expr ty → FCtxMatches bindings ctx →
+    FContTypeStackHasType bindings kont ty out →
+    FConfigHasType (fc-eval bindings ctx expr state kont) out
   fch-done : {bindings : List FBinding} {ctx : List FSlot}
     {value : FValue} {state : BState} {kont : List FCont} {out : FType} →
     FContStackHasType bindings ctx value kont out →
@@ -16391,6 +16432,120 @@ fValueHasTypeTypeEq fvht-bool = Prim.refl
 fValueHasTypeTypeEq fvht-int = Prim.refl
 fValueHasTypeTypeEq fvht-handle = Prim.refl
 fValueHasTypeTypeEq (fvht-function baseArg baseRes bodyTyped) = Prim.refl
+
+fIdSubst :
+  {A : Type 0} {P : A → Type 0} {first second : A} →
+  Id A first second → P first → P second
+fIdSubst Prim.refl value = value
+
+fBoolValueHasTypeTypeEq :
+  {flag : BBool} {ty : FType} → FValueHasType (fv-bool flag) ty → Id FType ft-bool ty
+fBoolValueHasTypeTypeEq fvht-bool = Prim.refl
+
+fContTypeStackHasTypeRespect :
+  {bindings : List FBinding} {kont : List FCont} {first second out : FType} →
+  Id FType first second →
+  FContTypeStackHasType bindings kont first out →
+  FContTypeStackHasType bindings kont second out
+fContTypeStackHasTypeRespect Prim.refl stack = stack
+
+fContStackHasTypeTypeStack :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {kont : List FCont} {input out : FType} →
+  FValueHasType value input →
+  FContStackHasType bindings ctx value kont out →
+  FContTypeStackHasType bindings kont input out
+fContStackHasTypeTypeStack {bindings = bindings} {value = value} {input = input} {out = out} valueTyped
+  (fcs-nil matches nilValueTyped) =
+  fIdSubst {P = λ ty. FContTypeStackHasType bindings nil ty out}
+    (fValueHasTypeTypeEq valueTyped)
+    (fIdSubst {P = λ ty. FContTypeStackHasType bindings nil (fValueType value) ty}
+      (fValueHasTypeTypeEq nilValueTyped) (fcts-nil {ty = fValueType value}))
+fContStackHasTypeTypeStack {value = value} {input = input} {out = out} valueTyped
+  (fcs-let {ty = ty} matches valueTyped' letBinding
+  bodyTyped resultTyped tail) =
+  let inputEq = idTrans {x = input} {y = fValueType value} {z = ty}
+    (idSym (fValueHasTypeTypeEq valueTyped)) (fValueHasTypeTypeEq valueTyped') in
+  fContTypeStackHasTypeRespect {out = out} (idSym inputEq)
+    (fcts-let letBinding bodyTyped
+      (fContStackHasTypeTypeStack resultTyped tail))
+fContStackHasTypeTypeStack valueTyped (fcs-let-body matches tail) =
+  fcts-let-body (fContStackHasTypeTypeStack valueTyped tail)
+fContStackHasTypeTypeStack {value = condition} {input = input} {out = out} valueTyped
+  (fcs-if matches conditionTyped thenTyped elseTyped resultTyped tail) =
+  let inputEq = idTrans {x = ft-bool} {y = fValueType condition} {z = input}
+    (idSym (fValueHasTypeTypeEq conditionTyped)) (fValueHasTypeTypeEq valueTyped) in
+  fContTypeStackHasTypeRespect {out = out} inputEq
+    (fcts-if thenTyped elseTyped
+      (fContStackHasTypeTypeStack resultTyped tail))
+fContStackHasTypeTypeStack {value = value} {input = input} {out = out} valueTyped (fcs-apply-func {functionValue = functionValue}
+  {arg = arg} {res = res} matches argumentTyped
+  argumentUse functionTyped baseArg bodyTyped resultTyped tail) =
+  let inputEq = idTrans {x = input} {y = fValueType functionValue} {z = ft-arrow arg res}
+    (idSym (fValueHasTypeTypeEq valueTyped)) (fValueHasTypeTypeEq functionTyped) in
+  fContTypeStackHasTypeRespect {out = out} (idSym inputEq)
+    (fcts-apply-func argumentTyped argumentUse
+      (fContStackHasTypeTypeStack resultTyped tail))
+fContStackHasTypeTypeStack {value = value} {input = input} {out = out} valueTyped
+  (fcs-apply-arg {arg = arg} matches argumentTyped baseArg bodyTyped resultTyped tail) =
+  let inputEq = idTrans {x = input} {y = fValueType value} {z = arg}
+    (idSym (fValueHasTypeTypeEq valueTyped)) (fValueHasTypeTypeEq argumentTyped) in
+  fContTypeStackHasTypeRespect {out = out} (idSym inputEq)
+    (fcts-apply-arg baseArg bodyTyped
+      (fContStackHasTypeTypeStack resultTyped tail))
+fContStackHasTypeTypeStack valueTyped (fcs-apply-return matches tail) =
+  fcts-apply-return (fContStackHasTypeTypeStack valueTyped tail)
+
+fKontExecContTypeStackHasType :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {kont : List FCont} {input out : FType} →
+  FValueHasType value input →
+  FKontExec bindings ctx value state kont out →
+  FContTypeStackHasType bindings kont input out
+fKontExecContTypeStackHasType {bindings = bindings} {value = value} {input = input} {out = out} valueTyped
+  (fke-nil inputContext live unalias nilValueTyped) =
+  fIdSubst {P = λ ty. FContTypeStackHasType bindings nil ty out}
+    (fValueHasTypeTypeEq valueTyped)
+    (fIdSubst {P = λ ty. FContTypeStackHasType bindings nil (fValueType value) ty}
+      (fValueHasTypeTypeEq nilValueTyped) (fcts-nil {ty = fValueType value}))
+fKontExecContTypeStackHasType {value = value} {input = input} {out = out} valueTyped
+  (fke-let {ty = ty} inputContext live unalias
+  letValueTyped letBinding valueSlot bodyTyped clean tail) =
+  let inputEq = idTrans {x = input} {y = fValueType value} {z = ty}
+    (idSym (fValueHasTypeTypeEq valueTyped)) (fValueHasTypeTypeEq letValueTyped) in
+  fContTypeStackHasTypeRespect {out = out} (idSym inputEq)
+    (fcts-let letBinding (fExecHasTypeHasType bodyTyped)
+      (fKontExecContTypeStackHasType (fExecHasTypeValueTyped bodyTyped) tail))
+fKontExecContTypeStackHasType valueTyped (fke-let-body inputContext live clean tail) =
+  fcts-let-body (fKontExecContTypeStackHasType valueTyped tail)
+fKontExecContTypeStackHasType {out = out} valueTyped (fke-if-true inputContext elseTyped
+  thenTyped tail) =
+  fContTypeStackHasTypeRespect {out = out} (fBoolValueHasTypeTypeEq valueTyped)
+    (fcts-if (fExecHasTypeHasType thenTyped) elseTyped
+      (fKontExecContTypeStackHasType (fExecHasTypeValueTyped thenTyped) tail))
+fKontExecContTypeStackHasType {out = out} valueTyped (fke-if-false inputContext thenTyped
+  elseTyped tail) =
+  fContTypeStackHasTypeRespect {out = out} (fBoolValueHasTypeTypeEq valueTyped)
+    (fcts-if thenTyped (fExecHasTypeHasType elseTyped)
+      (fKontExecContTypeStackHasType (fExecHasTypeValueTyped elseTyped) tail))
+fKontExecContTypeStackHasType {value = value} {input = input} {out = out} valueTyped (fke-apply-func {arg = arg} {res = res}
+  inputContext argumentUse
+  argumentTyped baseArg functionTyped bodyTyped letBinding valueSlot bodyExec clean tail) =
+  let inputEq = idTrans {x = input} {y = fValueType value} {z = ft-arrow arg res}
+    (idSym (fValueHasTypeTypeEq valueTyped)) (fValueHasTypeTypeEq functionTyped) in
+  fContTypeStackHasTypeRespect {out = out} (idSym inputEq)
+    (fcts-apply-func (fExecHasTypeHasType argumentTyped) argumentUse
+      (fKontExecContTypeStackHasType (fExecHasTypeValueTyped bodyExec) tail))
+fKontExecContTypeStackHasType {value = value} {input = input} {out = out} valueTyped
+  (fke-apply-arg {arg = arg} inputContext live unalias
+    baseArg bodyTyped argumentTyped letBinding valueSlot bodyExec clean tail) =
+  let inputEq = idTrans {x = input} {y = fValueType value} {z = arg}
+    (idSym (fValueHasTypeTypeEq valueTyped)) (fValueHasTypeTypeEq argumentTyped) in
+  fContTypeStackHasTypeRespect {out = out} (idSym inputEq)
+    (fcts-apply-arg baseArg bodyTyped
+      (fKontExecContTypeStackHasType (fExecHasTypeValueTyped bodyExec) tail))
+fKontExecContTypeStackHasType valueTyped (fke-apply-return inputContext live clean tail) =
+  fcts-apply-return (fKontExecContTypeStackHasType valueTyped tail)
 
 fConfigHasTypeEvalNilRespect :
   {bindings : List FBinding} {ctx : List FSlot} {expr : FExpr}
@@ -16415,15 +16570,15 @@ fKontExecContStackHasType (fke-let input live unalias valueTyped
 fKontExecContStackHasType (fke-let-body input live clean tail) =
   fcs-let-body input.matches (fKontExecContStackHasType tail)
 fKontExecContStackHasType (fke-if-true input elseTyped thenTyped tail) =
-  fcs-if input.matches (fExecHasTypeHasType thenTyped) elseTyped
+  fcs-if input.matches fvht-bool (fExecHasTypeHasType thenTyped) elseTyped
     (fExecHasTypeValueTyped thenTyped) (fKontExecContStackHasType tail)
 fKontExecContStackHasType (fke-if-false input thenTyped elseTyped tail) =
-  fcs-if input.matches thenTyped (fExecHasTypeHasType elseTyped)
+  fcs-if input.matches fvht-bool thenTyped (fExecHasTypeHasType elseTyped)
     (fExecHasTypeValueTyped elseTyped) (fKontExecContStackHasType tail)
 fKontExecContStackHasType (fke-apply-func input argumentUse argumentTyped
-  baseArg bodyTyped letBinding valueSlot bodyExec clean tail) =
+  baseArg functionTyped bodyTyped letBinding valueSlot bodyExec clean tail) =
   fcs-apply-func input.matches (fExecHasTypeHasType argumentTyped) argumentUse
-    baseArg bodyTyped (fExecHasTypeValueTyped bodyExec)
+    functionTyped baseArg bodyTyped (fExecHasTypeValueTyped bodyExec)
     (fKontExecContStackHasType tail)
 fKontExecContStackHasType (fke-apply-arg input live unalias baseArg bodyTyped
   argumentTyped letBinding valueSlot bodyExec clean tail) =
@@ -16450,31 +16605,31 @@ fKontExecEvalConfigHasType {bindings = bindings} {ctx = ctx} {expr = expr}
     (fch-eval-nil (fExecHasTypeHasType typed) input.matches)
 fKontExecEvalConfigHasType input typed (fke-let finalInput live unalias valueTyped
   letBinding valueSlot bodyTyped clean tail) =
-  fch-eval-kont (fExecHasTypeHasType typed) (fExecHasTypeValueTyped typed)
-    (fKontExecContStackHasType (fke-let finalInput live unalias valueTyped
+  fch-eval-kont (fExecHasTypeHasType typed) input.matches
+    (fKontExecContTypeStackHasType (fExecHasTypeValueTyped typed) (fke-let finalInput live unalias valueTyped
       letBinding valueSlot bodyTyped clean tail))
 fKontExecEvalConfigHasType input typed (fke-let-body finalInput live clean tail) =
-  fch-eval-kont (fExecHasTypeHasType typed) (fExecHasTypeValueTyped typed)
-    (fKontExecContStackHasType (fke-let-body finalInput live clean tail))
+  fch-eval-kont (fExecHasTypeHasType typed) input.matches
+    (fKontExecContTypeStackHasType (fExecHasTypeValueTyped typed) (fke-let-body finalInput live clean tail))
 fKontExecEvalConfigHasType input typed (fke-if-true finalInput elseTyped thenTyped tail) =
-  fch-eval-kont (fExecHasTypeHasType typed) (fExecHasTypeValueTyped typed)
-    (fKontExecContStackHasType (fke-if-true finalInput elseTyped thenTyped tail))
+  fch-eval-kont (fExecHasTypeHasType typed) input.matches
+    (fKontExecContTypeStackHasType (fExecHasTypeValueTyped typed) (fke-if-true finalInput elseTyped thenTyped tail))
 fKontExecEvalConfigHasType input typed (fke-if-false finalInput thenTyped elseTyped tail) =
-  fch-eval-kont (fExecHasTypeHasType typed) (fExecHasTypeValueTyped typed)
-    (fKontExecContStackHasType (fke-if-false finalInput thenTyped elseTyped tail))
+  fch-eval-kont (fExecHasTypeHasType typed) input.matches
+    (fKontExecContTypeStackHasType (fExecHasTypeValueTyped typed) (fke-if-false finalInput thenTyped elseTyped tail))
 fKontExecEvalConfigHasType input typed (fke-apply-func finalInput argumentUse
-  argumentTyped baseArg bodyTyped letBinding valueSlot bodyExec clean tail) =
-  fch-eval-kont (fExecHasTypeHasType typed) (fExecHasTypeValueTyped typed)
-    (fKontExecContStackHasType (fke-apply-func finalInput argumentUse
-      argumentTyped baseArg bodyTyped letBinding valueSlot bodyExec clean tail))
+  argumentTyped baseArg functionTyped bodyTyped letBinding valueSlot bodyExec clean tail) =
+  fch-eval-kont (fExecHasTypeHasType typed) input.matches
+    (fKontExecContTypeStackHasType (fExecHasTypeValueTyped typed) (fke-apply-func finalInput argumentUse
+      argumentTyped baseArg functionTyped bodyTyped letBinding valueSlot bodyExec clean tail))
 fKontExecEvalConfigHasType input typed (fke-apply-arg finalInput live unalias
   baseArg bodyTyped argumentTyped letBinding valueSlot bodyExec clean tail) =
-  fch-eval-kont (fExecHasTypeHasType typed) (fExecHasTypeValueTyped typed)
-    (fKontExecContStackHasType (fke-apply-arg finalInput live unalias
+  fch-eval-kont (fExecHasTypeHasType typed) input.matches
+    (fKontExecContTypeStackHasType (fExecHasTypeValueTyped typed) (fke-apply-arg finalInput live unalias
       baseArg bodyTyped argumentTyped letBinding valueSlot bodyExec clean tail))
 fKontExecEvalConfigHasType input typed (fke-apply-return finalInput live clean tail) =
-  fch-eval-kont (fExecHasTypeHasType typed) (fExecHasTypeValueTyped typed)
-    (fKontExecContStackHasType (fke-apply-return finalInput live clean tail))
+  fch-eval-kont (fExecHasTypeHasType typed) input.matches
+    (fKontExecContTypeStackHasType (fExecHasTypeValueTyped typed) (fke-apply-return finalInput live clean tail))
 
 fConfigExecHasType :
   {config : FConfig} {out : FType} → FConfigExec config out → FConfigHasType config out
@@ -16623,11 +16778,6 @@ data FProgress : FConfig → Type 0 where
   f-progress-terminal : {config : FConfig} → FTerminal config → FProgress config
   f-progress-step : {before after : FConfig} {events : List BEvent} →
     FStep before events after → FProgress before
-
-fIdSubst :
-  {A : Type 0} {P : A → Type 0} {first second : A} →
-  Id A first second → P first → P second
-fIdSubst Prim.refl value = value
 
 fSlotValueF : FSlot → TOption FValue
 fSlotValueF fs-unit = to-some fv-unit
@@ -17948,7 +18098,7 @@ fStepPreservesConfigExec (fcx-eval input
   let funcRun = fExecHasTypeRun funcTyped input in
   fcx-eval input funcTyped
     (fke-apply-func (fExecRunContext funcRun) argumentUse argumentTyped baseArg
-      bodyTyped letBinding valueSlot bodyExec clean kont)
+      (fExecHasTypeValueTyped funcTyped) bodyTyped letBinding valueSlot bodyExec clean kont)
 fStepPreservesConfigExec
   (fcx-done (fke-let input live unalias valueTyped letBinding valueSlot
     bodyTyped clean tail))
@@ -17977,8 +18127,8 @@ fStepPreservesConfigExec
   (fcx-done (fke-if-false input thenTyped elseTyped tail)) f-step-if-false =
   fcx-eval input elseTyped tail
 fStepPreservesConfigExec
-  (fcx-done (fke-apply-func input argumentUse argumentTyped baseArg bodyTyped
-    letBinding valueSlot bodyExec clean tail)) f-step-apply-func =
+  (fcx-done (fke-apply-func input argumentUse argumentTyped baseArg functionTyped
+    bodyTyped letBinding valueSlot bodyExec clean tail)) f-step-apply-func =
   let argRun = fExecHasTypeRun argumentTyped input in
   let argContext = fExecRunContext argRun in
   fcx-eval input argumentTyped
@@ -18058,7 +18208,7 @@ fConfigExecProgress (fcx-done (fke-if-true input elseTyped thenTyped tail)) =
 fConfigExecProgress (fcx-done (fke-if-false input thenTyped elseTyped tail)) =
   f-progress-step f-step-if-false
 fConfigExecProgress (fcx-done (fke-apply-func input argumentUse argumentTyped
-  baseArg bodyTyped letBinding valueSlot bodyExec clean tail)) =
+  baseArg functionTyped bodyTyped letBinding valueSlot bodyExec clean tail)) =
   f-progress-step f-step-apply-func
 fConfigExecProgress (fcx-done (fke-apply-arg input live unalias baseArg bodyTyped
   argumentTyped letBinding valueSlot bodyExec clean tail)) =
@@ -19936,6 +20086,7 @@ m235WrongDoneTypeNoStatic (fch-done (fcs-nil matches valueTyped)) =
 m235WrongEvalTypeNoStatic :
   FConfigHasType (fc-eval nil nil f-unit bInitial nil) ft-int → ⊥
 m235WrongEvalTypeNoStatic (fch-eval-nil typed matches) = elim typed [ ]
+m235WrongEvalTypeNoStatic (fch-eval-kont fth-unit matches stack) = elim stack [ ]
 
 m235IllTypedFunctionDoneNoStatic :
   FConfigHasType
@@ -19956,18 +20107,78 @@ m235IfUnselectedNoStatic :
     (fc-done nil nil (fv-bool b-true) bInitial
       (cons (fk-if (f-int 1) f-unit) nil)) ft-unit → ⊥
 m235IfUnselectedNoStatic
-  (fch-done (fcs-if matches thenTyped fth-unit resultTyped tail)) =
+  (fch-done (fcs-if matches conditionTyped thenTyped fth-unit resultTyped tail)) =
   elim thenTyped [ ]
 
 -- M2.36 static preservation probes.
+fFunctionBody : FValue → FExpr
+fFunctionBody fv-unit = f-unit
+fFunctionBody (fv-bool value) = f-unit
+fFunctionBody (fv-int value) = f-unit
+fFunctionBody (fv-handle id) = f-unit
+fFunctionBody (fv-function arg res body) = body
+
+record FFunctionValueInv (arg res : FType) (value : FValue) : Type 0 where
+  function-body : FExpr
+  function-base-arg : FBaseType arg
+  function-base-res : FBaseType res
+  function-body-typed : FHasType (cons (fBaseBinding function-base-arg) nil)
+    function-body res
+  function-value-eq : Id FValue value (fv-function arg res function-body)
+
+fFunctionValueHasTypeInv :
+  {value : FValue} {arg res : FType} →
+  FValueHasType value (ft-arrow arg res) → FFunctionValueInv arg res value
+fFunctionValueHasTypeInv {value = fv-unit} proof = elim proof [ ]
+fFunctionValueHasTypeInv {value = fv-bool value} proof = elim proof [ ]
+fFunctionValueHasTypeInv {value = fv-int value} proof = elim proof [ ]
+fFunctionValueHasTypeInv {value = fv-handle id} proof = elim proof [ ]
+fFunctionValueHasTypeInv {value = fv-function arg res body}
+  (fvht-function baseArg baseRes bodyTyped) = record {
+  function-body = body;
+  function-base-arg = baseArg;
+  function-base-res = baseRes;
+  function-body-typed = bodyTyped;
+  function-value-eq = Prim.refl;
+}
+
+fDoneConfigHasTypeValue :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {out : FType} →
+  FConfigHasType (fc-done bindings ctx value state nil) out →
+  FValueHasType value out
+fDoneConfigHasTypeValue (fch-done (fcs-nil matches valueTyped)) = valueTyped
+
+fHasTypeUnitTypeEq :
+  {bindings : List FBinding} {ty : FType} →
+  FHasType bindings f-unit ty → Id FType ft-unit ty
+fHasTypeUnitTypeEq fth-unit = Prim.refl
+
+fIllTypedUnitBodyNoType :
+  {arg : FType} → (baseArg : FBaseType arg) →
+  FHasType (cons (fBaseBinding baseArg) nil) f-unit ft-int → ⊥
+fIllTypedUnitBodyNoType baseArg bodyTyped =
+  fTypeUnitNotInt (fHasTypeUnitTypeEq bodyTyped)
+
 m236IllTypedApplyFuncNoStatic :
   FConfigHasType
     (fc-done nil nil (fv-function ft-int ft-int f-unit) bInitial
       (cons (fk-apply-func (f-int 42)) nil)) ft-int → ⊥
+unfolding fFunctionBody fFunctionValueHasTypeInv
 m236IllTypedApplyFuncNoStatic
-  (fch-done (fcs-apply-func matches argumentTyped argumentUse functionTyped
-    baseArg bodyTyped resultTyped tail)) =
-  fIllTypedBodyNoTypeBase baseArg bodyTyped
+  (fch-done (fcs-apply-func {result = result} {res = res} matches argumentTyped
+    argumentUse functionTyped
+    baseArg bodyTyped resultTyped (fcs-nil tailMatches tailValueTyped))) =
+  let inv = fFunctionValueHasTypeInv functionTyped in
+  let bodyEq = fIdCong {f = fFunctionBody} inv.function-value-eq in
+  let bodyTypedUnit = fIdSubst
+    {P = λ expr. FHasType (cons (fBaseBinding inv.function-base-arg) nil) expr res}
+    (idSym bodyEq) inv.function-body-typed in
+  let resEq = idTrans {x = res} {y = fValueType result} {z = ft-int}
+    (idSym (fValueHasTypeTypeEq resultTyped)) (fValueHasTypeTypeEq tailValueTyped) in
+  fIllTypedUnitBodyNoType inv.function-base-arg
+    (fIdSubst {P = λ ty. FHasType (cons (fBaseBinding inv.function-base-arg) nil)
+      f-unit ty} resEq bodyTypedUnit)
 
 m236UnitPreserve :
   FConfigHasType (fc-done nil nil fv-unit bInitial nil) ft-unit
