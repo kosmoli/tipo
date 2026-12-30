@@ -16311,6 +16311,129 @@ fExecHasTypeDoneConfigExec typed input =
     (fke-nil (fExecRunContext run) run.report.live run.report.unalias
       (fExecHasTypeValueTyped typed))
 
+fConfigCleanupHeadB : FConfig → BBool
+fConfigCleanupHeadB (fc-eval bindings ctx expr state kont) = b-false
+fConfigCleanupHeadB (fc-done bindings ctx value state nil) = b-false
+fConfigCleanupHeadB (fc-done bindings ctx value state
+  (cons (fk-let-body outerBindings outerCtx) rest)) = b-true
+fConfigCleanupHeadB (fc-done bindings ctx value state
+  (cons (fk-apply-return outerBindings caller) rest)) = b-true
+fConfigCleanupHeadB (fc-done bindings ctx value state (cons cont rest)) = b-false
+
+data FConfigCleanupReady : FConfig → FType → Type 0 where
+  fcr-eval : {bindings : List FBinding} {ctx : List FSlot}
+    {expr : FExpr} {state : BState} {kont : List FCont} {out : FType} →
+    FConfigCleanupReady (fc-eval bindings ctx expr state kont) out
+  fcr-done-nil : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} {out : FType} →
+    FConfigCleanupReady (fc-done bindings ctx value state nil) out
+  fcr-done-let : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} {ty : FType} {body : FExpr}
+    {rest : List FCont} {out : FType} →
+    FConfigCleanupReady
+      (fc-done bindings ctx value state (cons (fk-let ty body) rest)) out
+  fcr-done-let-body : {outerBindings : List FBinding}
+    {outerCtx ctx : List FSlot} {binding : FBinding}
+    {value : FValue} {state : BState} {rest : List FCont} {out : FType} →
+    FConfigExec
+      (fc-done (cons binding outerBindings) ctx value state
+        (cons (fk-let-body outerBindings outerCtx) rest)) out →
+    FConfigCleanupReady
+      (fc-done (cons binding outerBindings) ctx value state
+        (cons (fk-let-body outerBindings outerCtx) rest)) out
+  fcr-done-if : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} {thenExpr elseExpr : FExpr}
+    {rest : List FCont} {out : FType} →
+    FConfigCleanupReady
+      (fc-done bindings ctx value state
+        (cons (fk-if thenExpr elseExpr) rest)) out
+  fcr-done-apply-func : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} {argument : FExpr}
+    {rest : List FCont} {out : FType} →
+    FConfigCleanupReady
+      (fc-done bindings ctx value state
+        (cons (fk-apply-func argument) rest)) out
+  fcr-done-apply-arg : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} {functionValue : FValue}
+    {rest : List FCont} {out : FType} →
+    FConfigCleanupReady
+      (fc-done bindings ctx value state
+        (cons (fk-apply-arg functionValue) rest)) out
+  fcr-done-apply-return : {outerBindings : List FBinding}
+    {caller ctx : List FSlot} {arg : FType} {baseArg : FBaseType arg}
+    {value : FValue} {state : BState}
+    {rest : List FCont} {out : FType} →
+    FConfigExec
+      (fc-done (cons (fBaseBinding baseArg) nil) ctx value state
+        (cons (fk-apply-return outerBindings caller) rest)) out →
+    FConfigCleanupReady
+      (fc-done (cons (fBaseBinding baseArg) nil) ctx value state
+        (cons (fk-apply-return outerBindings caller) rest)) out
+
+fConfigExecCleanupReady :
+  {config : FConfig} {out : FType} → FConfigExec config out →
+  FConfigCleanupReady config out
+fConfigExecCleanupReady (fcx-eval input typed kont) = fcr-eval
+fConfigExecCleanupReady (fcx-done (fke-nil input live unalias valueTyped)) =
+  fcr-done-nil
+fConfigExecCleanupReady (fcx-done (fke-let input live unalias valueTyped
+  letBinding valueSlot bodyTyped clean tail)) = fcr-done-let
+fConfigExecCleanupReady (fcx-done (fke-let-body input live clean tail)) =
+  fcr-done-let-body (fcx-done (fke-let-body input live clean tail))
+fConfigExecCleanupReady (fcx-done (fke-if-true input elseTyped thenTyped tail)) =
+  fcr-done-if
+fConfigExecCleanupReady (fcx-done (fke-if-false input thenTyped elseTyped tail)) =
+  fcr-done-if
+fConfigExecCleanupReady (fcx-done (fke-apply-func input argumentUse argumentTyped
+  baseArg functionTyped bodyTyped letBinding valueSlot bodyExec clean tail)) =
+  fcr-done-apply-func
+fConfigExecCleanupReady (fcx-done (fke-apply-arg input live unalias baseArg bodyTyped
+  argumentTyped letBinding valueSlot bodyExec clean tail)) = fcr-done-apply-arg
+fConfigExecCleanupReady (fcx-done (fke-apply-return input live clean tail)) =
+  fcr-done-apply-return (fcx-done (fke-apply-return input live clean tail))
+
+fConfigCleanupReadyExec :
+  {config : FConfig} {out : FType} →
+  FConfigCleanupReady config out →
+  Id BBool (fConfigCleanupHeadB config) b-true → FConfigExec config out
+unfolding fConfigCleanupHeadB
+fConfigCleanupReadyExec fcr-eval cleanupEq = elim cleanupEq [ ]
+fConfigCleanupReadyExec fcr-done-nil cleanupEq = elim cleanupEq [ ]
+fConfigCleanupReadyExec fcr-done-let cleanupEq = elim cleanupEq [ ]
+fConfigCleanupReadyExec (fcr-done-let-body exec) cleanupEq = exec
+fConfigCleanupReadyExec fcr-done-if cleanupEq = elim cleanupEq [ ]
+fConfigCleanupReadyExec fcr-done-apply-func cleanupEq = elim cleanupEq [ ]
+fConfigCleanupReadyExec fcr-done-apply-arg cleanupEq = elim cleanupEq [ ]
+fConfigCleanupReadyExec (fcr-done-apply-return exec) cleanupEq = exec
+
+fConfigCleanupReadyLetBodyInv :
+  {outerBindings : List FBinding} {outerCtx ctx : List FSlot}
+    {binding : FBinding} {value : FValue}
+    {state : BState} {rest : List FCont} {out : FType} →
+  FConfigCleanupReady
+    (fc-done (cons binding outerBindings) ctx value state
+      (cons (fk-let-body outerBindings outerCtx) rest)) out →
+  FConfigExec
+    (fc-done (cons binding outerBindings) ctx value state
+      (cons (fk-let-body outerBindings outerCtx) rest)) out
+unfolding fConfigCleanupHeadB
+fConfigCleanupReadyLetBodyInv ready =
+  fConfigCleanupReadyExec ready Prim.refl
+
+fConfigCleanupReadyApplyReturnInv :
+  {outerBindings : List FBinding} {caller ctx : List FSlot} {arg : FType}
+    {baseArg : FBaseType arg} {value : FValue}
+    {state : BState} {rest : List FCont} {out : FType} →
+  FConfigCleanupReady
+    (fc-done (cons (fBaseBinding baseArg) nil) ctx value state
+      (cons (fk-apply-return outerBindings caller) rest)) out →
+  FConfigExec
+    (fc-done (cons (fBaseBinding baseArg) nil) ctx value state
+      (cons (fk-apply-return outerBindings caller) rest)) out
+unfolding fConfigCleanupHeadB
+fConfigCleanupReadyApplyReturnInv ready =
+  fConfigCleanupReadyExec ready Prim.refl
+
 data FContTypeStackHasType :
   List FBinding → List FCont → FType → FType → Type 0 where
   fcts-nil : {bindings : List FBinding} {ty : FType} →
@@ -18177,6 +18300,33 @@ fStepCleanupB f-step-if-false = b-false
 fStepCleanupB f-step-apply-func = b-false
 fStepCleanupB (f-step-apply-arg baseArg argumentType letBinding valueSlot) = b-false
 fStepCleanupB (f-step-apply-return clean) = b-true
+
+fStepCleanupHeadBTrue :
+  {before after : FConfig} {events : List BEvent} →
+  (step : FStep before events after) →
+  Id BBool (fStepCleanupB step) b-true →
+  Id BBool (fConfigCleanupHeadB before) b-true
+unfolding fStepCleanupB fConfigCleanupHeadB
+fStepCleanupHeadBTrue f-step-unit cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue f-step-bool cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue f-step-int cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue (f-step-new notAllocated notDeleted) cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue (f-step-var-copy at slotValue copyable) cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue (f-step-var-move at live) cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue f-step-let cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue f-step-if cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue (f-step-move at live) cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue (f-step-delete at live noLoan) cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue f-step-lambda cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue f-step-apply cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue (f-step-let-value letBinding valueSlot) cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue (f-step-let-body clean) cleanupEq = Prim.refl
+fStepCleanupHeadBTrue f-step-if-true cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue f-step-if-false cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue f-step-apply-func cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue (f-step-apply-arg baseArg argumentType letBinding valueSlot) cleanupEq =
+  elim cleanupEq [ ]
+fStepCleanupHeadBTrue (f-step-apply-return clean) cleanupEq = Prim.refl
 
 record FStepNonCleanup (before after : FConfig) (events : List BEvent)
   (step : FStep before events after) : Type 0 where
@@ -20682,7 +20832,9 @@ m237ApplyReturnReadyExec :
   FConfigExec
     (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
       (cons (fk-apply-return nil nil) nil)) ft-int
-m237ApplyReturnReadyExec = fConfigCleanupReadyApplyReturnInv m237ApplyReturnReady
+unfolding fBaseBinding
+m237ApplyReturnReadyExec =
+  fConfigCleanupReadyApplyReturnInv {arg = ft-int} {baseArg = fb-int} m237ApplyReturnReady
 
 m237UnitReadyPreserve :
   FConfigHasType (fc-done nil nil fv-unit bInitial nil) ft-unit
