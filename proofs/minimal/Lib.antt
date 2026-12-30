@@ -20626,3 +20626,111 @@ m236TerminalValueTyped :
   FValueHasType (fv-int 42) ft-int
 m236TerminalValueTyped =
   fDoneConfigHasTypeValue m236IdentityRunPreserve
+
+-- M2.37 cleanup readiness probes.
+m237EvalReady :
+  FConfigCleanupReady (fc-eval nil nil f-unit bInitial nil) ft-unit
+m237EvalReady = fcr-eval
+
+m237DoneNilReady :
+  FConfigCleanupReady (fc-done nil nil fv-unit bInitial nil) ft-unit
+m237DoneNilReady = fcr-done-nil
+
+m237LetReady :
+  FConfigCleanupReady
+    (fc-done nil nil (fv-handle zero) btState1
+      (cons (fk-let ft-handle f-unit) nil)) ft-unit
+m237LetReady = fcr-done-let
+
+m237IfReady :
+  FConfigCleanupReady
+    (fc-done nil nil (fv-bool b-true) bInitial
+      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+m237IfReady = fcr-done-if
+
+m237ApplyFuncReady :
+  FConfigCleanupReady
+    (fc-done nil nil (fv-function ft-int ft-int m228IdentityBody) bInitial
+      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+m237ApplyFuncReady = fcr-done-apply-func
+
+m237ApplyArgReady :
+  FConfigCleanupReady
+    (fc-done nil nil (fv-int 42) bInitial
+      (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
+m237ApplyArgReady = fcr-done-apply-arg
+
+m237LetBodyReady :
+  FConfigCleanupReady
+    (fc-done (cons fbind-owned nil) (cons (fs-owned zero) nil) fv-unit btState1
+      (cons (fk-let-body nil nil) nil)) ft-unit
+m237LetBodyReady = fConfigExecCleanupReady m233LetBodyDoneResidual
+
+m237ApplyReturnReady :
+  FConfigCleanupReady
+    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+      (cons (fk-apply-return nil nil) nil)) ft-int
+m237ApplyReturnReady = fConfigExecCleanupReady m233CalleeDoneResidual
+
+m237LetBodyReadyExec :
+  FConfigExec
+    (fc-done (cons fbind-owned nil) (cons (fs-owned zero) nil) fv-unit btState1
+      (cons (fk-let-body nil nil) nil)) ft-unit
+m237LetBodyReadyExec = fConfigCleanupReadyLetBodyInv m237LetBodyReady
+
+m237ApplyReturnReadyExec :
+  FConfigExec
+    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+      (cons (fk-apply-return nil nil) nil)) ft-int
+m237ApplyReturnReadyExec = fConfigCleanupReadyApplyReturnInv m237ApplyReturnReady
+
+m237UnitReadyPreserve :
+  FConfigHasType (fc-done nil nil fv-unit bInitial nil) ft-unit
+m237UnitReadyPreserve =
+  fStepPreservesConfigHasTypeReady f-step-unit
+    (fHasTypeConfigHasType fth-unit fcm-nil) fcr-eval
+
+m237LetBodyReadyPreserve :
+  FConfigHasType (fc-done nil nil fv-unit btState2 nil) ft-unit
+m237LetBodyReadyPreserve =
+  fStepPreservesConfigHasTypeReady (f-step-let-body m233LetClean)
+    (fConfigExecHasType m233LetBodyDoneResidual) m237LetBodyReady
+
+m237ApplyReturnReadyPreserve :
+  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+m237ApplyReturnReadyPreserve =
+  fStepPreservesConfigHasTypeReady
+    (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
+      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+    (fConfigExecHasType m233CalleeDoneResidual) m237ApplyReturnReady
+
+m237IdentityReadyRun :
+  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+m237IdentityReadyRun =
+  fStepsPreserveConfigHasTypeReady (fConfigExecHasType m233IdentityConfigExec)
+    (fStepsCleanupReadyOfExec m233IdentityConfigExec (fEvalSteps m230IdentityExecutes))
+
+m237LetDropReadyRun :
+  FConfigHasType (fc-done nil nil fv-unit btState2 nil) ft-unit
+m237LetDropReadyRun =
+  fStepsPreserveConfigHasTypeReady
+    (fConfigExecHasType (fExecHasTypeConfigExec m230LetDropExec m230InitialContext))
+    (fStepsCleanupReadyOfExec
+      (fExecHasTypeConfigExec m230LetDropExec m230InitialContext)
+      (fEvalSteps (fExecHasTypeExecutes m230LetDropExec m230InitialContext)))
+
+m237StaticCleanupWithoutReady :
+  FConfigHasType
+    (fc-done (cons fbind-owned nil) (cons (fs-owned zero) nil) fv-unit btState1
+      (cons (fk-let-body nil nil) nil)) ft-unit
+m237StaticCleanupWithoutReady =
+  fch-done (fcs-let-body (fcm-owned fcm-nil) fvht-unit fcm-nil fcts-nil)
+
+m237CleanupReadyNeedsExec :
+  FConfigCleanupReady
+    (fc-done (cons fbind-owned nil) (cons (fs-owned zero) nil) fv-unit btState1
+      (cons (fk-let-body nil nil) nil)) ft-unit →
+  FConfigExec
+    (fc-done (cons fbind-owned nil) (cons (fs-owned zero) nil) fv-unit btState1
+      (cons (fk-let-body nil nil) nil)) ft-unit
+m237CleanupReadyNeedsExec = fConfigCleanupReadyLetBodyInv
