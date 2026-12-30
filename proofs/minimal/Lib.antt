@@ -19958,3 +19958,209 @@ m235IfUnselectedNoStatic :
 m235IfUnselectedNoStatic
   (fch-done (fcs-if matches thenTyped fth-unit resultTyped tail)) =
   elim thenTyped [ ]
+
+-- M2.36 static preservation probes.
+m236IllTypedApplyFuncNoStatic :
+  FConfigHasType
+    (fc-done nil nil (fv-function ft-int ft-int f-unit) bInitial
+      (cons (fk-apply-func (f-int 42)) nil)) ft-int → ⊥
+m236IllTypedApplyFuncNoStatic
+  (fch-done (fcs-apply-func matches argumentTyped argumentUse functionTyped
+    baseArg bodyTyped resultTyped tail)) =
+  fIllTypedBodyNoTypeBase baseArg bodyTyped
+
+m236UnitPreserve :
+  FConfigHasType (fc-done nil nil fv-unit bInitial nil) ft-unit
+m236UnitPreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType fth-unit fcm-nil) f-step-unit
+
+m236BoolPreserve :
+  FConfigHasType (fc-done nil nil (fv-bool b-true) bInitial nil) ft-bool
+m236BoolPreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType (fth-bool {value = b-true}) fcm-nil)
+    (f-step-bool {value = b-true})
+
+m236IntPreserve :
+  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+m236IntPreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType (fth-int {value = 42}) fcm-nil)
+    (f-step-int {value = 42})
+
+m236NewPreserve :
+  FConfigHasType (fc-done nil nil (fv-handle zero) btState1 nil) ft-handle
+m236NewPreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType fth-new fcm-nil)
+    (f-step-new notMemZeroNil notMemZeroNil)
+
+m236LambdaPreserve :
+  FConfigHasType
+    (fc-done nil nil (fv-function ft-int ft-int m228IdentityBody) bInitial nil)
+    (ft-arrow ft-int ft-int)
+m236LambdaPreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType
+      (fth-lambda fb-int fb-int m228IdentityBodyTyped) fcm-nil)
+    (f-step-lambda {arg = ft-int} {res = ft-int} {body = m228IdentityBody})
+
+m236CopyVarPreserve :
+  FConfigHasType
+    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial nil)
+    ft-int
+m236CopyVarPreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType (fth-var t-at-zero f-readable-int) (fcm-int fcm-nil))
+    (f-step-var-copy f-at-zero (fsv-int {value = 42}) fcopy-int)
+
+m236MoveVarPreserve :
+  FConfigHasType
+    (fc-done (cons fbind-owned nil) (cons (fs-moved zero) nil)
+      (fv-handle zero) btState1 nil) ft-handle
+m236MoveVarPreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType (fth-var t-at-zero f-readable-owned) (fcm-owned fcm-nil))
+    (f-step-var-move f-at-zero (mem-head, notMemZeroNil))
+
+m236MovePreserve :
+  FConfigHasType
+    (fc-done (cons fbind-owned nil) (cons (fs-moved zero) nil)
+      (fv-handle zero) btState1 nil) ft-handle
+m236MovePreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType (fth-move t-at-zero) (fcm-owned fcm-nil))
+    (f-step-move f-at-zero (mem-head, notMemZeroNil))
+
+m236DeletePreserve :
+  FConfigHasType
+    (fc-done (cons fbind-owned nil) (cons (fs-deleted zero) nil) fv-unit btState2 nil)
+    ft-unit
+m236DeletePreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType (fth-delete t-at-zero) (fcm-owned fcm-nil))
+    (f-step-delete f-at-zero (mem-head, notMemZeroNil) no-active-loan-nil)
+
+m236LetEntryPreserve :
+  FConfigHasType
+    (fc-eval nil nil (f-int 42) bInitial (cons (fk-let ft-int (f-var zero)) nil))
+    ft-int
+m236LetEntryPreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType
+      (fth-let fth-int f-let-binding-int (fth-var t-at-zero f-readable-int))
+      fcm-nil)
+    f-step-let
+
+m236LetValuePreserve :
+  FConfigHasType
+    (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) f-unit
+      btState1 (cons (fk-let-body nil nil) nil)) ft-unit
+m236LetValuePreserve =
+  fStepPreservesConfigHasType m235LetDoneHasType
+    (f-step-let-value f-let-binding-handle fvs-handle)
+
+m236LetBodyPreserve :
+  FConfigHasType (fc-done nil nil fv-unit btState2 nil) ft-unit
+m236LetBodyPreserve =
+  fStepPreservesConfigHasType m235LetBodyDoneHasType
+    (f-step-let-body m233LetClean)
+
+m236IfEntryPreserve :
+  FConfigHasType
+    (fc-eval nil nil (f-bool b-true) bInitial
+      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+m236IfEntryPreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType (fth-if fth-bool fth-int fth-int) fcm-nil)
+    f-step-if
+
+m236IfTruePreserve :
+  FConfigHasType (fc-eval nil nil (f-int 1) bInitial nil) ft-int
+m236IfTruePreserve =
+  fStepPreservesConfigHasType m235IfCondDoneHasType
+    (f-step-if-true {elseExpr = f-int 2})
+
+m236IfFalsePreserve :
+  FConfigHasType (fc-eval nil nil (f-int 2) bInitial nil) ft-int
+m236IfFalsePreserve =
+  fStepPreservesConfigHasType
+    (fConfigExecHasType
+      (fExecHasTypeConfigExec m234IfFalseTyped m230InitialContext))
+    (f-step-if-false {thenExpr = f-int 1})
+
+m236ApplyEntryPreserve :
+  FConfigHasType
+    (fc-eval nil nil (f-lambda ft-int ft-int m228IdentityBody) bInitial
+      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+m236ApplyEntryPreserve =
+  fStepPreservesConfigHasType
+    (fHasTypeConfigHasType m228IdentityTyped fcm-nil) f-step-apply
+
+m236ApplyFuncPreserve :
+  FConfigHasType
+    (fc-eval nil nil (f-int 42) bInitial
+      (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
+m236ApplyFuncPreserve =
+  fStepPreservesConfigHasType m235ApplyFuncDoneHasType f-step-apply-func
+
+m236ApplyArgPreserve :
+  FConfigHasType
+    (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+      bInitial (cons (fk-apply-return nil nil) nil)) ft-int
+m236ApplyArgPreserve =
+  fStepPreservesConfigHasType m235ApplyArgDoneHasType
+    (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
+      {body = m228IdentityBody} {state = bInitial} {kont = nil}
+      fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
+
+m236ApplyReturnPreserve :
+  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+m236ApplyReturnPreserve =
+  fStepPreservesConfigHasType m235CalleeDoneHasType
+    (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
+      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+
+m236IdentityRunPreserve :
+  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+m236IdentityRunPreserve =
+  fStepsPreserveConfigHasType
+    (fHasTypeConfigHasType m228IdentityTyped fcm-nil)
+    (fEvalSteps m230IdentityExecutes)
+
+m236LetDropRunPreserve :
+  FConfigHasType (fc-done nil nil fv-unit btState2 nil) ft-unit
+m236LetDropRunPreserve =
+  fStepsPreserveConfigHasType
+    (fHasTypeConfigHasType (fExecHasTypeHasType m230LetDropExec) fcm-nil)
+    (fEvalSteps (fExecHasTypeExecutes m230LetDropExec m230InitialContext))
+
+m236LetBodyRestorePreserve :
+  FConfigHasType
+    (fc-done (cons fbind-bool nil) (cons (fs-bool b-true) nil) (fv-int 42) bInitial
+      (cons (fk-let ft-int (f-var (suc zero))) nil)) ft-bool
+m236LetBodyRestorePreserve =
+  fStepPreservesConfigHasType m235LetBodyRestoresOuter
+    (f-step-let-body {binding = fbind-int} (flc-int {literal = 42}))
+
+m236ApplyReturnRestorePreserve :
+  FConfigHasType
+    (fc-done (cons fbind-bool nil) (cons (fs-bool b-true) nil) (fv-int 42) bInitial
+      (cons (fk-let ft-int (f-var (suc zero))) nil)) ft-bool
+m236ApplyReturnRestorePreserve =
+  fStepPreservesConfigHasType m235ApplyReturnRestoresOuter
+    (f-step-apply-return {res = ft-int}
+      {body = f-if (f-bool b-true) (f-int 42) f-unit}
+      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+
+m236ExecRunPreserve :
+  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+m236ExecRunPreserve =
+  fStepsPreserveConfigExecHasType m233IdentityConfigExec
+    (fEvalSteps m230IdentityExecutes)
+
+m236TerminalValueTyped :
+  FValueHasType (fv-int 42) ft-int
+m236TerminalValueTyped =
+  fDoneConfigHasTypeValue m236IdentityRunPreserve
