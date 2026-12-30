@@ -21051,6 +21051,278 @@ fRunPrependEvents {result = fr-done rest} = Prim.refl
 fRunPrependEvents {result = fr-stuck rest} = Prim.refl
 fRunPrependEvents {result = fr-limit rest} = Prim.refl
 
+fSucRespect :
+  {first second : Nat} → Id Nat first second → Id Nat (suc first) (suc second)
+fSucRespect Prim.refl = Prim.refl
+
+fIdSucInj :
+  {first second : Nat} → Id Nat (suc first) (suc second) → Id Nat first second
+fIdSucInj Prim.refl = Prim.refl
+
+fRunFRelRespect :
+  {fuel : Nat} {config : FConfig} {first second : FRunResult} →
+  Id FRunResult first second → FRunFRel fuel config first →
+  FRunFRel fuel config second
+fRunFRelRespect Prim.refl rel = rel
+
+fRunPrependRel :
+  {fuel : Nat} {before mid : FConfig} {events : List BEvent} {result : FRunResult} →
+  Id FStepResult (fStepF before) (fs-step events mid) →
+  FRunFRel fuel mid result →
+  FRunFRel (suc fuel) before (fRunPrepend before events mid result)
+unfolding fRunPrepend fRunCount
+fRunPrependRel step (frf-done recorded terminal below) =
+  frf-done (fcrs-cons step recorded) terminal (below-suc below)
+fRunPrependRel step (frf-stuck recorded below notTerminal fails) =
+  frf-stuck (fcrs-cons step recorded) (below-suc below) notTerminal fails
+fRunPrependRel step (frf-limit recorded countEq) =
+  frf-limit (fcrs-cons step recorded) (fSucRespect countEq)
+
+fRunStepContStepResult :
+  {config : FConfig} {events : List BEvent} {mid : FConfig}
+    {next : List BEvent → FConfig → FRunResult} {result : FRunResult} →
+  Id FRunResult (fRunStepCont config (fs-step events mid) next) result →
+  Id FRunResult (next events mid) result
+unfolding fRunStepCont
+fRunStepContStepResult h = h
+
+fRunStepContStuckResult :
+  {config : FConfig} {next : List BEvent → FConfig → FRunResult}
+    {result : FRunResult} →
+  Id FRunResult (fRunStepCont config fs-stuck next) result →
+  Id FRunResult (fr-stuck (fr-init config)) result
+unfolding fRunStepCont
+fRunStepContStuckResult h = h
+
+fRunStepContRel :
+  {fuel : Nat} {config : FConfig} {step : FStepResult} {result : FRunResult} →
+  (FTerminal config → ⊥) →
+  Id FStepResult (fStepF config) step →
+  ((mid : FConfig) → FRunFRel fuel mid (fRunF fuel mid)) →
+  Id FRunResult
+    (fRunStepCont config step
+      (λ events next. fRunPrepend config events next (fRunF fuel next))) result →
+  FRunFRel (suc fuel) config result
+unfolding fRunStepCont fRunPrepend fRunF fRunCount
+fRunStepContRel {step = fs-step events mid} notTerminal step ih h =
+  fRunFRelRespect h (fRunPrependRel step (ih mid))
+fRunStepContRel {step = fs-stuck} notTerminal step ih h =
+  fRunFRelRespect h
+    (frf-stuck fcrs-nil below-zero notTerminal (fStepFStuckSound step))
+
+fEvalNotTerminal :
+  {bindings : List FBinding} {ctx : List FSlot} {expr : FExpr}
+    {state : BState} {kont : List FCont} →
+  FTerminal (fc-eval bindings ctx expr state kont) → ⊥
+fEvalNotTerminal terminal = elim terminal [ ]
+
+fDoneConsNotTerminal :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {cont : FCont} {rest : List FCont} →
+  FTerminal (fc-done bindings ctx value state (cons cont rest)) → ⊥
+fDoneConsNotTerminal terminal = elim terminal [ ]
+
+fRunFSound :
+  {fuel : Nat} {config : FConfig} {result : FRunResult} →
+  Id FRunResult (fRunF fuel config) result → FRunFRel fuel config result
+unfolding fRunF fRunCount
+fRunFSound {fuel = zero} h =
+  fRunFRelRespect h (frf-limit fcrs-nil Prim.refl)
+fRunFSound {fuel = suc fuel} {config = fc-done bindings ctx value state nil} h =
+  fRunFRelRespect h (frf-done fcrs-nil f-terminal-done below-zero)
+fRunFSound {fuel = suc fuel} {config = fc-eval bindings ctx expr state kont} h =
+  fRunStepContRel fEvalNotTerminal Prim.refl (λ mid. fRunFSound Prim.refl) h
+fRunFSound {fuel = suc fuel}
+  {config = fc-done bindings ctx value state (cons cont rest)} h =
+  fRunStepContRel fDoneConsNotTerminal Prim.refl (λ mid. fRunFSound Prim.refl) h
+
+fStepSuccessNotTerminal :
+  {config : FConfig} {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fStepF config) (fs-step events next) → FTerminal config → ⊥
+unfolding fStepF
+fStepSuccessNotTerminal step f-terminal-done = elim step [ ]
+
+fRunFSucEq :
+  {fuel : Nat} {config : FConfig} →
+  (FTerminal config → ⊥) →
+  Id FRunResult (fRunF (suc fuel) config)
+    (fRunStepCont config (fStepF config)
+      (λ events next. fRunPrepend config events next (fRunF fuel next)))
+unfolding fRunF
+fRunFSucEq {config = fc-eval bindings ctx expr state kont} notTerminal = Prim.refl
+fRunFSucEq {config = fc-done bindings ctx value state nil} notTerminal =
+  elim (notTerminal f-terminal-done) [ ]
+fRunFSucEq {config = fc-done bindings ctx value state (cons cont rest)} notTerminal =
+  Prim.refl
+
+fRunStepContRespect :
+  {config : FConfig} {first second : FStepResult}
+    {next : List BEvent → FConfig → FRunResult} →
+  Id FStepResult first second →
+  Id FRunResult (fRunStepCont config first next) (fRunStepCont config second next)
+fRunStepContRespect Prim.refl = Prim.refl
+
+fRunFStuckEq :
+  {fuel : Nat} {config : FConfig} →
+  (FTerminal config → ⊥) →
+  Id FStepResult (fStepF config) fs-stuck →
+  Id FRunResult (fRunF (suc fuel) config) (fr-stuck (fr-init config))
+fRunFStuckEq notTerminal stuck =
+  idTrans (fRunFSucEq notTerminal)
+    (idTrans (fRunStepContRespect stuck)
+      (idSym (fRunStepContStuckResult Prim.refl)))
+
+fRunFNonTerminalEq :
+  {fuel : Nat} {config mid : FConfig} {events : List BEvent} →
+  (FTerminal config → ⊥) →
+  Id FStepResult (fStepF config) (fs-step events mid) →
+  Id FRunResult (fRunF (suc fuel) config)
+    (fRunPrepend config events mid (fRunF fuel mid))
+unfolding fRunF fRunPrepend fRunStepCont
+fRunFNonTerminalEq notTerminal step =
+  idTrans (fRunFSucEq notTerminal) (fRunStepContRespect step)
+
+fRunPrependRespect :
+  {before : FConfig} {events : List BEvent} {mid : FConfig}
+    {first second : FRunResult} →
+  Id FRunResult first second →
+  Id FRunResult (fRunPrepend before events mid first)
+    (fRunPrepend before events mid second)
+fRunPrependRespect Prim.refl = Prim.refl
+
+fBelowNotZero :
+  {index fuel : Nat} → Below index fuel → Id Nat fuel zero → ⊥
+fBelowNotZero below-zero h = elim h [ ]
+fBelowNotZero (below-suc below) h = elim h [ ]
+
+fRunFCompleteRecorded :
+  {fuel : Nat} {config final : FConfig} {run : FRunRecord} →
+  FComputedRecordedSteps config final run →
+  FTerminal final → Below (fRunCount run) fuel →
+  Id FRunResult (fRunF fuel config) (fr-done run)
+unfolding fRunF fRunCount fRunPrepend
+fRunFCompleteRecorded {fuel = zero} recorded terminal below =
+  elim (fBelowNotZero below Prim.refl) [ ]
+fRunFCompleteRecorded {fuel = suc fuel} fcrs-nil f-terminal-done below-zero =
+  Prim.refl
+fRunFCompleteRecorded {fuel = suc fuel}
+  (fcrs-cons {before} {mid} {events} step rest) terminal (below-suc below) =
+  let notTerminal = fStepSuccessNotTerminal step in
+  let unfolded = fRunFNonTerminalEq notTerminal step in
+  let recursive = fRunFCompleteRecorded rest terminal below in
+  idTrans unfolded (fRunPrependRespect recursive)
+
+fRunFComputedStuck :
+  {fuel : Nat} {config bad : FConfig} {run : FRunRecord} →
+  FComputedRecordedSteps config bad run →
+  Below (fRunCount run) fuel →
+  (FTerminal bad → ⊥) → FStepFails bad →
+  Id FRunResult (fRunF fuel config) (fr-stuck run)
+unfolding fRunF fRunCount fRunPrepend
+fRunFComputedStuck {fuel = zero} recorded below notTerminal fails =
+  elim (fBelowNotZero below Prim.refl) [ ]
+fRunFComputedStuck {fuel = suc fuel} fcrs-nil below-zero notTerminal fails =
+  fRunFStuckEq notTerminal (fStepFStuckComplete fails)
+fRunFComputedStuck {fuel = suc fuel}
+  (fcrs-cons {before} {mid} {events} step rest) (below-suc below)
+  notTerminal fails =
+  let unfolded = fRunFNonTerminalEq (fStepSuccessNotTerminal step) step in
+  let recursive = fRunFComputedStuck rest below notTerminal fails in
+  idTrans unfolded (fRunPrependRespect recursive)
+
+fRunFComputedLimit :
+  {fuel : Nat} {config final : FConfig} {run : FRunRecord} →
+  FComputedRecordedSteps config final run →
+  Id Nat (fRunCount run) fuel →
+  Id FRunResult (fRunF fuel config) (fr-limit run)
+unfolding fRunF fRunCount fRunPrepend
+fRunFComputedLimit {fuel = zero} fcrs-nil Prim.refl = Prim.refl
+fRunFComputedLimit {fuel = zero} (fcrs-cons step rest) countEq = elim countEq [ ]
+fRunFComputedLimit {fuel = suc fuel} fcrs-nil countEq = elim countEq [ ]
+fRunFComputedLimit {fuel = suc fuel}
+  (fcrs-cons {before} {mid} {events} step rest) countEq =
+  let unfolded = fRunFNonTerminalEq (fStepSuccessNotTerminal step) step in
+  let recursive = fRunFComputedLimit rest (fIdSucInj countEq) in
+  idTrans unfolded (fRunPrependRespect recursive)
+
+fRunFComplete :
+  {fuel : Nat} {config : FConfig} {result : FRunResult} →
+  FRunFRel fuel config result → Id FRunResult (fRunF fuel config) result
+fRunFComplete (frf-done recorded terminal below) =
+  fRunFCompleteRecorded recorded terminal below
+fRunFComplete (frf-stuck recorded below notTerminal fails) =
+  fRunFComputedStuck recorded below notTerminal fails
+fRunFComplete (frf-limit recorded countEq) = fRunFComputedLimit recorded countEq
+
+fRunFDoneRecorded :
+  {fuel : Nat} {config : FConfig} {run : FRunRecord} →
+  FRunFRel fuel config (fr-done run) →
+  FComputedRecordedSteps config (fRunCurrent run) run
+fRunFDoneRecorded {config = config} {run = run} (frf-done {final = final} recorded terminal below) =
+  fIdSubst {P = λ current. FComputedRecordedSteps config current run}
+    (idSym (fRunCurrentRecorded recorded)) recorded
+
+fRunFStuckRecorded :
+  {fuel : Nat} {config : FConfig} {run : FRunRecord} →
+  FRunFRel fuel config (fr-stuck run) →
+  FComputedRecordedSteps config (fRunCurrent run) run
+fRunFStuckRecorded {config = config} {run = run} (frf-stuck {bad = bad} recorded below notTerminal fails) =
+  fIdSubst {P = λ current. FComputedRecordedSteps config current run}
+    (idSym (fRunCurrentRecorded recorded)) recorded
+
+fRunFStuckFailure :
+  {fuel : Nat} {config : FConfig} {run : FRunRecord} →
+  FRunFRel fuel config (fr-stuck run) → FStepFails (fRunCurrent run)
+fRunFStuckFailure (frf-stuck {bad = bad} recorded below notTerminal fails) =
+  fIdSubst {P = λ current. FStepFails current}
+    (idSym (fRunCurrentRecorded recorded)) fails
+
+fRunFLimitRecorded :
+  {fuel : Nat} {config : FConfig} {run : FRunRecord} →
+  FRunFRel fuel config (fr-limit run) →
+  FComputedRecordedSteps config (fRunCurrent run) run
+fRunFLimitRecorded {config = config} {run = run} (frf-limit {final = final} recorded countEq) =
+  fIdSubst {P = λ current. FComputedRecordedSteps config current run}
+    (idSym (fRunCurrentRecorded recorded)) recorded
+
+fRunFLimitCountEq :
+  {fuel : Nat} {config : FConfig} {run : FRunRecord} →
+  FRunFRel fuel config (fr-limit run) → Id Nat (fRunCount run) fuel
+fRunFLimitCountEq (frf-limit recorded countEq) = countEq
+
+fRunFDoneSteps :
+  {fuel : Nat} {config : FConfig} {run : FRunRecord} →
+  Id FRunResult (fRunF fuel config) (fr-done run) →
+  FSteps config (fRunEvents run) (fRunCurrent run)
+fRunFDoneSteps done =
+  fComputedRecordedStepsToSteps (fRunFDoneRecorded (fRunFSound done))
+
+fRunFStuckSteps :
+  {fuel : Nat} {config : FConfig} {run : FRunRecord} →
+  Id FRunResult (fRunF fuel config) (fr-stuck run) →
+  FSteps config (fRunEvents run) (fRunCurrent run)
+fRunFStuckSteps stuck =
+  fComputedRecordedStepsToSteps (fRunFStuckRecorded (fRunFSound stuck))
+
+fRunFStuckFails :
+  {fuel : Nat} {config : FConfig} {run : FRunRecord} →
+  Id FRunResult (fRunF fuel config) (fr-stuck run) →
+  FStepFails (fRunCurrent run)
+fRunFStuckFails stuck = fRunFStuckFailure (fRunFSound stuck)
+
+fRunFLimitSteps :
+  {fuel : Nat} {config : FConfig} {run : FRunRecord} →
+  Id FRunResult (fRunF fuel config) (fr-limit run) →
+  FSteps config (fRunEvents run) (fRunCurrent run)
+fRunFLimitSteps limit =
+  fComputedRecordedStepsToSteps (fRunFLimitRecorded (fRunFSound limit))
+
+fRunFLimitCount :
+  {fuel : Nat} {config : FConfig} {run : FRunRecord} →
+  Id FRunResult (fRunF fuel config) (fr-limit run) →
+  Id Nat (fRunCount run) fuel
+fRunFLimitCount limit = fRunFLimitCountEq (fRunFSound limit)
+
 fStepDeterministic :
   {before after after' : FConfig} {events events' : List BEvent} →
   FStep before events after → FStep before events' after' →
