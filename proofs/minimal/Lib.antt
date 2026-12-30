@@ -22552,3 +22552,390 @@ m239IllTypedBodyRawRun :
   FSteps (fc-eval nil nil m231IllTypedBody bInitial nil) nil
     (fc-done nil nil fv-unit bInitial nil)
 m239IllTypedBodyRawRun = fComputedStepsToSteps (fStepsComputed m234IllTypedBodySteps)
+
+-- M2.40 structured stuck reflection probes.
+abbrev m240Active0 : BState
+m240Active0 =
+  record btState1 { nextLoan = suc zero; active = cons (mk-loan zero zero) nil;
+    seen = cons (mk-loan zero zero) nil }
+
+m240TerminalStuck :
+  Id FStepResult (fStepF (fc-done nil nil fv-unit bInitial nil)) fs-stuck
+unfolding fStepF
+m240TerminalStuck = Prim.refl
+
+m240TerminalFails : FStepFails (fc-done nil nil fv-unit bInitial nil)
+m240TerminalFails = ff-already-done
+
+m240TerminalSound : FStepFails (fc-done nil nil fv-unit bInitial nil)
+m240TerminalSound = fStepFStuckSound m240TerminalStuck
+
+m240TerminalComplete :
+  Id FStepResult (fStepF (fc-done nil nil fv-unit bInitial nil)) fs-stuck
+m240TerminalComplete = fStepFStuckComplete m240TerminalFails
+
+m240DuplicateAllocatedConfig : FConfig
+m240DuplicateAllocatedConfig =
+  fc-eval nil nil f-new (record bInitial { allocated = cons zero nil }) nil
+
+m240DuplicateAllocatedStuck :
+  Id FStepResult (fStepF m240DuplicateAllocatedConfig) fs-stuck
+unfolding m240DuplicateAllocatedConfig fStepF tDuplicateAllocB memB fStepBoolCase tOrB memBCons eqDec
+m240DuplicateAllocatedStuck = Prim.refl
+
+m240DuplicateAllocatedFails : FStepFails m240DuplicateAllocatedConfig
+m240DuplicateAllocatedFails =
+  ff-failure (ffail-new-duplicate-resource
+    (t-duplicate-resource-allocated mem-head))
+
+m240DuplicateDeletedConfig : FConfig
+m240DuplicateDeletedConfig =
+  fc-eval nil nil f-new (record bInitial { deleted = cons zero nil }) nil
+
+m240DuplicateDeletedStuck :
+  Id FStepResult (fStepF m240DuplicateDeletedConfig) fs-stuck
+unfolding m240DuplicateDeletedConfig fStepF tDuplicateAllocB memB fStepBoolCase tOrB memBCons eqDec
+m240DuplicateDeletedStuck = Prim.refl
+
+m240DuplicateDeletedFails : FStepFails m240DuplicateDeletedConfig
+m240DuplicateDeletedFails =
+  ff-failure (ffail-new-duplicate-resource
+    (t-duplicate-resource-deleted mem-head))
+
+m240VarUnboundConfig : FConfig
+m240VarUnboundConfig = fc-eval nil nil (f-var 3) bInitial nil
+
+m240VarUnboundStuck : Id FStepResult (fStepF m240VarUnboundConfig) fs-stuck
+unfolding m240VarUnboundConfig fStepF fVarF fSlotAt fStepOptionBind
+m240VarUnboundStuck = Prim.refl
+
+m240VarUnboundFails : FStepFails m240VarUnboundConfig
+m240VarUnboundFails =
+  ff-failure (ffail-var-unbound (λ slot at. elim at [ ]))
+
+m240VarMovedConfig : FConfig
+m240VarMovedConfig =
+  fc-eval nil (cons (fs-moved zero) nil) (f-var zero) btState1 nil
+
+m240VarMovedStuck : Id FStepResult (fStepF m240VarMovedConfig) fs-stuck
+unfolding m240VarMovedConfig fStepF fVarF fSlotAt fVarSlotF fStepOptionBind
+m240VarMovedStuck = Prim.refl
+
+m240VarMovedFails : FStepFails m240VarMovedConfig
+m240VarMovedFails = ff-failure (ffail-var-moved t-at-zero)
+
+m240VarDeadConfig : FConfig
+m240VarDeadConfig =
+  fc-eval nil (cons (fs-owned zero) nil) (f-var zero) bInitial nil
+
+m240VarDeadStuck : Id FStepResult (fStepF m240VarDeadConfig) fs-stuck
+unfolding m240VarDeadConfig fStepF fVarF fSlotAt fVarSlotF tLiveB fStepOptionBind fStepBoolCase tAndB memB
+m240VarDeadStuck = Prim.refl
+
+m240VarDeadFails : FStepFails m240VarDeadConfig
+m240VarDeadFails =
+  ff-failure (ffail-var-dead-resource t-at-zero
+    (t-dead-unallocated notMemZeroNil))
+
+m240VarFunctionNonBaseConfig : FConfig
+m240VarFunctionNonBaseConfig =
+  fc-eval nil (cons (fs-function (ft-arrow ft-int ft-int) ft-int f-unit) nil)
+    (f-var zero) bInitial nil
+
+m240VarFunctionNonBaseStuck :
+  Id FStepResult (fStepF m240VarFunctionNonBaseConfig) fs-stuck
+unfolding m240VarFunctionNonBaseConfig fStepF fVarF fSlotAt fVarSlotF fFunctionSlotF fInfer fTypeEqB fBaseTypeB fBaseBindingF tOptionBind tBBoolElim fStepOptionBind tAndB
+m240VarFunctionNonBaseStuck = Prim.refl
+
+m240VarFunctionNonBaseFails : FStepFails m240VarFunctionNonBaseConfig
+m240VarFunctionNonBaseFails =
+  ff-failure (ffail-var-function-invalid t-at-zero
+    (ff-function-nonbase-arg ff-nonbase-arrow))
+
+m240MoveUnboundConfig : FConfig
+m240MoveUnboundConfig = fc-eval nil nil (f-move 2) bInitial nil
+
+m240MoveUnboundStuck : Id FStepResult (fStepF m240MoveUnboundConfig) fs-stuck
+unfolding m240MoveUnboundConfig fStepF fMoveF fSlotAt fStepOptionBind
+m240MoveUnboundStuck = Prim.refl
+
+m240MoveUnboundFails : FStepFails m240MoveUnboundConfig
+m240MoveUnboundFails =
+  ff-failure (ffail-move-unbound (λ slot at. elim at [ ]))
+
+m240MoveNotOwnedConfig : FConfig
+m240MoveNotOwnedConfig =
+  fc-eval nil (cons fs-unit nil) (f-move zero) bInitial nil
+
+m240MoveNotOwnedStuck : Id FStepResult (fStepF m240MoveNotOwnedConfig) fs-stuck
+unfolding m240MoveNotOwnedConfig fStepF fMoveF fSlotAt fMoveSlotF fStepOptionBind
+m240MoveNotOwnedStuck = Prim.refl
+
+m240MoveNotOwnedFails : FStepFails m240MoveNotOwnedConfig
+m240MoveNotOwnedFails =
+  ff-failure (ffail-move-not-owned t-at-zero ff-not-owned-unit)
+
+m240MoveDeadConfig : FConfig
+m240MoveDeadConfig =
+  fc-eval nil (cons (fs-owned zero) nil) (f-move zero) bInitial nil
+
+m240MoveDeadStuck : Id FStepResult (fStepF m240MoveDeadConfig) fs-stuck
+unfolding m240MoveDeadConfig fStepF fMoveF fSlotAt fMoveSlotF tLiveB fStepOptionBind fStepBoolCase tAndB memB
+m240MoveDeadStuck = Prim.refl
+
+m240MoveDeadFails : FStepFails m240MoveDeadConfig
+m240MoveDeadFails =
+  ff-failure (ffail-move-dead-resource t-at-zero
+    (t-dead-unallocated notMemZeroNil))
+
+m240DeleteUnboundConfig : FConfig
+m240DeleteUnboundConfig = fc-eval nil nil (f-delete 1) bInitial nil
+
+m240DeleteUnboundStuck : Id FStepResult (fStepF m240DeleteUnboundConfig) fs-stuck
+unfolding m240DeleteUnboundConfig fStepF fDeleteF fSlotAt fStepOptionBind
+m240DeleteUnboundStuck = Prim.refl
+
+m240DeleteUnboundFails : FStepFails m240DeleteUnboundConfig
+m240DeleteUnboundFails =
+  ff-failure (ffail-delete-unbound (λ slot at. elim at [ ]))
+
+m240DeleteNotOwnedConfig : FConfig
+m240DeleteNotOwnedConfig =
+  fc-eval nil (cons fs-unit nil) (f-delete zero) bInitial nil
+
+m240DeleteNotOwnedStuck : Id FStepResult (fStepF m240DeleteNotOwnedConfig) fs-stuck
+unfolding m240DeleteNotOwnedConfig fStepF fDeleteF fSlotAt fDeleteSlotF fStepOptionBind
+m240DeleteNotOwnedStuck = Prim.refl
+
+m240DeleteNotOwnedFails : FStepFails m240DeleteNotOwnedConfig
+m240DeleteNotOwnedFails =
+  ff-failure (ffail-delete-not-owned t-at-zero ff-not-owned-unit)
+
+m240DeleteDeadConfig : FConfig
+m240DeleteDeadConfig =
+  fc-eval nil (cons (fs-owned zero) nil) (f-delete zero) bInitial nil
+
+m240DeleteDeadStuck : Id FStepResult (fStepF m240DeleteDeadConfig) fs-stuck
+unfolding m240DeleteDeadConfig fStepF fDeleteF fSlotAt fDeleteSlotF tLiveB fStepOptionBind fStepBoolCase tAndB memB
+m240DeleteDeadStuck = Prim.refl
+
+m240DeleteDeadFails : FStepFails m240DeleteDeadConfig
+m240DeleteDeadFails =
+  ff-failure (ffail-delete-dead-resource t-at-zero
+    (t-dead-unallocated notMemZeroNil))
+
+m240DeleteActiveConfig : FConfig
+m240DeleteActiveConfig =
+  fc-eval nil (cons (fs-owned zero) nil) (f-delete zero) m240Active0 nil
+
+m240DeleteActiveStuck : Id FStepResult (fStepF m240DeleteActiveConfig) fs-stuck
+unfolding m240DeleteActiveConfig fStepF fDeleteF fSlotAt fDeleteSlotF tLiveB tNoActiveLoanB fStepOptionBind fStepBoolCase tAndB memB memBCons eqDec tNotB tNatEqB
+m240DeleteActiveStuck = Prim.refl
+
+m240DeleteActiveFails : FStepFails m240DeleteActiveConfig
+m240DeleteActiveFails =
+  ff-failure (ffail-delete-active-loan t-at-zero
+    (mem-head, notMemZeroNil) mem-loan-resource-head)
+
+m240LetNoBindingConfig : FConfig
+m240LetNoBindingConfig =
+  fc-done nil nil fv-unit bInitial
+    (cons (fk-let (ft-arrow (ft-arrow ft-int ft-int) ft-int) f-unit) nil)
+
+m240LetNoBindingStuck : Id FStepResult (fStepF m240LetNoBindingConfig) fs-stuck
+unfolding m240LetNoBindingConfig fStepF fContReturnF fLetReturnF fLetBindingF fBaseTypeB fBaseBindingF fStepOptionBind tBBoolElim tAndB
+m240LetNoBindingStuck = Prim.refl
+
+m240NoNestedArrowBinding :
+  FNoLetBinding (ft-arrow (ft-arrow ft-int ft-int) ft-int)
+m240NoNestedArrowBinding binding (f-let-binding-function baseArg baseRes) =
+  elim baseArg [ ]
+
+m240LetNoBindingFails : FStepFails m240LetNoBindingConfig
+m240LetNoBindingFails =
+  ff-failure (ffail-let-return-no-binding m240NoNestedArrowBinding)
+
+m240LetValueMismatchConfig : FConfig
+m240LetValueMismatchConfig =
+  fc-done nil nil fv-unit bInitial (cons (fk-let ft-int f-unit) nil)
+
+m240LetValueMismatchStuck :
+  Id FStepResult (fStepF m240LetValueMismatchConfig) fs-stuck
+unfolding m240LetValueMismatchConfig fStepF fContReturnF fLetReturnF fLetBindingF fValueSlotF fStepOptionBind
+m240LetValueMismatchStuck = Prim.refl
+
+m240LetValueMismatchFails : FStepFails m240LetValueMismatchConfig
+m240LetValueMismatchFails =
+  ff-failure (ffail-let-return-value-mismatch f-let-binding-int
+    (λ slot proof. elim proof [ ]))
+
+m240LetBodyNoBindingsConfig : FConfig
+m240LetBodyNoBindingsConfig =
+  fc-done nil (cons fs-unit nil) fv-unit bInitial
+    (cons (fk-let-body nil nil) nil)
+
+m240LetBodyNoBindingsStuck :
+  Id FStepResult (fStepF m240LetBodyNoBindingsConfig) fs-stuck
+unfolding m240LetBodyNoBindingsConfig fStepF fContReturnF fLetBodyCtxF
+m240LetBodyNoBindingsStuck = Prim.refl
+
+m240LetBodyNoBindingsFails : FStepFails m240LetBodyNoBindingsConfig
+m240LetBodyNoBindingsFails = ff-failure ffail-let-body-no-bindings
+
+m240LetBodyNoContextConfig : FConfig
+m240LetBodyNoContextConfig =
+  fc-done (cons fbind-int nil) nil fv-unit bInitial
+    (cons (fk-let-body nil nil) nil)
+
+m240LetBodyNoContextStuck :
+  Id FStepResult (fStepF m240LetBodyNoContextConfig) fs-stuck
+unfolding m240LetBodyNoContextConfig fStepF fContReturnF fLetBodyCtxF
+m240LetBodyNoContextStuck = Prim.refl
+
+m240LetBodyNoContextFails : FStepFails m240LetBodyNoContextConfig
+m240LetBodyNoContextFails = ff-failure ffail-let-body-no-context
+
+m240LetBodyTailMismatchConfig : FConfig
+m240LetBodyTailMismatchConfig =
+  fc-done (cons fbind-int nil) (cons fs-unit nil) fv-unit bInitial
+    (cons (fk-let-body (cons fbind-bool nil) nil) nil)
+
+m240LetBodyTailMismatchStuck :
+  Id FStepResult (fStepF m240LetBodyTailMismatchConfig) fs-stuck
+unfolding m240LetBodyTailMismatchConfig fStepF fContReturnF fLetBodyCtxF
+  fBindingsEqB fListEqB fBindingEqB fTypeEqB tAndB fStepBoolCase
+m240LetBodyTailMismatchStuck = Prim.refl
+
+m240LetBodyTailMismatchFails : FStepFails m240LetBodyTailMismatchConfig
+m240LetBodyTailMismatchFails =
+  ff-failure (ffail-let-body-tails-mismatch
+    (ff-let-body-bindings-mismatch (λ eq. elim eq [ ])))
+
+m240LetBodyCleanupDeadConfig : FConfig
+m240LetBodyCleanupDeadConfig =
+  fc-done (cons fbind-int nil) (cons (fs-owned zero) nil) fv-unit bInitial
+    (cons (fk-let-body nil nil) nil)
+
+m240LetBodyCleanupDeadStuck :
+  Id FStepResult (fStepF m240LetBodyCleanupDeadConfig) fs-stuck
+unfolding m240LetBodyCleanupDeadConfig fStepF fContReturnF fLetBodyCtxF fBindingsEqB fSlotsEqB fListEqB fBindingEqB fSlotEqB fTypeEqB tAndB fStepBoolCase fCleanLegalB fSameHandleB tLiveB tNoActiveLoanB tBBoolElim memB
+m240LetBodyCleanupDeadStuck = Prim.refl
+
+m240LetBodyCleanupDeadFails : FStepFails m240LetBodyCleanupDeadConfig
+m240LetBodyCleanupDeadFails =
+  ff-failure (ffail-let-body-cleanup-failure Prim.refl Prim.refl
+    (ff-clean-dead f-different-unit (t-dead-unallocated notMemZeroNil)))
+
+m240IfNonBoolConfig : FConfig
+m240IfNonBoolConfig =
+  fc-done nil nil fv-unit bInitial (cons (fk-if f-unit f-unit) nil)
+
+m240IfNonBoolStuck : Id FStepResult (fStepF m240IfNonBoolConfig) fs-stuck
+unfolding m240IfNonBoolConfig fStepF fContReturnF fReturnIfF
+m240IfNonBoolStuck = Prim.refl
+
+m240IfNonBoolFails : FStepFails m240IfNonBoolConfig
+m240IfNonBoolFails = ff-failure (ffail-if-non-bool ff-non-bool-unit)
+
+m240ApplyFuncNonFunctionConfig : FConfig
+m240ApplyFuncNonFunctionConfig =
+  fc-done nil nil fv-unit bInitial (cons (fk-apply-func f-unit) nil)
+
+m240ApplyFuncNonFunctionStuck :
+  Id FStepResult (fStepF m240ApplyFuncNonFunctionConfig) fs-stuck
+unfolding m240ApplyFuncNonFunctionConfig fStepF fContReturnF fApplyFuncF
+m240ApplyFuncNonFunctionStuck = Prim.refl
+
+m240ApplyFuncNonFunctionFails : FStepFails m240ApplyFuncNonFunctionConfig
+m240ApplyFuncNonFunctionFails =
+  ff-failure (ffail-apply-func-non-function ff-non-function-unit)
+
+m240ApplyArgNonFunctionConfig : FConfig
+m240ApplyArgNonFunctionConfig =
+  fc-done nil nil fv-unit bInitial (cons (fk-apply-arg fv-unit) nil)
+
+m240ApplyArgNonFunctionStuck :
+  Id FStepResult (fStepF m240ApplyArgNonFunctionConfig) fs-stuck
+unfolding m240ApplyArgNonFunctionConfig fStepF fContReturnF fApplyArgF
+m240ApplyArgNonFunctionStuck = Prim.refl
+
+m240ApplyArgNonFunctionFails : FStepFails m240ApplyArgNonFunctionConfig
+m240ApplyArgNonFunctionFails =
+  ff-failure (ffail-apply-arg-non-function ff-non-function-unit)
+
+m240ApplyArgNonBaseConfig : FConfig
+m240ApplyArgNonBaseConfig =
+  fc-done nil nil fv-unit bInitial
+    (cons (fk-apply-arg (fv-function (ft-arrow ft-int ft-int) ft-int f-unit)) nil)
+
+m240ApplyArgNonBaseStuck :
+  Id FStepResult (fStepF m240ApplyArgNonBaseConfig) fs-stuck
+unfolding m240ApplyArgNonBaseConfig fStepF fContReturnF fApplyArgF fBaseBindingF fBaseTypeB fStepOptionBind
+m240ApplyArgNonBaseStuck = Prim.refl
+
+m240ApplyArgNonBaseFails : FStepFails m240ApplyArgNonBaseConfig
+m240ApplyArgNonBaseFails =
+  ff-failure (ffail-apply-arg-nonbase ff-nonbase-arrow)
+
+m240ApplyArgValueMismatchConfig : FConfig
+m240ApplyArgValueMismatchConfig =
+  fc-done nil nil fv-unit bInitial
+    (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)
+
+m240ApplyArgValueMismatchStuck :
+  Id FStepResult (fStepF m240ApplyArgValueMismatchConfig) fs-stuck
+unfolding m240ApplyArgValueMismatchConfig fStepF fContReturnF fApplyArgF fBaseBindingF fValueSlotF fStepOptionBind
+m240ApplyArgValueMismatchStuck = Prim.refl
+
+m240ApplyArgValueMismatchFails : FStepFails m240ApplyArgValueMismatchConfig
+m240ApplyArgValueMismatchFails =
+  ff-failure (ffail-apply-arg-value-mismatch fb-int
+    (λ slot proof. elim proof [ ]))
+
+m240ApplyReturnInvalidConfig : FConfig
+m240ApplyReturnInvalidConfig =
+  fc-done nil (cons fs-unit nil) fv-unit bInitial
+    (cons (fk-apply-return nil nil) nil)
+
+m240ApplyReturnInvalidStuck :
+  Id FStepResult (fStepF m240ApplyReturnInvalidConfig) fs-stuck
+unfolding m240ApplyReturnInvalidConfig fStepF fContReturnF fApplyReturnCtxF
+m240ApplyReturnInvalidStuck = Prim.refl
+
+m240ApplyReturnInvalidFails : FStepFails m240ApplyReturnInvalidConfig
+m240ApplyReturnInvalidFails =
+  ff-failure (ffail-apply-return-invalid-context ff-return-ctx-no-bindings)
+
+m240ApplyReturnCleanupDeadConfig : FConfig
+m240ApplyReturnCleanupDeadConfig =
+  fc-done (cons fbind-int nil) (cons (fs-owned zero) nil) fv-unit bInitial
+    (cons (fk-apply-return nil nil) nil)
+
+m240ApplyReturnCleanupDeadStuck :
+  Id FStepResult (fStepF m240ApplyReturnCleanupDeadConfig) fs-stuck
+unfolding m240ApplyReturnCleanupDeadConfig fStepF fContReturnF fApplyReturnCtxF fApplyReturnSlotF fStepBoolCase fCleanLegalB fSameHandleB tLiveB tNoActiveLoanB tBBoolElim tAndB memB
+m240ApplyReturnCleanupDeadStuck = Prim.refl
+
+m240ApplyReturnCleanupDeadFails : FStepFails m240ApplyReturnCleanupDeadConfig
+m240ApplyReturnCleanupDeadFails =
+  ff-failure (ffail-apply-return-cleanup-failure ff-return-binding-int
+    (ff-clean-dead f-different-unit (t-dead-unallocated notMemZeroNil)))
+
+m240StuckRoundTrip :
+  {config : FConfig} → Id FStepResult (fStepF config) fs-stuck → FStepFails config
+m240StuckRoundTrip = fStepFStuckSound
+
+m240CompleteRoundTrip :
+  {config : FConfig} → FStepFails config →
+  Id FStepResult (fStepF config) fs-stuck
+m240CompleteRoundTrip = fStepFStuckComplete
+
+m240UnitNoFailure :
+  FStepFails (fc-eval nil nil f-unit bInitial nil) → ⊥
+m240UnitNoFailure failure = elim failure [ ]
+
+m240UnitFailureNotStep :
+  {events : List BEvent} {next : FConfig} →
+  FStepFails (fc-eval nil nil f-unit bInitial nil) →
+  FStep (fc-eval nil nil f-unit bInitial nil) events next → ⊥
+m240UnitFailureNotStep failure step = m240UnitNoFailure failure
