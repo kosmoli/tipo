@@ -1,0 +1,91 @@
+# M2.36 first-order function static preservation
+
+## Purpose
+
+M2.36 proves forward preservation of static residual typing under `FStep` and
+`FSteps`.
+
+The M2.35 judgment is not preserved as written: `fcs-apply-func` did not check
+the consumed function value's body, so a step could move from a statically
+accepted ill-typed function configuration to a rejected apply-argument
+configuration. M2.36 repairs the relation before proving preservation.
+
+## Judgment repairs
+
+- Add `FValueHasType functionValue (ft-arrow arg res)` to `fcs-apply-func`.
+- Retain the same function-value evidence in `fke-apply-func`; construction uses
+  `fExecHasTypeValueTyped` on the evaluated function.
+- Add `FContTypeStackHasType`, a type-indexed pending stack for evaluation
+  configurations. This avoids requiring a concrete result value before
+  let/if/apply entry steps have produced one.
+- Change `FConfigHasType`'s eval-kont constructor to use the pending type stack
+  and carry input `FCtxMatches`.
+- Relax `fcs-let-body` and `fcs-apply-return` to arbitrary current contexts with
+  matching evidence, while their tails remain indexed by saved outer contexts.
+
+The value-indexed `FContStackHasType` remains the done-configuration judgment.
+
+## Theorems
+
+```text
+fStepPreservesConfigHasType :
+  FConfigHasType before out → FStep before events after →
+  FConfigHasType after out
+
+fStepsPreserveConfigHasType :
+  FConfigHasType before out → FSteps before events after →
+  FConfigHasType after out
+```
+
+Supporting projections:
+
+```text
+fContStackHasTypeTypeStack :
+  FContStackHasType bindings ctx value kont out →
+  FContTypeStackHasType bindings kont valueType out
+
+fKontExecContTypeStackHasType :
+  FKontExec bindings ctx value state kont out →
+  FContTypeStackHasType bindings kont input out
+```
+
+The second projection is parameterized by the consumed value's input type.
+
+## Proof method
+
+- Primitive evaluation rebuilds the done value stack, transporting the pending
+  tail through context/value respect helpers.
+- Let/if/apply entry steps push the corresponding pending type-stack frame.
+- Let-value and apply-argument steps construct the extended body context and
+  push a restoration frame over the saved tail.
+- If and apply-function steps project the saved tail to a pending type stack
+  for the next evaluation phase.
+- Cleanup returns use `fStepFLetBody` / `fStepFApplyReturn` plus
+  `fStepFComplete` to canonicalize arbitrary relational outputs, then transport
+  the static proof. They do not match two cleanup proofs.
+- Run preservation is induction on `FSteps`.
+
+## Non-vacuity
+
+Required probes:
+
+- the M2.35 ill-typed apply-function counterexample is rejected after repair;
+- preservation for primitives, copy/move/delete, let entry/value/body/cleanup,
+  both if branches, apply entry/function/argument/return, and nested calls;
+- direct saved-context restoration with an outer binding type different from
+  the inner binding;
+- execution-aware-source static preservation corollary;
+- terminal static value typing.
+
+## Proof boundary
+
+Proved in M2.36: repaired static residual judgment and forward step/run
+preservation.
+
+Deferred: static executability or progress, termination, liveness, cleanup or
+resource safety, event accounting, reverse reflection from static typing,
+structural run-to-derivation correspondence, arbitrary `fStepF`
+soundness/failure reflection, Rust mirror correctness, Typed Core/source
+translation, canonical proof emission, certificates, closures, globals,
+modules, recursion, higher-order functions, borrows/Ref, effects, and negative
+integers.
