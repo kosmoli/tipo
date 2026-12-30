@@ -140,7 +140,7 @@ def main() -> int:
 
         baseline = check()
         output = baseline.stdout + baseline.stderr
-        if baseline.returncode != 0 or "2098 declaration(s) admitted" not in output:
+        if baseline.returncode != 0 or "2287 declaration(s) admitted" not in output:
             raise RuntimeError(f"baseline failed:\n{output}")
 
         for name, old, new, theorem in MUTATIONS:

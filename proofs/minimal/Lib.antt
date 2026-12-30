@@ -24465,3 +24465,70 @@ m240UnitFailureNotStep :
   FStepFails (fc-eval nil nil f-unit bInitial nil) →
   FStep (fc-eval nil nil f-unit bInitial nil) events next → ⊥
 m240UnitFailureNotStep failure step = m240UnitNoFailure failure
+
+abbrev m240DeadActive0 : BState
+m240DeadActive0 = record m240Active0 { allocated = nil }
+
+m240DeleteDeadActiveConfig : FConfig
+m240DeleteDeadActiveConfig =
+  fc-eval nil (cons (fs-owned zero) nil) (f-delete zero) m240DeadActive0 nil
+
+m240DeleteDeadActiveStuck :
+  Id FStepResult (fStepF m240DeleteDeadActiveConfig) fs-stuck
+unfolding m240DeleteDeadActiveConfig fStepF fDeleteF fSlotAt fDeleteSlotF tLiveB
+  tNoActiveLoanB m240DeadActive0 m240Active0 btState1 fStepOptionBind fStepBoolCase
+  tAndB memB memBCons eqDec tNotB tNatEqB
+m240DeleteDeadActiveStuck = Prim.refl
+
+m240DeleteDeadActiveFails : FStepFails m240DeleteDeadActiveConfig
+unfolding m240DeleteDeadActiveConfig
+m240DeleteDeadActiveFails =
+  ff-failure (ffail-delete-dead-resource t-at-zero
+    (t-dead-unallocated notMemZeroNil))
+
+m240ApplyReturnShapeBeforeCleanupConfig : FConfig
+m240ApplyReturnShapeBeforeCleanupConfig =
+  fc-done nil (cons (fs-owned zero) nil) fv-unit bInitial
+    (cons (fk-apply-return nil nil) nil)
+
+m240ApplyReturnShapeBeforeCleanupStuck :
+  Id FStepResult (fStepF m240ApplyReturnShapeBeforeCleanupConfig) fs-stuck
+unfolding m240ApplyReturnShapeBeforeCleanupConfig fStepF fContReturnF fApplyReturnCtxF
+m240ApplyReturnShapeBeforeCleanupStuck = Prim.refl
+
+m240ApplyReturnShapeBeforeCleanupFails :
+  FStepFails m240ApplyReturnShapeBeforeCleanupConfig
+unfolding m240ApplyReturnShapeBeforeCleanupConfig
+m240ApplyReturnShapeBeforeCleanupFails =
+  ff-failure (ffail-apply-return-invalid-context ff-return-ctx-no-bindings)
+
+m240SameHandleKeepComputed :
+  Id FStepResult
+    (fStepF (fc-done (cons fbind-int nil) (cons (fs-owned zero) nil)
+      (fv-handle zero) m240DeadActive0 (cons (fk-let-body nil nil) nil)))
+    (fs-step nil (fc-done nil nil (fv-handle zero) m240DeadActive0 nil))
+m240SameHandleKeepComputed =
+  fStepFComplete (f-step-let-body {state = m240DeadActive0} flc-keep)
+
+m240SameHandleKeepStep :
+  FStep (fc-done (cons fbind-int nil) (cons (fs-owned zero) nil)
+    (fv-handle zero) m240DeadActive0 (cons (fk-let-body nil nil) nil)) nil
+    (fc-done nil nil (fv-handle zero) m240DeadActive0 nil)
+m240SameHandleKeepStep = fStepFSound m240SameHandleKeepComputed
+
+m240DeadHandleLetComputed :
+  Id FStepResult
+    (fStepF (fc-done nil nil (fv-handle zero) bInitial
+      (cons (fk-let ft-handle f-unit) nil)))
+    (fs-step nil
+      (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) f-unit bInitial
+        (cons (fk-let-body nil nil) nil)))
+m240DeadHandleLetComputed =
+  fStepFComplete (f-step-let-value f-let-binding-handle fvs-handle)
+
+m240DeadHandleLetStep :
+  FStep (fc-done nil nil (fv-handle zero) bInitial
+    (cons (fk-let ft-handle f-unit) nil)) nil
+    (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) f-unit bInitial
+      (cons (fk-let-body nil nil) nil))
+m240DeadHandleLetStep = fStepFSound m240DeadHandleLetComputed

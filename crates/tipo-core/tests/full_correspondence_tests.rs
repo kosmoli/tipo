@@ -114,7 +114,7 @@ fn typed_proof_source_regenerates_and_checks_with_real_antt() {
     config.source = Some(PathBuf::from("/home/komo/works/tipo-tools/rattle"));
     config.expected_commit = Some(ANTT_EXPECTED_COMMIT.into());
     let receipt = check_antt_proof(&config, &source, PROOF_CORE_THEOREM).unwrap();
-    assert_eq!(receipt.admitted, 2113);
+    assert_eq!(receipt.admitted, 2302);
     assert_eq!(receipt.rejected, 0);
     assert_eq!(receipt.holes, 0);
 }
@@ -181,7 +181,7 @@ fn module_correspondence_source_regenerates_and_checks_with_real_antt() {
     config.source = Some(PathBuf::from("/home/komo/works/tipo-tools/rattle"));
     config.expected_commit = Some(ANTT_EXPECTED_COMMIT.into());
     let receipt = check_antt_proof(&config, &source, MODULE_CORRESPONDENCE_THEOREM).unwrap();
-    assert_eq!(receipt.admitted, 2124);
+    assert_eq!(receipt.admitted, 2313);
     assert_eq!(receipt.rejected, 0);
     assert_eq!(receipt.holes, 0);
 }
