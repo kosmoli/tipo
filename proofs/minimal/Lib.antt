@@ -19545,3 +19545,220 @@ m234IllTypedDeadBranchNoConfigExec :
   FConfigExec (fc-eval nil nil m234IllTypedDeadBranch bInitial nil) out → ⊥
 m234IllTypedDeadBranchNoConfigExec (fcx-eval input typed kont) =
   m234IllTypedDeadBranchRejected (fExecHasTypeHasType typed)
+
+-- M2.35 static residual typing probes.
+m235UnitHasType :
+  FConfigHasType (fc-eval nil nil f-unit bInitial nil) ft-unit
+m235UnitHasType = fConfigExecHasType m233UnitConfigExec
+
+m235IntHasType :
+  FConfigHasType (fc-eval nil nil (f-int 42) bInitial nil) ft-int
+m235IntHasType = fConfigExecHasType m233IntConfigExec
+
+m235NewHasType :
+  FConfigHasType (fc-eval nil nil f-new bInitial nil) ft-handle
+m235NewHasType = fConfigExecHasType m233NewConfigExec
+
+m235IdentityHasType :
+  FConfigHasType (fc-eval nil nil m228IdentityApply bInitial nil) ft-int
+m235IdentityHasType = fConfigExecHasType m233IdentityConfigExec
+
+m235LetDropHasType :
+  FConfigHasType (fc-eval nil nil m230LetDrop bInitial nil) ft-unit
+m235LetDropHasType = fConfigExecHasType m233LetDropConfigExec
+
+m235HandleVarApplyHasType :
+  FConfigHasType
+    (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil)
+      m229HandleVarApply btState1 nil) ft-unit
+m235HandleVarApplyHasType = fConfigExecHasType m233HandleVarApplyConfigExec
+
+m235ReturnHandleHasType :
+  FConfigHasType (fc-eval nil nil m230ReturnHandle bInitial nil) ft-handle
+m235ReturnHandleHasType = fConfigExecHasType m233ReturnHandleConfigExec
+
+m235UnitDoneHasType :
+  FConfigHasType (fc-done nil nil fv-unit bInitial nil) ft-unit
+m235UnitDoneHasType = fConfigExecHasType m233UnitDoneConfigExec
+
+m235LetDropDoneHasType :
+  FConfigHasType (fc-done nil nil fv-unit btState2 nil) ft-unit
+m235LetDropDoneHasType = fConfigExecHasType m233LetDropDoneConfigExec
+
+m235LetValueHasType :
+  FConfigHasType
+    (fc-eval nil nil f-new bInitial (cons (fk-let ft-handle f-unit) nil)) ft-unit
+m235LetValueHasType = fConfigExecHasType m233LetValueResidual
+
+m235LetDoneHasType :
+  FConfigHasType
+    (fc-done nil nil (fv-handle zero) btState1
+      (cons (fk-let ft-handle f-unit) nil)) ft-unit
+m235LetDoneHasType = fConfigExecHasType m233LetDoneResidual
+
+m235LetBodyHasType :
+  FConfigHasType
+    (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) f-unit
+      btState1 (cons (fk-let-body nil nil) nil)) ft-unit
+m235LetBodyHasType = fConfigExecHasType m233LetBodyResidual
+
+m235LetBodyDoneHasType :
+  FConfigHasType
+    (fc-done (cons fbind-owned nil) (cons (fs-owned zero) nil) fv-unit btState1
+      (cons (fk-let-body nil nil) nil)) ft-unit
+m235LetBodyDoneHasType = fConfigExecHasType m233LetBodyDoneResidual
+
+m235LetReturnHasType :
+  FConfigHasType (fc-done nil nil fv-unit btState2 nil) ft-unit
+m235LetReturnHasType = fConfigExecHasType m233LetReturnResidual
+
+m235IfCondHasType :
+  FConfigHasType
+    (fc-eval nil nil (f-bool b-true) bInitial
+      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+m235IfCondHasType = fConfigExecHasType m233IfCondResidual
+
+m235IfCondDoneHasType :
+  FConfigHasType
+    (fc-done nil nil (fv-bool b-true) bInitial
+      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+m235IfCondDoneHasType = fConfigExecHasType m233IfCondDoneResidual
+
+m235IfBranchHasType :
+  FConfigHasType (fc-eval nil nil (f-int 1) bInitial nil) ft-int
+m235IfBranchHasType = fConfigExecHasType m233IfBranchResidual
+
+m235IfFalseHasType :
+  FConfigHasType
+    (fc-eval nil nil (f-if (f-bool b-false) (f-int 1) (f-int 2)) bInitial nil) ft-int
+m235IfFalseHasType =
+  fConfigExecHasType (fExecHasTypeConfigExec m234IfFalseTyped m230InitialContext)
+
+m235ApplyFuncHasType :
+  FConfigHasType
+    (fc-eval nil nil (f-lambda ft-int ft-int m228IdentityBody) bInitial
+      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+m235ApplyFuncHasType = fConfigExecHasType m233ApplyFuncResidual
+
+m235ApplyFuncDoneHasType :
+  FConfigHasType
+    (fc-done nil nil (fv-function ft-int ft-int m228IdentityBody) bInitial
+      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+m235ApplyFuncDoneHasType = fConfigExecHasType m233ApplyFuncDoneResidual
+
+m235ApplyArgHasType :
+  FConfigHasType
+    (fc-eval nil nil (f-int 42) bInitial
+      (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
+m235ApplyArgHasType = fConfigExecHasType m233ApplyArgResidual
+
+m235ApplyArgDoneHasType :
+  FConfigHasType
+    (fc-done nil nil (fv-int 42) bInitial
+      (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
+m235ApplyArgDoneHasType = fConfigExecHasType m233ApplyArgDoneResidual
+
+m235CalleeHasType :
+  FConfigHasType
+    (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+      bInitial (cons (fk-apply-return nil nil) nil)) ft-int
+m235CalleeHasType = fConfigExecHasType m233CalleeResidual
+
+m235CalleeDoneHasType :
+  FConfigHasType
+    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+      (cons (fk-apply-return nil nil) nil)) ft-int
+m235CalleeDoneHasType = fConfigExecHasType m233CalleeDoneResidual
+
+m235CallReturnHasType :
+  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+m235CallReturnHasType = fConfigExecHasType m233CallReturnResidual
+
+m235DeleteHasType :
+  FConfigHasType
+    (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-delete zero)
+      btState1 nil) ft-unit
+m235DeleteHasType = fConfigExecHasType m233DeleteConfigExec
+
+m235StaticInitial :
+  FConfigHasType (fc-eval nil nil (f-int 42) bInitial nil) ft-int
+m235StaticInitial = fHasTypeConfigHasType fth-int fcm-nil
+
+m235StaticDone :
+  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+m235StaticDone = fValueHasTypeDoneConfigHasType fvht-int fcm-nil
+
+m235MovedVarStatic :
+  FConfigHasType
+    (fc-eval (cons fbind-owned nil) (cons (fs-moved zero) nil) (f-var zero)
+      btState1 nil) ft-handle
+m235MovedVarStatic =
+  fch-eval-nil (fth-var t-at-zero f-readable-owned) (fcm-moved fcm-nil)
+
+m235DeletedVarStatic :
+  FConfigHasType
+    (fc-eval (cons fbind-owned nil) (cons (fs-deleted zero) nil) (f-var zero)
+      btState2 nil) ft-handle
+m235DeletedVarStatic =
+  fch-eval-nil (fth-var t-at-zero f-readable-owned) (fcm-deleted fcm-nil)
+
+m235DeadHandleStatic :
+  FConfigHasType (fc-done nil nil (fv-handle zero) btState2 nil) ft-handle
+m235DeadHandleStatic = fch-done (fcs-nil fcm-nil fvht-handle)
+
+m235LetBodyRestoresOuter :
+  FConfigHasType
+    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+      (cons
+        (fk-let-body (cons fbind-bool nil) (cons (fs-bool b-true) nil))
+        (cons (fk-let ft-int (f-var (suc zero))) nil))) ft-bool
+m235LetBodyRestoresOuter =
+  fch-done
+    (fcs-let-body (fcm-int fcm-nil)
+      (fcs-let (fcm-bool fcm-nil) fvht-int f-let-binding-int
+        (fth-var (t-at-suc t-at-zero) f-readable-bool) fvht-bool
+        (fcs-nil (fcm-bool fcm-nil) fvht-bool)))
+
+m235ApplyReturnRestoresOuter :
+  FConfigHasType
+    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+      (cons
+        (fk-apply-return (cons fbind-bool nil) (cons (fs-bool b-true) nil))
+        (cons (fk-let ft-int (f-var (suc zero))) nil))) ft-bool
+m235ApplyReturnRestoresOuter =
+  fch-done
+    (fcs-apply-return (fcm-int fcm-nil)
+      (fcs-let (fcm-bool fcm-nil) fvht-int f-let-binding-int
+        (fth-var (t-at-suc t-at-zero) f-readable-bool) fvht-bool
+        (fcs-nil (fcm-bool fcm-nil) fvht-bool)))
+
+m235WrongDoneTypeNoStatic :
+  FConfigHasType (fc-done nil nil fv-unit bInitial nil) ft-int → ⊥
+m235WrongDoneTypeNoStatic (fch-done (fcs-nil matches valueTyped)) =
+  elim valueTyped [ ]
+
+m235WrongEvalTypeNoStatic :
+  FConfigHasType (fc-eval nil nil f-unit bInitial nil) ft-int → ⊥
+m235WrongEvalTypeNoStatic (fch-eval-nil typed matches) = elim typed [ ]
+
+m235IllTypedFunctionDoneNoStatic :
+  FConfigHasType
+    (fc-done nil nil (fv-function ft-int ft-int f-unit) bInitial nil) ft-int → ⊥
+m235IllTypedFunctionDoneNoStatic (fch-done (fcs-nil matches valueTyped)) =
+  elim valueTyped [ ]
+
+m235IllTypedApplyArgNoStatic :
+  FConfigHasType
+    (fc-done nil nil (fv-int 42) bInitial
+      (cons (fk-apply-arg (fv-function ft-int ft-int f-unit)) nil)) ft-int → ⊥
+m235IllTypedApplyArgNoStatic
+  (fch-done (fcs-apply-arg matches argumentTyped baseArg bodyTyped resultTyped tail)) =
+  fIllTypedBodyNoTypeBase baseArg bodyTyped
+
+m235IfUnselectedNoStatic :
+  FConfigHasType
+    (fc-done nil nil (fv-bool b-true) bInitial
+      (cons (fk-if (f-int 1) f-unit) nil)) ft-int → ⊥
+m235IfUnselectedNoStatic
+  (fch-done (fcs-if matches thenTyped elseTyped resultTyped tail)) =
+  elim elseTyped [ ]
