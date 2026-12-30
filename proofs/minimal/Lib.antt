@@ -19443,6 +19443,379 @@ fStepFSound {config = fc-done bindings ctx value state
   (cons (fk-apply-return outerBindings caller) rest)} computed =
   fApplyReturnCtxFStepSound computed
 
+abbrev FNoSlotAt : Nat → List FSlot → Type 0
+FNoSlotAt index ctx = (slot : FSlot) → FAt FSlot index ctx slot → ⊥
+
+abbrev FNoLetBinding : FType → Type 0
+FNoLetBinding ty = (binding : FBinding) → FLetBinding ty binding → ⊥
+
+abbrev FNoValueSlot : FValue → FBinding → Type 0
+FNoValueSlot value binding = (slot : FSlot) → FValueSlot value binding slot → ⊥
+
+abbrev FNoInferAt : List FBinding → FExpr → Type 0
+FNoInferAt ctx expr = (ty : FType) → Id (TOption FType) (fInfer ctx expr) (to-some ty) → ⊥
+
+abbrev FInferMismatch : List FBinding → FExpr → FType → Type 0
+FInferMismatch ctx expr expected =
+  (found : FType) × Id (TOption FType) (fInfer ctx expr) (to-some found) ×
+    (Id FType found expected → ⊥)
+
+data FNonBaseType : FType → Type 0 where
+  ff-nonbase-arrow : {arg res : FType} → FNonBaseType (ft-arrow arg res)
+
+data FNotOwnedSlot : FSlot → Type 0 where
+  ff-not-owned-unit : FNotOwnedSlot fs-unit
+  ff-not-owned-bool : {value : BBool} → FNotOwnedSlot (fs-bool value)
+  ff-not-owned-int : {value : Nat} → FNotOwnedSlot (fs-int value)
+  ff-not-owned-function : {arg res : FType} {body : FExpr} →
+    FNotOwnedSlot (fs-function arg res body)
+  ff-not-owned-moved : {id : Nat} → FNotOwnedSlot (fs-moved id)
+  ff-not-owned-deleted : {id : Nat} → FNotOwnedSlot (fs-deleted id)
+
+data FNonBoolValue : FValue → Type 0 where
+  ff-non-bool-unit : FNonBoolValue fv-unit
+  ff-non-bool-int : {value : Nat} → FNonBoolValue (fv-int value)
+  ff-non-bool-handle : {id : Nat} → FNonBoolValue (fv-handle id)
+  ff-non-bool-function : {arg res : FType} {body : FExpr} →
+    FNonBoolValue (fv-function arg res body)
+
+data FNonFunctionValue : FValue → Type 0 where
+  ff-non-function-unit : FNonFunctionValue fv-unit
+  ff-non-function-bool : {value : BBool} → FNonFunctionValue (fv-bool value)
+  ff-non-function-int : {value : Nat} → FNonFunctionValue (fv-int value)
+  ff-non-function-handle : {id : Nat} → FNonFunctionValue (fv-handle id)
+
+data FNonBaseBinding : FBinding → Type 0 where
+  ff-nonbase-binding-moved : FNonBaseBinding fbind-moved
+  ff-nonbase-binding-deleted : FNonBaseBinding fbind-deleted
+  ff-nonbase-binding-function : {arg res : FType} →
+    FNonBaseBinding (fbind-function arg res)
+
+data FFunctionSlotFailure : FType → FType → FExpr → Type 0 where
+  ff-function-nonbase-arg : {arg res : FType} {body : FExpr} →
+    FNonBaseType arg → FFunctionSlotFailure arg res body
+  ff-function-nonbase-res : {arg res : FType} {body : FExpr} →
+    FBaseType arg → FNonBaseType res → FFunctionSlotFailure arg res body
+  ff-function-body-uninferable : {arg res : FType} {body : FExpr} →
+    (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
+    FNoInferAt (cons (fBaseBinding baseArg) nil) body →
+    FFunctionSlotFailure arg res body
+  ff-function-body-result-mismatch : {arg res : FType} {body : FExpr} →
+    (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
+    FInferMismatch (cons (fBaseBinding baseArg) nil) body res →
+    FFunctionSlotFailure arg res body
+
+data FCleanupFailure : FSlot → FValue → BState → Type 0 where
+  ff-clean-dead : {id : Nat} {value : FValue} {state : BState} →
+    FDifferent id value → TDeadResource id state →
+    FCleanupFailure (fs-owned id) value state
+  ff-clean-active-loan : {id : Nat} {value : FValue} {state : BState} →
+    FDifferent id value → BLive id state → TActiveResourceLoan id state →
+    FCleanupFailure (fs-owned id) value state
+
+data FInvalidLetBodyTails :
+  List FBinding → List FSlot → List FBinding → List FSlot → Type 0 where
+  ff-let-body-bindings-mismatch :
+    {actualBindings : List FBinding} {actualCtx : List FSlot}
+    {savedBindings : List FBinding} {savedCtx : List FSlot} →
+    (Id (List FBinding) actualBindings savedBindings → ⊥) →
+    FInvalidLetBodyTails actualBindings actualCtx savedBindings savedCtx
+  ff-let-body-slots-mismatch :
+    {actualBindings : List FBinding} {actualCtx : List FSlot}
+    {savedBindings : List FBinding} {savedCtx : List FSlot} →
+    Id (List FBinding) actualBindings savedBindings →
+    (Id (List FSlot) actualCtx savedCtx → ⊥) →
+    FInvalidLetBodyTails actualBindings actualCtx savedBindings savedCtx
+
+data FApplyReturnBinding : FBinding → Type 0 where
+  ff-return-binding-unit : FApplyReturnBinding fbind-unit
+  ff-return-binding-bool : FApplyReturnBinding fbind-bool
+  ff-return-binding-int : FApplyReturnBinding fbind-int
+  ff-return-binding-owned : FApplyReturnBinding fbind-owned
+
+data FInvalidApplyReturnCtx : List FBinding → List FSlot → Type 0 where
+  ff-return-ctx-no-bindings : {ctx : List FSlot} →
+    FInvalidApplyReturnCtx nil ctx
+  ff-return-ctx-multi-bindings : {binding binding' : FBinding}
+    {rest : List FBinding} {ctx : List FSlot} →
+    FInvalidApplyReturnCtx (cons binding (cons binding' rest)) ctx
+  ff-return-ctx-no-context : {binding : FBinding} →
+    FInvalidApplyReturnCtx (cons binding nil) nil
+  ff-return-ctx-invalid-binding : {binding : FBinding} {slot : FSlot}
+    {rest : List FSlot} → FNonBaseBinding binding →
+    FInvalidApplyReturnCtx (cons binding nil) (cons slot rest)
+  ff-return-ctx-valid-shape : {binding : FBinding} {slot : FSlot}
+    {rest : List FSlot} → FApplyReturnBinding binding →
+    FInvalidApplyReturnCtx (cons binding nil) (cons slot rest)
+
+data FStepFailure : FConfig → Type 0 where
+  ffail-new-duplicate-resource :
+    {bindings : List FBinding} {ctx : List FSlot} {state : BState}
+    {kont : List FCont} → TDuplicateResource state.nextId state →
+    FStepFailure (fc-eval bindings ctx f-new state kont)
+  ffail-var-unbound :
+    {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} → FNoSlotAt index ctx →
+    FStepFailure (fc-eval bindings ctx (f-var index) state kont)
+  ffail-var-function-invalid :
+    {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {arg res : FType} {body : FExpr} {state : BState} {kont : List FCont} →
+    FAt FSlot index ctx (fs-function arg res body) →
+    FFunctionSlotFailure arg res body →
+    FStepFailure (fc-eval bindings ctx (f-var index) state kont)
+  ffail-var-dead-resource :
+    {bindings : List FBinding} {ctx : List FSlot} {index id : Nat}
+    {state : BState} {kont : List FCont} →
+    FAt FSlot index ctx (fs-owned id) → TDeadResource id state →
+    FStepFailure (fc-eval bindings ctx (f-var index) state kont)
+  ffail-var-moved :
+    {bindings : List FBinding} {ctx : List FSlot} {index id : Nat}
+    {state : BState} {kont : List FCont} → FAt FSlot index ctx (fs-moved id) →
+    FStepFailure (fc-eval bindings ctx (f-var index) state kont)
+  ffail-var-deleted :
+    {bindings : List FBinding} {ctx : List FSlot} {index id : Nat}
+    {state : BState} {kont : List FCont} → FAt FSlot index ctx (fs-deleted id) →
+    FStepFailure (fc-eval bindings ctx (f-var index) state kont)
+  ffail-move-unbound :
+    {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} → FNoSlotAt index ctx →
+    FStepFailure (fc-eval bindings ctx (f-move index) state kont)
+  ffail-move-not-owned :
+    {bindings : List FBinding} {ctx : List FSlot} {index : Nat} {slot : FSlot}
+    {state : BState} {kont : List FCont} → FAt FSlot index ctx slot →
+    FNotOwnedSlot slot → FStepFailure (fc-eval bindings ctx (f-move index) state kont)
+  ffail-move-dead-resource :
+    {bindings : List FBinding} {ctx : List FSlot} {index id : Nat}
+    {state : BState} {kont : List FCont} →
+    FAt FSlot index ctx (fs-owned id) → TDeadResource id state →
+    FStepFailure (fc-eval bindings ctx (f-move index) state kont)
+  ffail-delete-unbound :
+    {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} → FNoSlotAt index ctx →
+    FStepFailure (fc-eval bindings ctx (f-delete index) state kont)
+  ffail-delete-not-owned :
+    {bindings : List FBinding} {ctx : List FSlot} {index : Nat} {slot : FSlot}
+    {state : BState} {kont : List FCont} → FAt FSlot index ctx slot →
+    FNotOwnedSlot slot → FStepFailure (fc-eval bindings ctx (f-delete index) state kont)
+  ffail-delete-dead-resource :
+    {bindings : List FBinding} {ctx : List FSlot} {index id : Nat}
+    {state : BState} {kont : List FCont} →
+    FAt FSlot index ctx (fs-owned id) → TDeadResource id state →
+    FStepFailure (fc-eval bindings ctx (f-delete index) state kont)
+  ffail-delete-active-loan :
+    {bindings : List FBinding} {ctx : List FSlot} {index id : Nat}
+    {state : BState} {kont : List FCont} →
+    FAt FSlot index ctx (fs-owned id) → BLive id state →
+    TActiveResourceLoan id state →
+    FStepFailure (fc-eval bindings ctx (f-delete index) state kont)
+  ffail-let-return-no-binding :
+    {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {ty : FType} {body : FExpr} {rest : List FCont} →
+    FNoLetBinding ty →
+    FStepFailure (fc-done bindings ctx value state (cons (fk-let ty body) rest))
+  ffail-let-return-value-mismatch :
+    {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {ty : FType} {body : FExpr} {rest : List FCont}
+    {binding : FBinding} → FLetBinding ty binding → FNoValueSlot value binding →
+    FStepFailure (fc-done bindings ctx value state (cons (fk-let ty body) rest))
+  ffail-let-body-no-bindings :
+    {ctx : List FSlot} {value : FValue} {state : BState}
+    {outerBindings : List FBinding} {outerCtx : List FSlot} {rest : List FCont} →
+    FStepFailure (fc-done nil ctx value state
+      (cons (fk-let-body outerBindings outerCtx) rest))
+  ffail-let-body-no-context :
+    {binding : FBinding} {bindings : List FBinding} {value : FValue}
+    {state : BState} {outerBindings : List FBinding} {outerCtx : List FSlot}
+    {rest : List FCont} →
+    FStepFailure (fc-done (cons binding bindings) nil value state
+      (cons (fk-let-body outerBindings outerCtx) rest))
+  ffail-let-body-tails-mismatch :
+    {binding : FBinding} {actualBindings savedBindings : List FBinding}
+    {slot : FSlot} {actualCtx savedCtx : List FSlot} {value : FValue}
+    {state : BState} {rest : List FCont} →
+    FInvalidLetBodyTails actualBindings actualCtx savedBindings savedCtx →
+    FStepFailure (fc-done (cons binding actualBindings) (cons slot actualCtx)
+      value state (cons (fk-let-body savedBindings savedCtx) rest))
+  ffail-let-body-cleanup-failure :
+    {binding : FBinding} {actualBindings savedBindings : List FBinding}
+    {slot : FSlot} {actualCtx savedCtx : List FSlot} {value : FValue}
+    {state : BState} {rest : List FCont} →
+    Id (List FBinding) actualBindings savedBindings →
+    Id (List FSlot) actualCtx savedCtx → FCleanupFailure slot value state →
+    FStepFailure (fc-done (cons binding actualBindings) (cons slot actualCtx)
+      value state (cons (fk-let-body savedBindings savedCtx) rest))
+  ffail-if-non-bool :
+    {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {thenExpr elseExpr : FExpr} {rest : List FCont} →
+    FNonBoolValue value →
+    FStepFailure (fc-done bindings ctx value state
+      (cons (fk-if thenExpr elseExpr) rest))
+  ffail-apply-func-non-function :
+    {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {argument : FExpr} {rest : List FCont} →
+    FNonFunctionValue value →
+    FStepFailure (fc-done bindings ctx value state
+      (cons (fk-apply-func argument) rest))
+  ffail-apply-arg-non-function :
+    {bindings : List FBinding} {ctx : List FSlot} {argumentValue : FValue}
+    {state : BState} {functionValue : FValue} {rest : List FCont} →
+    FNonFunctionValue functionValue →
+    FStepFailure (fc-done bindings ctx argumentValue state
+      (cons (fk-apply-arg functionValue) rest))
+  ffail-apply-arg-nonbase :
+    {bindings : List FBinding} {ctx : List FSlot} {argumentValue : FValue}
+    {arg res : FType} {body : FExpr} {state : BState} {rest : List FCont} →
+    FNonBaseType arg →
+    FStepFailure (fc-done bindings ctx argumentValue state
+      (cons (fk-apply-arg (fv-function arg res body)) rest))
+  ffail-apply-arg-value-mismatch :
+    {bindings : List FBinding} {ctx : List FSlot} {argumentValue : FValue}
+    {arg res : FType} {body : FExpr} {state : BState} {rest : List FCont} →
+    (base : FBaseType arg) → FNoValueSlot argumentValue (fBaseBinding base) →
+    FStepFailure (fc-done bindings ctx argumentValue state
+      (cons (fk-apply-arg (fv-function arg res body)) rest))
+  ffail-apply-return-invalid-context :
+    {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {outerBindings : List FBinding} {caller : List FSlot}
+    {rest : List FCont} → FInvalidApplyReturnCtx bindings ctx →
+    FStepFailure (fc-done bindings ctx value state
+      (cons (fk-apply-return outerBindings caller) rest))
+  ffail-apply-return-cleanup-failure :
+    {binding : FBinding} {slot : FSlot} {value : FValue} {state : BState}
+    {outerBindings : List FBinding} {caller : List FSlot} {rest : List FCont} →
+    FApplyReturnBinding binding → FCleanupFailure slot value state →
+    FStepFailure (fc-done (cons binding nil) (cons slot nil) value state
+      (cons (fk-apply-return outerBindings caller) rest))
+
+data FStepFails : FConfig → Type 0 where
+  ff-already-done :
+    {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState} →
+    FStepFails (fc-done bindings ctx value state nil)
+  ff-failure : {config : FConfig} → FStepFailure config → FStepFails config
+
+fStepOptionBindStuckInvElim :
+  {A : Type 0} {option : TOption A} {next : A → FStepResult} {C : Type 0} →
+  Id FStepResult (fStepOptionBind option next) fs-stuck →
+  (Id (TOption A) option to-none → C) →
+  ((value : A) → Id (TOption A) option (to-some value) →
+    Id FStepResult (next value) fs-stuck → C) → C
+unfolding fStepOptionBind
+fStepOptionBindStuckInvElim {option = to-none} h onNone onSome = onNone Prim.refl
+fStepOptionBindStuckInvElim {option = to-some value} h onNone onSome =
+  onSome value Prim.refl h
+
+fStepBoolCaseStuckInvElim :
+  {C : Type 0} {condition : BBool} {onTrue onFalse : FStepResult} →
+  Id FStepResult (fStepBoolCase condition onTrue onFalse) fs-stuck →
+  (Id BBool condition b-true → Id FStepResult onTrue fs-stuck → C) →
+  (Id BBool condition b-false → Id FStepResult onFalse fs-stuck → C) → C
+unfolding fStepBoolCase
+fStepBoolCaseStuckInvElim {condition = b-true} h onTrue onFalse = onTrue Prim.refl h
+fStepBoolCaseStuckInvElim {condition = b-false} h onTrue onFalse = onFalse Prim.refl h
+
+fBoolCaseFalseInvElim :
+  {C : Type 0} {condition onTrue onFalse : BBool} →
+  Id BBool (tBBoolElim condition onTrue onFalse) b-false →
+  (Id BBool condition b-true → Id BBool onTrue b-false → C) →
+  (Id BBool condition b-false → Id BBool onFalse b-false → C) → C
+unfolding tBBoolElim
+fBoolCaseFalseInvElim {condition = b-true} h onTrue onFalse = onTrue Prim.refl h
+fBoolCaseFalseInvElim {condition = b-false} h onTrue onFalse = onFalse Prim.refl h
+
+fAndBFalseInvElim :
+  {C : Type 0} {first second : BBool} →
+  Id BBool (tAndB first second) b-false →
+  (Id BBool first b-false → C) →
+  (Id BBool first b-true → Id BBool second b-false → C) → C
+unfolding tAndB
+fAndBFalseInvElim {first = b-false} h onLeft onRight = onLeft Prim.refl
+fAndBFalseInvElim {first = b-true} h onLeft onRight = onRight Prim.refl h
+
+fSlotAtNoneOfNoSlotAt :
+  {index : Nat} {ctx : List FSlot} → FNoSlotAt index ctx →
+  Id (TOption FSlot) (fSlotAt index ctx) to-none
+unfolding fSlotAt
+fSlotAtNoneOfNoSlotAt {index = zero} {ctx = nil} noSlot = Prim.refl
+fSlotAtNoneOfNoSlotAt {index = zero} {ctx = cons head rest} noSlot =
+  elim (noSlot head t-at-zero) [ ]
+fSlotAtNoneOfNoSlotAt {index = suc index} {ctx = nil} noSlot = Prim.refl
+fSlotAtNoneOfNoSlotAt {index = suc index} {ctx = cons head rest} noSlot =
+  fSlotAtNoneOfNoSlotAt (λ slot at. noSlot slot (t-at-suc at))
+
+fNoSlotAtOfSlotAtNone :
+  {index : Nat} {ctx : List FSlot} →
+  Id (TOption FSlot) (fSlotAt index ctx) to-none → FNoSlotAt index ctx
+unfolding fSlotAt
+fNoSlotAtOfSlotAtNone noneEq slot at =
+  elim (idTrans (idSym noneEq) (fSlotAtComplete at)) [ ]
+
+fBindingsEqBFalseSound :
+  {first second : List FBinding} →
+  Id BBool (fBindingsEqB first second) b-false →
+  Id (List FBinding) first second → ⊥
+unfolding fBindingsEqB fListEqB
+fBindingsEqBFalseSound {first = first} {second = second} falseEq eq =
+  let sameEq = fIdCong {f = λ current. fBindingsEqB first current} eq in
+  elim (idTrans (idSym (fBindingsEqBRefl {bindings = first}))
+    (idTrans sameEq falseEq)) [ ]
+
+fSlotsEqBFalseSound :
+  {first second : List FSlot} →
+  Id BBool (fSlotsEqB first second) b-false →
+  Id (List FSlot) first second → ⊥
+unfolding fSlotsEqB fListEqB
+fSlotsEqBFalseSound {first = first} {second = second} falseEq eq =
+  let sameEq = fIdCong {f = λ current. fSlotsEqB first current} eq in
+  elim (idTrans (idSym (fSlotsEqBRefl {ctx = first}))
+    (idTrans sameEq falseEq)) [ ]
+
+fCleanLegalBFalseSound :
+  {slot : FSlot} {value : FValue} {state : BState} →
+  Id BBool (fCleanLegalB slot value state) b-false → FCleanupFailure slot value state
+unfolding fCleanLegalB
+fCleanLegalBFalseSound {slot = fs-unit} h = elim h [ ]
+fCleanLegalBFalseSound {slot = fs-bool value} h = elim h [ ]
+fCleanLegalBFalseSound {slot = fs-int value} h = elim h [ ]
+fCleanLegalBFalseSound {slot = fs-function arg res body} h = elim h [ ]
+fCleanLegalBFalseSound {slot = fs-moved id} h = elim h [ ]
+fCleanLegalBFalseSound {slot = fs-deleted id} h = elim h [ ]
+fCleanLegalBFalseSound {slot = fs-owned id} h =
+  fBoolCaseFalseInvElim h
+    (λ sameEq trueEq. elim trueEq [ ])
+    (λ notSameEq andEq.
+      fAndBFalseInvElim andEq
+        (λ liveEq.
+          ff-clean-dead (fDifferentOfNotSame notSameEq)
+            (tDeadResourceOfLiveBFalse liveEq))
+        (λ liveEq noLoanEq.
+          ff-clean-active-loan (fDifferentOfNotSame notSameEq)
+            (tLiveBSound liveEq) (tNoActiveLoanBFalseSound noLoanEq)))
+
+fCleanLegalBFalseOfCleanupFailure :
+  {slot : FSlot} {value : FValue} {state : BState} →
+  FCleanupFailure slot value state →
+  Id BBool (fCleanLegalB slot value state) b-false
+unfolding fCleanLegalB tBBoolElim fSameHandleB tAndB tLiveB memB
+fCleanLegalBFalseOfCleanupFailure {slot = fs-unit} failure = elim failure [ ]
+fCleanLegalBFalseOfCleanupFailure {slot = fs-bool value} failure = elim failure [ ]
+fCleanLegalBFalseOfCleanupFailure {slot = fs-int value} failure = elim failure [ ]
+fCleanLegalBFalseOfCleanupFailure {slot = fs-function arg res body} failure =
+  elim failure [ ]
+fCleanLegalBFalseOfCleanupFailure {slot = fs-moved id} failure = elim failure [ ]
+fCleanLegalBFalseOfCleanupFailure {slot = fs-deleted id} failure = elim failure [ ]
+fCleanLegalBFalseOfCleanupFailure {slot = fs-owned id} {value = value}
+  {state = state} (ff-clean-dead different dead) =
+  tBBoolElimRespect3 {C = BBool} {onTrue = b-true}
+    {onFalse = tAndB (tLiveB id state) (tNoActiveLoanB id state.active)}
+    (fSameHandleBFalseOfDifferent different) Prim.refl
+    (tAndBFalseLeft (tLiveBFalseOfDeadResource dead))
+fCleanLegalBFalseOfCleanupFailure {slot = fs-owned id} {value = value}
+  {state = state} (ff-clean-active-loan different live active) =
+  tBBoolElimRespect3 {C = BBool} {onTrue = b-true}
+    {onFalse = tAndB (tLiveB id state) (tNoActiveLoanB id state.active)}
+    (fSameHandleBFalseOfDifferent different) Prim.refl
+    (tAndBFalseRight (tNoActiveLoanBFalseOfMemLoanResource active))
+
 fStepDeterministic :
   {before after after' : FConfig} {events events' : List BEvent} →
   FStep before events after → FStep before events' after' →
@@ -22584,6 +22957,7 @@ unfolding m240DuplicateAllocatedConfig fStepF tDuplicateAllocB memB fStepBoolCas
 m240DuplicateAllocatedStuck = Prim.refl
 
 m240DuplicateAllocatedFails : FStepFails m240DuplicateAllocatedConfig
+unfolding m240DuplicateAllocatedConfig
 m240DuplicateAllocatedFails =
   ff-failure (ffail-new-duplicate-resource
     (t-duplicate-resource-allocated mem-head))
@@ -22598,6 +22972,7 @@ unfolding m240DuplicateDeletedConfig fStepF tDuplicateAllocB memB fStepBoolCase 
 m240DuplicateDeletedStuck = Prim.refl
 
 m240DuplicateDeletedFails : FStepFails m240DuplicateDeletedConfig
+unfolding m240DuplicateDeletedConfig
 m240DuplicateDeletedFails =
   ff-failure (ffail-new-duplicate-resource
     (t-duplicate-resource-deleted mem-head))
@@ -22610,6 +22985,7 @@ unfolding m240VarUnboundConfig fStepF fVarF fSlotAt fStepOptionBind
 m240VarUnboundStuck = Prim.refl
 
 m240VarUnboundFails : FStepFails m240VarUnboundConfig
+unfolding m240VarUnboundConfig
 m240VarUnboundFails =
   ff-failure (ffail-var-unbound (λ slot at. elim at [ ]))
 
@@ -22622,6 +22998,7 @@ unfolding m240VarMovedConfig fStepF fVarF fSlotAt fVarSlotF fStepOptionBind
 m240VarMovedStuck = Prim.refl
 
 m240VarMovedFails : FStepFails m240VarMovedConfig
+unfolding m240VarMovedConfig
 m240VarMovedFails = ff-failure (ffail-var-moved t-at-zero)
 
 m240VarDeadConfig : FConfig
@@ -22633,6 +23010,7 @@ unfolding m240VarDeadConfig fStepF fVarF fSlotAt fVarSlotF tLiveB fStepOptionBin
 m240VarDeadStuck = Prim.refl
 
 m240VarDeadFails : FStepFails m240VarDeadConfig
+unfolding m240VarDeadConfig
 m240VarDeadFails =
   ff-failure (ffail-var-dead-resource t-at-zero
     (t-dead-unallocated notMemZeroNil))
@@ -22648,6 +23026,7 @@ unfolding m240VarFunctionNonBaseConfig fStepF fVarF fSlotAt fVarSlotF fFunctionS
 m240VarFunctionNonBaseStuck = Prim.refl
 
 m240VarFunctionNonBaseFails : FStepFails m240VarFunctionNonBaseConfig
+unfolding m240VarFunctionNonBaseConfig
 m240VarFunctionNonBaseFails =
   ff-failure (ffail-var-function-invalid t-at-zero
     (ff-function-nonbase-arg ff-nonbase-arrow))
@@ -22660,6 +23039,7 @@ unfolding m240MoveUnboundConfig fStepF fMoveF fSlotAt fStepOptionBind
 m240MoveUnboundStuck = Prim.refl
 
 m240MoveUnboundFails : FStepFails m240MoveUnboundConfig
+unfolding m240MoveUnboundConfig
 m240MoveUnboundFails =
   ff-failure (ffail-move-unbound (λ slot at. elim at [ ]))
 
@@ -22672,6 +23052,7 @@ unfolding m240MoveNotOwnedConfig fStepF fMoveF fSlotAt fMoveSlotF fStepOptionBin
 m240MoveNotOwnedStuck = Prim.refl
 
 m240MoveNotOwnedFails : FStepFails m240MoveNotOwnedConfig
+unfolding m240MoveNotOwnedConfig
 m240MoveNotOwnedFails =
   ff-failure (ffail-move-not-owned t-at-zero ff-not-owned-unit)
 
@@ -22684,6 +23065,7 @@ unfolding m240MoveDeadConfig fStepF fMoveF fSlotAt fMoveSlotF tLiveB fStepOption
 m240MoveDeadStuck = Prim.refl
 
 m240MoveDeadFails : FStepFails m240MoveDeadConfig
+unfolding m240MoveDeadConfig
 m240MoveDeadFails =
   ff-failure (ffail-move-dead-resource t-at-zero
     (t-dead-unallocated notMemZeroNil))
@@ -22696,6 +23078,7 @@ unfolding m240DeleteUnboundConfig fStepF fDeleteF fSlotAt fStepOptionBind
 m240DeleteUnboundStuck = Prim.refl
 
 m240DeleteUnboundFails : FStepFails m240DeleteUnboundConfig
+unfolding m240DeleteUnboundConfig
 m240DeleteUnboundFails =
   ff-failure (ffail-delete-unbound (λ slot at. elim at [ ]))
 
@@ -22708,6 +23091,7 @@ unfolding m240DeleteNotOwnedConfig fStepF fDeleteF fSlotAt fDeleteSlotF fStepOpt
 m240DeleteNotOwnedStuck = Prim.refl
 
 m240DeleteNotOwnedFails : FStepFails m240DeleteNotOwnedConfig
+unfolding m240DeleteNotOwnedConfig
 m240DeleteNotOwnedFails =
   ff-failure (ffail-delete-not-owned t-at-zero ff-not-owned-unit)
 
@@ -22720,6 +23104,7 @@ unfolding m240DeleteDeadConfig fStepF fDeleteF fSlotAt fDeleteSlotF tLiveB fStep
 m240DeleteDeadStuck = Prim.refl
 
 m240DeleteDeadFails : FStepFails m240DeleteDeadConfig
+unfolding m240DeleteDeadConfig
 m240DeleteDeadFails =
   ff-failure (ffail-delete-dead-resource t-at-zero
     (t-dead-unallocated notMemZeroNil))
@@ -22733,6 +23118,7 @@ unfolding m240DeleteActiveConfig fStepF fDeleteF fSlotAt fDeleteSlotF tLiveB tNo
 m240DeleteActiveStuck = Prim.refl
 
 m240DeleteActiveFails : FStepFails m240DeleteActiveConfig
+unfolding m240DeleteActiveConfig
 m240DeleteActiveFails =
   ff-failure (ffail-delete-active-loan t-at-zero
     (mem-head, notMemZeroNil) mem-loan-resource-head)
@@ -22752,6 +23138,7 @@ m240NoNestedArrowBinding binding (f-let-binding-function baseArg baseRes) =
   elim baseArg [ ]
 
 m240LetNoBindingFails : FStepFails m240LetNoBindingConfig
+unfolding m240LetNoBindingConfig
 m240LetNoBindingFails =
   ff-failure (ffail-let-return-no-binding m240NoNestedArrowBinding)
 
@@ -22765,6 +23152,7 @@ unfolding m240LetValueMismatchConfig fStepF fContReturnF fLetReturnF fLetBinding
 m240LetValueMismatchStuck = Prim.refl
 
 m240LetValueMismatchFails : FStepFails m240LetValueMismatchConfig
+unfolding m240LetValueMismatchConfig
 m240LetValueMismatchFails =
   ff-failure (ffail-let-return-value-mismatch f-let-binding-int
     (λ slot proof. elim proof [ ]))
@@ -22780,6 +23168,7 @@ unfolding m240LetBodyNoBindingsConfig fStepF fContReturnF fLetBodyCtxF
 m240LetBodyNoBindingsStuck = Prim.refl
 
 m240LetBodyNoBindingsFails : FStepFails m240LetBodyNoBindingsConfig
+unfolding m240LetBodyNoBindingsConfig
 m240LetBodyNoBindingsFails = ff-failure ffail-let-body-no-bindings
 
 m240LetBodyNoContextConfig : FConfig
@@ -22793,6 +23182,7 @@ unfolding m240LetBodyNoContextConfig fStepF fContReturnF fLetBodyCtxF
 m240LetBodyNoContextStuck = Prim.refl
 
 m240LetBodyNoContextFails : FStepFails m240LetBodyNoContextConfig
+unfolding m240LetBodyNoContextConfig
 m240LetBodyNoContextFails = ff-failure ffail-let-body-no-context
 
 m240LetBodyTailMismatchConfig : FConfig
@@ -22807,6 +23197,7 @@ unfolding m240LetBodyTailMismatchConfig fStepF fContReturnF fLetBodyCtxF
 m240LetBodyTailMismatchStuck = Prim.refl
 
 m240LetBodyTailMismatchFails : FStepFails m240LetBodyTailMismatchConfig
+unfolding m240LetBodyTailMismatchConfig
 m240LetBodyTailMismatchFails =
   ff-failure (ffail-let-body-tails-mismatch
     (ff-let-body-bindings-mismatch (λ eq. elim eq [ ])))
@@ -22822,6 +23213,7 @@ unfolding m240LetBodyCleanupDeadConfig fStepF fContReturnF fLetBodyCtxF fBinding
 m240LetBodyCleanupDeadStuck = Prim.refl
 
 m240LetBodyCleanupDeadFails : FStepFails m240LetBodyCleanupDeadConfig
+unfolding m240LetBodyCleanupDeadConfig
 m240LetBodyCleanupDeadFails =
   ff-failure (ffail-let-body-cleanup-failure Prim.refl Prim.refl
     (ff-clean-dead f-different-unit (t-dead-unallocated notMemZeroNil)))
@@ -22835,6 +23227,7 @@ unfolding m240IfNonBoolConfig fStepF fContReturnF fReturnIfF
 m240IfNonBoolStuck = Prim.refl
 
 m240IfNonBoolFails : FStepFails m240IfNonBoolConfig
+unfolding m240IfNonBoolConfig
 m240IfNonBoolFails = ff-failure (ffail-if-non-bool ff-non-bool-unit)
 
 m240ApplyFuncNonFunctionConfig : FConfig
@@ -22847,6 +23240,7 @@ unfolding m240ApplyFuncNonFunctionConfig fStepF fContReturnF fApplyFuncF
 m240ApplyFuncNonFunctionStuck = Prim.refl
 
 m240ApplyFuncNonFunctionFails : FStepFails m240ApplyFuncNonFunctionConfig
+unfolding m240ApplyFuncNonFunctionConfig
 m240ApplyFuncNonFunctionFails =
   ff-failure (ffail-apply-func-non-function ff-non-function-unit)
 
@@ -22860,6 +23254,7 @@ unfolding m240ApplyArgNonFunctionConfig fStepF fContReturnF fApplyArgF
 m240ApplyArgNonFunctionStuck = Prim.refl
 
 m240ApplyArgNonFunctionFails : FStepFails m240ApplyArgNonFunctionConfig
+unfolding m240ApplyArgNonFunctionConfig
 m240ApplyArgNonFunctionFails =
   ff-failure (ffail-apply-arg-non-function ff-non-function-unit)
 
@@ -22874,6 +23269,7 @@ unfolding m240ApplyArgNonBaseConfig fStepF fContReturnF fApplyArgF fBaseBindingF
 m240ApplyArgNonBaseStuck = Prim.refl
 
 m240ApplyArgNonBaseFails : FStepFails m240ApplyArgNonBaseConfig
+unfolding m240ApplyArgNonBaseConfig
 m240ApplyArgNonBaseFails =
   ff-failure (ffail-apply-arg-nonbase ff-nonbase-arrow)
 
@@ -22888,6 +23284,7 @@ unfolding m240ApplyArgValueMismatchConfig fStepF fContReturnF fApplyArgF fBaseBi
 m240ApplyArgValueMismatchStuck = Prim.refl
 
 m240ApplyArgValueMismatchFails : FStepFails m240ApplyArgValueMismatchConfig
+unfolding m240ApplyArgValueMismatchConfig fBaseBinding
 m240ApplyArgValueMismatchFails =
   ff-failure (ffail-apply-arg-value-mismatch fb-int
     (λ slot proof. elim proof [ ]))
@@ -22903,6 +23300,7 @@ unfolding m240ApplyReturnInvalidConfig fStepF fContReturnF fApplyReturnCtxF
 m240ApplyReturnInvalidStuck = Prim.refl
 
 m240ApplyReturnInvalidFails : FStepFails m240ApplyReturnInvalidConfig
+unfolding m240ApplyReturnInvalidConfig
 m240ApplyReturnInvalidFails =
   ff-failure (ffail-apply-return-invalid-context ff-return-ctx-no-bindings)
 
@@ -22917,6 +23315,7 @@ unfolding m240ApplyReturnCleanupDeadConfig fStepF fContReturnF fApplyReturnCtxF 
 m240ApplyReturnCleanupDeadStuck = Prim.refl
 
 m240ApplyReturnCleanupDeadFails : FStepFails m240ApplyReturnCleanupDeadConfig
+unfolding m240ApplyReturnCleanupDeadConfig
 m240ApplyReturnCleanupDeadFails =
   ff-failure (ffail-apply-return-cleanup-failure ff-return-binding-int
     (ff-clean-dead f-different-unit (t-dead-unallocated notMemZeroNil)))
@@ -22930,9 +23329,13 @@ m240CompleteRoundTrip :
   Id FStepResult (fStepF config) fs-stuck
 m240CompleteRoundTrip = fStepFStuckComplete
 
+m240UnitNoStepFailure :
+  FStepFailure (fc-eval nil nil f-unit bInitial nil) → ⊥
+m240UnitNoStepFailure failure = elim failure [ ]
+
 m240UnitNoFailure :
   FStepFails (fc-eval nil nil f-unit bInitial nil) → ⊥
-m240UnitNoFailure failure = elim failure [ ]
+m240UnitNoFailure (ff-failure failure) = m240UnitNoStepFailure failure
 
 m240UnitFailureNotStep :
   {events : List BEvent} {next : FConfig} →
