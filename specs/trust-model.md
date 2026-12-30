@@ -1,6 +1,6 @@
-# M2.38 trust model
+# M2.39 trust model
 
-Trusted in M2.38:
+Trusted in M2.39:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -66,10 +66,9 @@ Not yet trusted or implemented:
 - infinite-domain quantified function contracts;
 - full module execution semantics and sequential global-environment correctness;
 - plain `FHasType` executability, deriving cleanup readiness from static typing
-  alone, unqualified static cleanup preservation, unrestricted raw
-  computed-step soundness, structured stuck/error reflection, static residual
-  executability/progress, and unrestricted reverse reflection for the `F*`
-  layer;
+  alone, unqualified static cleanup preservation, structured stuck/error
+  reflection, static residual executability/progress, and unrestricted reverse
+  reflection for the `F*` layer;
 - Lambda/Apply integration with the M2.14 machine, cross-declaration calls, and
   function/module elaboration;
 - a proof that the Rust derivation checker implements the AnTT contract;
@@ -137,12 +136,13 @@ cleanup readiness is supplied at each step. M2.38 adds `fStepFSound`,
 `FComputedSteps`, `fStepsComputed`, `fComputedStepsToStepsExec`,
 `fStepFConfigExecStuckTerminal`, and `fConfigExecComputedStepsEval`, proving
 typed computed-step soundness, computed/relational run bridges, terminal stuck
-characterization, and computed-run `FEval` adequacy. Plain `FHasType`
+characterization, and computed-run `FEval` adequacy. M2.39 repairs the raw
+interpreter and proves unrestricted `fStepFSound` and
+`fComputedStepsToSteps` for the repaired machine. Plain `FHasType`
 executability, deriving cleanup readiness from static typing alone,
-unqualified static cleanup preservation, unrestricted raw computed-step
-soundness, structured stuck/error reflection, static residual
-executability/progress, unrestricted reverse reflection, and arbitrary raw
-`fStepF` failure reflection remain deferred. The Rust `proof_core` mirror is
+unqualified static cleanup preservation, structured stuck/error reflection,
+static residual executability/progress, unrestricted reverse reflection, and
+arbitrary raw `fStepF` failure reflection remain deferred. The Rust `proof_core` mirror is
 tested against an independent oracle, not directly verified. The M2.13
 derivation,
 contract, erasure, structural program receipt-binding,

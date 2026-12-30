@@ -57,7 +57,7 @@ Proved in M2.34: closed typed reverse reflection from execution-aware residual
 typing plus a terminal run.
 
 Deferred: unrestricted reverse reflection, static residual executability/progress,
-structural run-to-derivation correspondence, unrestricted raw computed-step soundness and structured stuck/error reflection, raw error unwind, terminal accounting/leak
+structural run-to-derivation correspondence, structured stuck/error reflection, raw error unwind, terminal accounting/leak
 freedom, Rust mirror correctness, Typed Core/source translation, canonical proof
 emission, certificates, closures, globals, modules, recursion, higher-order
 functions, borrows/Ref, effects, and negative integers.

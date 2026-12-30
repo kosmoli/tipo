@@ -50,22 +50,22 @@ MUTATIONS = [
     ),
     (
         "unit_canonical_step",
-        """fStepFSound computed (fcx-eval input fex-unit kont) =
+        """fStepFSoundExec computed (fcx-eval input fex-unit kont) =
   fStepFCanonicalSound f-step-unit computed""",
-        """fStepFSound computed (fcx-eval input fex-unit kont) =
+        """fStepFSoundExec computed (fcx-eval input fex-unit kont) =
   fStepFCanonicalSound f-step-bool computed""",
-        "fStepFSound",
+        "fStepFSoundExec",
     ),
     (
         "cleanup_canonical_plan",
         """  fStepFCanonicalSound (f-step-let-body cleanResult.clean) computed""",
         """  fStepFCanonicalSound (f-step-let-body clean) computed""",
-        "fStepFSound",
+        "fStepFSoundExec",
     ),
     (
         "computed_step_preservation",
         """fStepFConfigExecPreserve typed computed =
-  fStepPreservesConfigExec typed (fStepFSound computed typed)""",
+  fStepPreservesConfigExec typed (fStepFSoundExec computed typed)""",
         """fStepFConfigExecPreserve typed computed = typed""",
         "fStepFConfigExecPreserve",
     ),
@@ -78,9 +78,9 @@ MUTATIONS = [
     ),
     (
         "computed_to_relational_run",
-        """  f-steps-cons (fStepFSound computed typed)
+        """  f-steps-cons (fStepFSoundExec computed typed)
     (fComputedStepsToStepsExec (fStepFConfigExecPreserve typed computed) rest)""",
-        """  f-steps-cons (fStepFSound computed typed)
+        """  f-steps-cons (fStepFSoundExec computed typed)
     (fComputedStepsToStepsExec typed rest)""",
         "fComputedStepsToStepsExec",
     ),
@@ -107,14 +107,14 @@ MUTATIONS = [
         "fConfigExecComputedStepsEval",
     ),
     (
-        "raw_counterexample_output",
-        """      (fc-done nil (cons (fs-function ft-int ft-int f-unit) nil)
-        (fv-function ft-int ft-int f-unit) bInitial nil))
-unfolding m238BadFunctionCopyConfig""",
-        """      (fc-done nil (cons (fs-function ft-int ft-int f-unit) nil)
-        (fv-int 42) bInitial nil))
-unfolding m238BadFunctionCopyConfig""",
-        "m238BadFunctionCopyComputed",
+        "raw_counterexample_stuck",
+        """m239BadFunctionCopyStuck :
+  Id FStepResult (fStepF m238BadFunctionCopyConfig) fs-stuck""",
+        """m239BadFunctionCopyStuck :
+  Id FStepResult (fStepF m238BadFunctionCopyConfig)
+    (fs-step nil (fc-done nil (cons (fs-function ft-int ft-int f-unit) nil)
+      (fv-function ft-int ft-int f-unit) bInitial nil))""",
+        "m239BadFunctionCopyStuck",
     ),
 ]
 
@@ -140,7 +140,7 @@ def main() -> int:
 
         baseline = check()
         output = baseline.stdout + baseline.stderr
-        if baseline.returncode != 0 or "2013 declaration(s) admitted" not in output:
+        if baseline.returncode != 0 or "2098 declaration(s) admitted" not in output:
             raise RuntimeError(f"baseline failed:\n{output}")
 
         for name, old, new, theorem in MUTATIONS:

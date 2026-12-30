@@ -40,12 +40,20 @@ MUTATIONS = [
     ),
     (
         "let_cleanup_events",
-        """fLetBodyCtxF (cons slot actualOuter) value state outerBindings outerCtx rest =
-  fStepBoolCase (fCleanLegalB slot value state)
-    (fs-step (fCleanEvents slot value)""",
-        """fLetBodyCtxF (cons slot actualOuter) value state outerBindings outerCtx rest =
-  fStepBoolCase (fCleanLegalB slot value state)
-    (fs-step nil""",
+        """fLetBodyCtxF (cons binding currentOuterBindings) (cons slot currentOuterCtx)
+  value state outerBindings outerCtx rest =
+  fStepBoolCase
+    (tAndB (fBindingsEqB currentOuterBindings outerBindings)
+      (fSlotsEqB currentOuterCtx outerCtx))
+    (fStepBoolCase (fCleanLegalB slot value state)
+      (fs-step (fCleanEvents slot value)""",
+        """fLetBodyCtxF (cons binding currentOuterBindings) (cons slot currentOuterCtx)
+  value state outerBindings outerCtx rest =
+  fStepBoolCase
+    (tAndB (fBindingsEqB currentOuterBindings outerBindings)
+      (fSlotsEqB currentOuterCtx outerCtx))
+    (fStepBoolCase (fCleanLegalB slot value state)
+      (fs-step nil""",
         "fStepFComplete",
     ),
     (
@@ -142,7 +150,7 @@ def main() -> int:
 
         baseline = check()
         output = baseline.stdout + baseline.stderr
-        if baseline.returncode != 0 or "2013 declaration(s) admitted" not in output:
+        if baseline.returncode != 0 or "2098 declaration(s) admitted" not in output:
             raise RuntimeError(f"baseline failed:\n{output}")
 
         for name, old, new, theorem in MUTATIONS:

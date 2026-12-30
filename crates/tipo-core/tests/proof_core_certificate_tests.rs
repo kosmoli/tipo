@@ -224,7 +224,7 @@ fn canonical_certificate_is_accepted_by_real_antt() {
     config.source = Some(PathBuf::from("/home/komo/works/tipo-tools/rattle"));
     config.expected_commit = Some(ANTT_EXPECTED_COMMIT.into());
     let receipt = check_antt_proof(&config, &source, PROOF_CORE_CERTIFICATE_THEOREM).unwrap();
-    assert!(receipt.admitted > 2013);
+    assert!(receipt.admitted > 2098);
     assert_eq!(receipt.rejected, 0);
     assert_eq!(receipt.holes, 0);
 }

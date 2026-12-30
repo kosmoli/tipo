@@ -111,10 +111,10 @@ Proved in M2.38: typed computed-step soundness, relational/computed run
 bridges under `FConfigExec`, computed preservation, terminal stuck
 characterization, and computed-run `FEval` adequacy.
 
-Deferred: unrestricted raw computed-step soundness, raw interpreter repair,
-structured stuck/error reflection, raw `FSteps` totality or termination, fuel
-or run-recorder correctness, Rust interpreter correspondence, static
-executability/progress, structural run-to-derivation correspondence beyond
-the typed bridge, arbitrary resource-accounting claims, closures, globals,
-modules, recursion, higher-order functions, borrows/Ref, effects, and negative
-integers.
+Deferred: structured stuck/error reflection, raw progress, termination, static
+executability/progress, reverse reflection, resource safety/accounting, Rust
+interpreter correspondence, closures, globals, modules, recursion,
+higher-order functions, borrows/Ref, effects, and negative integers.
+
+M2.39 repairs the raw interpreter and proves unrestricted successful
+computed-step/run reflection; see `specs/function-raw-step-soundness.md`.

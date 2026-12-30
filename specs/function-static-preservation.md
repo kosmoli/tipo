@@ -95,8 +95,7 @@ preservation, and execution-aware-run-to-static preservation.
 Deferred: unqualified static cleanup preservation, static residual
 executability or progress, termination, liveness, cleanup or resource safety,
 event accounting, reverse reflection from static typing, structural
-run-to-derivation correspondence, unrestricted raw computed-step soundness
-and structured stuck/error reflection, Rust mirror correctness, Typed Core/source translation, canonical
+run-to-derivation correspondence, structured stuck/error reflection, Rust mirror correctness, Typed Core/source translation, canonical
 proof emission, certificates, closures, globals, modules, recursion,
 higher-order functions, borrows/Ref, effects, and negative integers.
 

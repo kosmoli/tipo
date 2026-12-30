@@ -1,4 +1,4 @@
-# M2.38 proof interface
+# M2.39 proof interface
 
 ## Top-level checker interface
 
@@ -242,8 +242,9 @@ fEvalDeterministic :
 ```
 
 Unqualified `FSteps` determinism remains false because zero-step and one-step
-nil-event runs coexist. M2.38 proves typed computed-step soundness; unrestricted
-raw computed-step soundness and structured failure reflection remain deferred.
+nil-event runs coexist. M2.38 proves typed computed-step soundness; M2.39
+repairs the raw interpreter and proves unrestricted successful computed-step
+reflection. Structured failure reflection remains deferred.
 
 ## First-order function residual typing
 
@@ -378,7 +379,7 @@ from execution-aware typing plus an `FSteps` run.
 deterministic interpreter and bridges computed and relational runs.
 
 ```text
-fStepFSound :
+fStepFSoundExec :
   Id FStepResult (fStepF config) (fs-step events next) →
   FConfigExec config out → FStep config events next
 
@@ -397,8 +398,29 @@ fConfigExecComputedStepsEval :
   FEval bindings ctx expr state events ctx' value final
 ```
 
-Unrestricted raw computed-step soundness remains false for ill-typed function
-slots and values; the `FConfigExec` premise is load-bearing.
+M2.38 keeps the `FConfigExec` premise because raw function slots and
+let-values can compute successful steps without the body evidence required by
+`FStep`.
+
+## First-order function raw computed-step soundness
+
+`specs/function-raw-step-soundness.md` repairs the interpreter and proves
+unrestricted successful reflection for the repaired machine.
+
+```text
+fStepFSound :
+  Id FStepResult (fStepF config) (fs-step events next) →
+  FStep config events next
+
+fComputedStepsToSteps :
+  FComputedSteps before events after → FSteps before events after
+```
+
+The raw repairs add function-body/arrow guards at copy and let-value
+boundaries, require matching let-body restoration tails, and require singleton
+base-binding/context shapes at apply-return. Lambda creation and direct
+application remain unrestricted so raw ill-typed lambda-body execution is
+preserved.
 
 ## ProgramCorrect
 
