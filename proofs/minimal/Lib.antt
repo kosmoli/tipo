@@ -25190,3 +25190,41 @@ m241If1024Done :
 unfolding fIfKonts fRunCount fIfKontRun m241OddCount
 m241If1024Done =
   fRunFCompleteRecorded (fIfKontRecorded m241N511) f-terminal-done m241Below1023
+
+-- M2.42 done-run adequacy probes.
+m242UnitCurrent :
+  Id FConfig (fRunCurrent m241UnitRecord) m241UnitFinal
+unfolding fRunCurrent
+m242UnitCurrent = Prim.refl
+
+m242UnitDoneEval :
+  FEval nil nil f-unit bInitial (fRunEvents m241UnitRecord) nil fv-unit bInitial
+m242UnitDoneEval =
+  fConfigExecRunFDoneEval m233UnitConfigExec m241UnitTwoDone m242UnitCurrent
+
+m242UnitRelDoneEval :
+  FEval nil nil f-unit bInitial (fRunEvents m241UnitRecord) nil fv-unit bInitial
+m242UnitRelDoneEval =
+  fConfigExecRunFDoneRelEval m233UnitConfigExec
+    (fRunFSound m241UnitTwoDone) m242UnitCurrent
+
+m242LetDropCurrent :
+  Id FConfig (fRunCurrent m241LetDropRecord) m241LetDropFinal
+unfolding fRunCurrent
+m242LetDropCurrent = Prim.refl
+
+m242LetDropDoneEval :
+  FEval nil nil m230LetDrop bInitial (fRunEvents m241LetDropRecord) nil fv-unit btState2
+m242LetDropDoneEval =
+  fConfigExecRunFDoneEval m233LetDropConfigExec m241LetDropSixDone m242LetDropCurrent
+
+m242UnitWrongEndpoint :
+  Id FConfig (fRunCurrent m241UnitRecord) (fc-done nil nil (fv-int 42) bInitial nil) → ⊥
+unfolding fRunCurrent fConfigValue
+m242UnitWrongEndpoint endpointEq =
+  elim (fIdCong {f = fConfigValue} endpointEq) [ ]
+
+m242UnitLimitNotDone :
+  Id FRunResult (fRunF (suc zero) m241UnitInitial) (fr-done m241UnitRecord) → ⊥
+unfolding fRunF fRunStepCont fRunPrepend fStepF
+m242UnitLimitNotDone doneEq = elim doneEq [ ]
