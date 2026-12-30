@@ -20939,6 +20939,118 @@ fStepFNotStuckOfProgress progress notTerminal stuck =
   let terminal = fStepFStuckTerminalOfProgress progress stuck in
   elim (notTerminal terminal) [ ]
 
+-- M2.41 total fuel-indexed run recorder.
+data FRunRecord : Type 0 where
+  fr-init : FConfig → FRunRecord
+  fr-cons : FConfig → List BEvent → FConfig → FRunRecord → FRunRecord
+
+fRunInitial : FRunRecord → FConfig
+fRunInitial (fr-init config) = config
+fRunInitial (fr-cons before events mid rest) = before
+
+fRunCurrent : FRunRecord → FConfig
+fRunCurrent (fr-init config) = config
+fRunCurrent (fr-cons before events mid rest) = fRunCurrent rest
+
+fRunCount : FRunRecord → Nat
+fRunCount (fr-init config) = zero
+fRunCount (fr-cons before events mid rest) = suc (fRunCount rest)
+
+fRunConfigs : FRunRecord → List FConfig
+fRunConfigs (fr-init config) = cons config nil
+fRunConfigs (fr-cons before events mid rest) = cons before (fRunConfigs rest)
+
+fRunStepEvents : FRunRecord → List (List BEvent)
+fRunStepEvents (fr-init config) = nil
+fRunStepEvents (fr-cons before events mid rest) = cons events (fRunStepEvents rest)
+
+fRunEvents : FRunRecord → List BEvent
+fRunEvents (fr-init config) = nil
+fRunEvents (fr-cons before events mid rest) = append BEvent events (fRunEvents rest)
+
+data FComputedRecordedSteps : FConfig → FConfig → FRunRecord → Type 0 where
+  fcrs-nil : {config : FConfig} →
+    FComputedRecordedSteps config config (fr-init config)
+  fcrs-cons : {before mid final : FConfig} {events : List BEvent} {tail : FRunRecord} →
+    Id FStepResult (fStepF before) (fs-step events mid) →
+    FComputedRecordedSteps mid final tail →
+    FComputedRecordedSteps before final (fr-cons before events mid tail)
+
+data FRunResult : Type 0 where
+  fr-done : FRunRecord → FRunResult
+  fr-stuck : FRunRecord → FRunResult
+  fr-limit : FRunRecord → FRunResult
+
+fRunStepCont : FConfig → FStepResult →
+  (List BEvent → FConfig → FRunResult) → FRunResult
+fRunStepCont config (fs-step events next) nextStep = nextStep events next
+fRunStepCont config fs-stuck nextStep = fr-stuck (fr-init config)
+
+fRunPrepend : FConfig → List BEvent → FConfig → FRunResult → FRunResult
+fRunPrepend before events mid (fr-done rest) = fr-done (fr-cons before events mid rest)
+fRunPrepend before events mid (fr-stuck rest) = fr-stuck (fr-cons before events mid rest)
+fRunPrepend before events mid (fr-limit rest) = fr-limit (fr-cons before events mid rest)
+
+fRunF : Nat → FConfig → FRunResult
+fRunF zero config = fr-limit (fr-init config)
+fRunF (suc fuel) (fc-done bindings ctx value state nil) =
+  fr-done (fr-init (fc-done bindings ctx value state nil))
+fRunF (suc fuel) config =
+  fRunStepCont config (fStepF config)
+    (λ events next. fRunPrepend config events next (fRunF fuel next))
+
+data FRunFRel : Nat → FConfig → FRunResult → Type 0 where
+  frf-done : {fuel : Nat} {config final : FConfig} {run : FRunRecord} →
+    FComputedRecordedSteps config final run →
+    FTerminal final → Below (fRunCount run) fuel →
+    FRunFRel fuel config (fr-done run)
+  frf-stuck : {fuel : Nat} {config bad : FConfig} {run : FRunRecord} →
+    FComputedRecordedSteps config bad run →
+    Below (fRunCount run) fuel →
+    (FTerminal bad → ⊥) → FStepFails bad →
+    FRunFRel fuel config (fr-stuck run)
+  frf-limit : {fuel : Nat} {config final : FConfig} {run : FRunRecord} →
+    FComputedRecordedSteps config final run →
+    Id Nat (fRunCount run) fuel →
+    FRunFRel fuel config (fr-limit run)
+
+fComputedRecordedStepsToSteps :
+  {config final : FConfig} {run : FRunRecord} →
+  FComputedRecordedSteps config final run →
+  FSteps config (fRunEvents run) final
+unfolding fRunEvents
+fComputedRecordedStepsToSteps fcrs-nil = f-steps-nil
+fComputedRecordedStepsToSteps (fcrs-cons step rest) =
+  f-steps-cons (fStepFSound step) (fComputedRecordedStepsToSteps rest)
+
+fRunInitialRecorded :
+  {config final : FConfig} {run : FRunRecord} →
+  FComputedRecordedSteps config final run → Id FConfig (fRunInitial run) config
+unfolding fRunInitial
+fRunInitialRecorded fcrs-nil = Prim.refl
+fRunInitialRecorded (fcrs-cons step rest) = Prim.refl
+
+fRunCurrentRecorded :
+  {config final : FConfig} {run : FRunRecord} →
+  FComputedRecordedSteps config final run → Id FConfig (fRunCurrent run) final
+unfolding fRunCurrent
+fRunCurrentRecorded fcrs-nil = Prim.refl
+fRunCurrentRecorded (fcrs-cons step rest) = fRunCurrentRecorded rest
+
+fRunResultEvents : FRunResult → List BEvent
+fRunResultEvents (fr-done run) = fRunEvents run
+fRunResultEvents (fr-stuck run) = fRunEvents run
+fRunResultEvents (fr-limit run) = fRunEvents run
+
+fRunPrependEvents :
+  {before mid : FConfig} {events : List BEvent} {result : FRunResult} →
+  Id (List BEvent) (fRunResultEvents (fRunPrepend before events mid result))
+    (append BEvent events (fRunResultEvents result))
+unfolding fRunPrepend fRunResultEvents fRunEvents
+fRunPrependEvents {result = fr-done rest} = Prim.refl
+fRunPrependEvents {result = fr-stuck rest} = Prim.refl
+fRunPrependEvents {result = fr-limit rest} = Prim.refl
+
 fStepDeterministic :
   {before after after' : FConfig} {events events' : List BEvent} →
   FStep before events after → FStep before events' after' →
@@ -24605,14 +24717,15 @@ m241PrefixedStuckThreeLimit :
   Id FRunResult (fRunF (suc (suc (suc zero))) m241PrefixedStuckInitial)
     (fr-limit m241PrefixedStuckRecord)
 unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fLetReturnF fLetBindingF
-  fValueSlotF fRunCount
+  fValueSlotF fRunCount fStepBoolCase tDuplicateAllocB tOrB memB fStepOptionBind
 m241PrefixedStuckThreeLimit = Prim.refl
 
 m241PrefixedStuckFourStuck :
   Id FRunResult (fRunF (suc (suc (suc (suc zero)))) m241PrefixedStuckInitial)
     (fr-stuck m241PrefixedStuckRecord)
 unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fLetReturnF fLetBindingF
-  fValueSlotF fVarF fSlotAt fStepOptionBind fRunCount
+  fValueSlotF fVarF fSlotAt fStepOptionBind fRunCount fStepBoolCase tDuplicateAllocB
+  tOrB memB
 m241PrefixedStuckFourStuck = Prim.refl
 
 abbrev m241LetDropInitial : FConfig
@@ -24650,14 +24763,18 @@ m241LetDropFiveLimit :
   Id FRunResult (fRunF (suc (suc (suc (suc (suc zero))))) m241LetDropInitial)
     (fr-limit m241LetDropRecord)
 unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fLetReturnF fLetBindingF
-  fValueSlotF fLetBodyCtxF fCleanLegalB fCleanEvents fCleanFinal fRunCount
+  fValueSlotF fLetBodyCtxF fCleanLegalB fCleanEvents fCleanFinal fRunCount fStepBoolCase
+  tDuplicateAllocB tOrB memB fStepOptionBind tAndB fBindingsEqB fListEqB fSlotsEqB
+  tBBoolElim fSameHandleB tLiveB memBCons eqDec tNotB tNoActiveLoanB
 m241LetDropFiveLimit = Prim.refl
 
 m241LetDropSixDone :
   Id FRunResult (fRunF (suc (suc (suc (suc (suc (suc zero)))))) m241LetDropInitial)
     (fr-done m241LetDropRecord)
 unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fLetReturnF fLetBindingF
-  fValueSlotF fLetBodyCtxF fCleanLegalB fCleanEvents fCleanFinal fRunCount
+  fValueSlotF fLetBodyCtxF fCleanLegalB fCleanEvents fCleanFinal fRunCount fStepBoolCase
+  tDuplicateAllocB tOrB memB fStepOptionBind tAndB fBindingsEqB fListEqB fSlotsEqB
+  tBBoolElim fSameHandleB tLiveB memBCons eqDec tNotB tNoActiveLoanB
 m241LetDropSixDone = Prim.refl
 
 m241LetDropEvents :
