@@ -18735,6 +18735,45 @@ fStepsPreserveConfigExecHasType :
 fStepsPreserveConfigExecHasType typed steps =
   fConfigExecHasType (fStepsPreserveConfigExec typed steps)
 
+fStepFConfigExecPreserve :
+  {before after : FConfig} {events : List BEvent} {out : FType} →
+  FConfigExec before out →
+  Id FStepResult (fStepF before) (fs-step events after) →
+  FConfigExec after out
+fStepFConfigExecPreserve typed computed =
+  fStepPreservesConfigExec typed (fStepFSound computed typed)
+
+data FComputedSteps : FConfig → List BEvent → FConfig → Type 0 where
+  fcsteps-nil : {config : FConfig} → FComputedSteps config nil config
+  fcsteps-cons : {before mid after : FConfig} {first second : List BEvent} →
+    Id FStepResult (fStepF before) (fs-step first mid) →
+    FComputedSteps mid second after →
+    FComputedSteps before (append BEvent first second) after
+
+fStepsComputed :
+  {before after : FConfig} {events : List BEvent} →
+  FSteps before events after → FComputedSteps before events after
+fStepsComputed f-steps-nil = fcsteps-nil
+fStepsComputed (f-steps-cons step rest) =
+  fcsteps-cons (fStepFComplete step) (fStepsComputed rest)
+
+fComputedStepsToStepsExec :
+  {before after : FConfig} {events : List BEvent} {out : FType} →
+  FConfigExec before out → FComputedSteps before events after →
+  FSteps before events after
+fComputedStepsToStepsExec typed fcsteps-nil = f-steps-nil
+fComputedStepsToStepsExec typed (fcsteps-cons computed rest) =
+  f-steps-cons (fStepFSound computed typed)
+    (fComputedStepsToStepsExec (fStepFConfigExecPreserve typed computed) rest)
+
+fComputedStepsPreserveConfigExec :
+  {before after : FConfig} {events : List BEvent} {out : FType} →
+  FConfigExec before out → FComputedSteps before events after →
+  FConfigExec after out
+fComputedStepsPreserveConfigExec typed fcsteps-nil = typed
+fComputedStepsPreserveConfigExec typed (fcsteps-cons computed rest) =
+  fComputedStepsPreserveConfigExec (fStepFConfigExecPreserve typed computed) rest
+
 fStepPreservesConfigHasTypeReadyB :
   {before after : FConfig} {events : List BEvent} {out : FType} →
   (flag : BBool) → (step : FStep before events after) →
@@ -18848,6 +18887,21 @@ fConfigExecProgress (fcx-done (fke-apply-return input live clean tail)) =
   f-progress-step (f-step-apply-return {res = ft-unit} {body = f-unit}
     {binding = fbind-unit} cleanResult.clean)
 
+fStepFConfigExecStuckTerminal :
+  {config : FConfig} {out : FType} →
+  FConfigExec config out → Id FStepResult (fStepF config) fs-stuck →
+  FTerminal config
+fStepFConfigExecStuckTerminal typed stuck =
+  fStepFStuckTerminalOfProgress (fConfigExecProgress typed) stuck
+
+fStepFConfigExecNotStuck :
+  {config : FConfig} {out : FType} →
+  FConfigExec config out → (FTerminal config → ⊥) →
+  Id FStepResult (fStepF config) fs-stuck → ⊥
+fStepFConfigExecNotStuck typed notTerminal stuck =
+  let terminal = fStepFConfigExecStuckTerminal typed stuck in
+  elim (notTerminal terminal) [ ]
+
 fStepsTerminalDeterministic :
   {config final final' : FConfig} {events events' : List BEvent} →
   FSteps config events final → FSteps config events' final' →
@@ -18934,6 +18988,17 @@ fConfigExecStepsEval (fcx-eval input evaluated remaining) steps =
     (fEvalSteps canonical) steps f-terminal-done f-terminal-done in
   let doneEq = fDoneConfigInj aligned.1 in
   fEvalOutputRespect aligned.0 doneEq.0 doneEq.1 doneEq.2 canonical
+
+fConfigExecComputedStepsEval :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
+    {state final : BState} {events : List BEvent} {value : FValue}
+    {ty : FType} →
+  FConfigExec (fc-eval bindings ctx expr state nil) ty →
+  FComputedSteps (fc-eval bindings ctx expr state nil) events
+    (fc-done bindings ctx' value final nil) →
+  FEval bindings ctx expr state events ctx' value final
+fConfigExecComputedStepsEval typed computed =
+  fConfigExecStepsEval typed (fComputedStepsToStepsExec typed computed)
 
 fApplyResultSound :
   {funcType found ty : FType} →
