@@ -17058,35 +17058,23 @@ fSlotValueUnique {first = first} {second = second} firstProof secondProof =
     (fIdSubst {P = λ option. Id (TOption FValue) (to-some first) option}
       (fSlotValueFComplete secondProof) (idSym (fSlotValueFComplete firstProof)))
 
+fFunctionSlotF : FType → FType → FExpr → TOption FSlot
+fFunctionSlotF arg res body =
+  tOptionBind (fInfer nil (f-lambda arg res body))
+    (λ found. tBBoolElim (fTypeEqB found (ft-arrow arg res))
+      (to-some (fs-function arg res body)) to-none)
+
 fValueSlotF : FValue → FBinding → TOption FSlot
 fValueSlotF fv-unit fbind-unit = to-some fs-unit
 fValueSlotF (fv-bool value) fbind-bool = to-some (fs-bool value)
 fValueSlotF (fv-int value) fbind-int = to-some (fs-int value)
 fValueSlotF (fv-handle id) fbind-owned = to-some (fs-owned id)
 fValueSlotF (fv-function arg res body) (fbind-function arg2 res2) =
-  to-some (fs-function arg res body)
+  tBBoolElim
+    (tAndB (fTypeEqB arg arg2) (fTypeEqB res res2))
+    (tOptionBind (fFunctionSlotF arg res body) (λ slot. to-some slot))
+    to-none
 fValueSlotF value binding = to-none
-
-fValueSlotFComplete :
-  {value : FValue} {binding : FBinding} {slot : FSlot} →
-  FValueSlot value binding slot →
-  Id (TOption FSlot) (fValueSlotF value binding) (to-some slot)
-unfolding fValueSlotF
-fValueSlotFComplete {value = fv-unit} fvs-unit = Prim.refl
-fValueSlotFComplete {value = fv-bool value} fvs-bool = Prim.refl
-fValueSlotFComplete {value = fv-int value} fvs-int = Prim.refl
-fValueSlotFComplete {value = fv-handle id} fvs-handle = Prim.refl
-fValueSlotFComplete {value = fv-function arg res body}
-  (fvs-function baseArg baseRes bodyTyped) = Prim.refl
-
-fValueSlotUnique :
-  {value : FValue} {binding : FBinding} {first second : FSlot} →
-  FValueSlot value binding first → FValueSlot value binding second →
-  Id FSlot first second
-fValueSlotUnique {first = first} {second = second} firstProof secondProof =
-  toSomeInj {first = first} {second = second}
-    (fIdSubst {P = λ option. Id (TOption FSlot) (to-some first) option}
-      (fValueSlotFComplete secondProof) (idSym (fValueSlotFComplete firstProof)))
 
 fOwnedInj :
   {first second : Nat} → Id FSlot (fs-owned first) (fs-owned second) → Id Nat first second
@@ -17718,6 +17706,284 @@ data FStepResult : Type 0 where
   fs-step : List BEvent → FConfig → FStepResult
   fs-stuck : FStepResult
 
+fApplyResultSound :
+  {funcType found ty : FType} →
+  Id (TOption FType) (fApplyResult funcType found) (to-some ty) →
+  (arg res : FType) × Id FType funcType (ft-arrow arg res) ×
+    Id FType found arg × Id FType ty res
+unfolding fApplyResult
+fApplyResultSound {funcType = ft-arrow arg res} {found} {ty} h =
+  let trueParts = fBBoolCaseNoneInvTrue h in
+  (arg, res, Prim.refl, fTypeEqBTrue trueParts.0, idSym (toSomeInj trueParts.1))
+fApplyResultSound {funcType = ft-unit} h = elim h [ ]
+fApplyResultSound {funcType = ft-bool} h = elim h [ ]
+fApplyResultSound {funcType = ft-int} h = elim h [ ]
+fApplyResultSound {funcType = ft-handle} h = elim h [ ]
+
+fOptionBindSomeInv :
+  {A : Type 0} {option : TOption A} {next : A → TOption FType} {ty : FType} →
+  Id (TOption FType) (tOptionBind option next) (to-some ty) →
+  (value : A) × Id (TOption A) option (to-some value) ×
+    Id (TOption FType) (next value) (to-some ty)
+unfolding tOptionBind
+fOptionBindSomeInv {option = to-none} h = elim h [ ]
+fOptionBindSomeInv {option = to-some value} h = (value, Prim.refl, h)
+
+fBBoolCaseInvElim :
+  {C : Type 0} {condition : BBool} {onTrue onFalse : TOption FType} {ty : FType} →
+  Id (TOption FType) (tBBoolElim condition onTrue onFalse) (to-some ty) →
+  (Id BBool condition b-true → Id (TOption FType) onTrue (to-some ty) → C) →
+  (Id BBool condition b-false → Id (TOption FType) onFalse (to-some ty) → C) → C
+unfolding tBBoolElim
+fBBoolCaseInvElim {condition = b-true} h onTrue onFalse = onTrue Prim.refl h
+fBBoolCaseInvElim {condition = b-false} h onTrue onFalse = onFalse Prim.refl h
+
+fOptionNextRespect :
+  {A : Type 0} (next : A → TOption FType) {first second : A} →
+  Id A first second → Id (TOption FType) (next first) (next second)
+fOptionNextRespect next Prim.refl = Prim.refl
+
+fOptionBindSomeRespect :
+  {A : Type 0} {option : TOption A} {next : A → TOption FType}
+  {value : A} {ty : FType} →
+  Id (TOption A) option (to-some value) →
+  Id (TOption FType) (next value) (to-some ty) →
+  Id (TOption FType) (tOptionBind option next) (to-some ty)
+unfolding tOptionBind
+fOptionBindSomeRespect {option = to-none} h resultEq = elim h [ ]
+fOptionBindSomeRespect {option = to-some item} {next = next} {value = value} {ty = ty}
+  h resultEq = idTrans (fOptionNextRespect next (toSomeInj h)) resultEq
+
+fBBoolCaseRespect :
+  {condition condition' : BBool}
+  {onTrue onTrue' onFalse onFalse' : TOption FType} →
+  Id BBool condition condition' →
+  Id (TOption FType) onTrue onTrue' →
+  Id (TOption FType) onFalse onFalse' →
+  Id (TOption FType) (tBBoolElim condition onTrue onFalse)
+    (tBBoolElim condition' onTrue' onFalse')
+fBBoolCaseRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+fInferSound :
+  {ctx : List FBinding} {expr : FExpr} {ty : FType} →
+  Id (TOption FType) (fInfer ctx expr) (to-some ty) → FHasType ctx expr ty
+unfolding fInfer tOptionBind tBBoolElim fOptionBindSomeInv fApplyArgumentUseBSound fApplyResultSound
+fInferSound {ctx} {expr = f-unit} {ty} h = fHasTypeRespect (toSomeInj h) fth-unit
+fInferSound {ctx} {expr = f-bool value} {ty} h = fHasTypeRespect (toSomeInj h) fth-bool
+fInferSound {ctx} {expr = f-int value} {ty} h = fHasTypeRespect (toSomeInj h) fth-int
+fInferSound {ctx} {expr = f-new} {ty} h = fHasTypeRespect (toSomeInj h) fth-new
+fInferSound {ctx} {expr = f-var index} {ty} h =
+  let bindingInv = fOptionBindSomeInv h in
+  let at = fBindingAtSound bindingInv.1 in
+  fBBoolCaseInvElim bindingInv.2
+    (λ readableEq typeEq.
+      fHasTypeRespect (toSomeInj typeEq) (fth-var at (fReadableBSound readableEq)))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-let valueTy value body} {ty} h =
+  let valueInv = fOptionBindSomeInv h in
+  let valueTyped = fInferSound valueInv.1 in
+  fBBoolCaseInvElim valueInv.2
+    (λ typeEq letNext.
+      let bindingInv = fOptionBindSomeInv letNext in
+      fth-let (fHasTypeRespect (fTypeEqBTrue typeEq) valueTyped)
+        (fLetBindingFSound bindingInv.1)
+        (fInferSound {ctx = cons bindingInv.0 ctx} {expr = body} {ty = ty}
+          bindingInv.2))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-if cond thenExpr elseExpr} {ty} h =
+  let condInv = fOptionBindSomeInv h in
+  let condTyped = fInferSound condInv.1 in
+  fBBoolCaseInvElim condInv.2
+    (λ condEq thenNext.
+      let condTypedBool = fHasTypeRespect (fTypeEqBTrue condEq) condTyped in
+      let thenInv = fOptionBindSomeInv thenNext in
+      let thenTyped = fInferSound thenInv.1 in
+      let elseInv = fOptionBindSomeInv thenInv.2 in
+      let elseTyped = fInferSound elseInv.1 in
+      fBBoolCaseInvElim elseInv.2
+        (λ branchesEq typeEq.
+          fHasTypeRespect (toSomeInj typeEq)
+            (fth-if condTypedBool thenTyped
+              (fHasTypeRespect (idSym (fTypeEqBTrue branchesEq)) elseTyped)))
+        (λ falseEq noneEq. elim noneEq [ ]))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-move index} {ty} h =
+  let bindingInv = fOptionBindSomeInv h in
+  let at = fBindingAtSound bindingInv.1 in
+  fBBoolCaseInvElim bindingInv.2
+    (λ ownedEq typeEq.
+      fHasTypeRespect (toSomeInj typeEq)
+        (fth-move (tAtRespect (fOwnedBSound ownedEq) at)))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-delete index} {ty} h =
+  let bindingInv = fOptionBindSomeInv h in
+  let at = fBindingAtSound bindingInv.1 in
+  fBBoolCaseInvElim bindingInv.2
+    (λ ownedEq typeEq.
+      fHasTypeRespect (toSomeInj typeEq)
+        (fth-delete (tAtRespect (fOwnedBSound ownedEq) at)))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-lambda arg res body} {ty} h =
+  fBBoolCaseInvElim h
+    (λ baseEq lambdaNext.
+      let baseParts = tAndBTrue baseEq in
+      let baseArg = fBaseTypeBSound baseParts.0 in
+      let baseRes = fBaseTypeBSound baseParts.1 in
+      let bindingInv = fOptionBindSomeInv lambdaNext in
+      let bodyInv = fOptionBindSomeInv bindingInv.2 in
+      let baseBindingParts = fBaseBindingFSound bindingInv.1 in
+      let bodyTyped = fHasTypeCtxRespect
+        (fIdCong2 {f = cons} baseBindingParts.1 Prim.refl)
+        (fInferSound bodyInv.1) in
+      fBBoolCaseInvElim bodyInv.2
+        (λ resultEq typeEq.
+          fHasTypeRespect (toSomeInj typeEq)
+            (fth-lambda baseBindingParts.0 baseRes
+              (fHasTypeRespect (fTypeEqBTrue resultEq) bodyTyped)))
+        (λ falseEq noneEq. elim noneEq [ ]))
+    (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-apply func argument} {ty} h =
+  let funcInv = fOptionBindSomeInv h in
+  let funcTyped = fInferSound {ctx = ctx} {expr = func} {ty = funcInv.0} funcInv.1 in
+  let argInv = fOptionBindSomeInv funcInv.2 in
+  let argTyped = fInferSound {ctx = ctx} {expr = argument} {ty = argInv.0} argInv.1 in
+  fBBoolCaseInvElim argInv.2
+    (λ useEq resultNext.
+      let useParts = fApplyArgumentUseBSound {funcType = funcInv.0} useEq in
+      let applyParts = fApplyResultSound
+        {funcType = funcInv.0} {found = argInv.0} {ty = ty} resultNext in
+      let funcEq = applyParts.2 in
+      let foundEq = applyParts.3 in
+      let tyEq = applyParts.4 in
+      let arrowEq = fArrowInj (idTrans (idSym useParts.2) applyParts.2) in
+      let argumentUse = fArgumentUseRespect arrowEq.0 useParts.3 in
+      fHasTypeRespect (idSym tyEq)
+        (fth-apply
+          (fHasTypeRespect funcEq funcTyped)
+          (fHasTypeRespect foundEq argTyped)
+          argumentUse))
+    (λ falseEq noneEq. elim noneEq [ ])
+
+fInferComplete :
+  {ctx : List FBinding} {expr : FExpr} {ty : FType} →
+  FHasType ctx expr ty → Id (TOption FType) (fInfer ctx expr) (to-some ty)
+unfolding fInfer tOptionBind tBBoolElim tAndB fApplyResult
+fInferComplete fth-unit = Prim.refl
+fInferComplete fth-bool = Prim.refl
+fInferComplete fth-int = Prim.refl
+fInferComplete fth-new = Prim.refl
+fInferComplete (fth-var at readable) =
+  fOptionBindSomeRespect (fBindingAtComplete at)
+    (fBBoolCaseRespect (fReadableBComplete readable) Prim.refl Prim.refl)
+fInferComplete (fth-let valueTyped letBinding bodyTyped) =
+  fOptionBindSomeRespect (fInferComplete valueTyped)
+    (fBBoolCaseRespect fTypeEqBRefl
+      (fOptionBindSomeRespect (fLetBindingFComplete letBinding)
+        (fInferComplete bodyTyped))
+      Prim.refl)
+fInferComplete (fth-if condTyped thenTyped elseTyped) =
+  fOptionBindSomeRespect (fInferComplete condTyped)
+    (fBBoolCaseRespect fTypeEqBRefl
+      (fOptionBindSomeRespect (fInferComplete thenTyped)
+        (fOptionBindSomeRespect (fInferComplete elseTyped)
+          (fBBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl)))
+      Prim.refl)
+fInferComplete (fth-move at) =
+  fOptionBindSomeRespect (fBindingAtComplete at)
+    (fBBoolCaseRespect fOwnedBComplete Prim.refl Prim.refl)
+fInferComplete (fth-delete at) =
+  fOptionBindSomeRespect (fBindingAtComplete at)
+    (fBBoolCaseRespect fOwnedBComplete Prim.refl Prim.refl)
+fInferComplete (fth-lambda baseArg baseRes bodyTyped) =
+  fBBoolCaseRespect
+    (tAndBRespect (fBaseTypeBComplete baseArg) (fBaseTypeBComplete baseRes))
+    (fOptionBindSomeRespect (fBaseBindingFComplete baseArg)
+      (fOptionBindSomeRespect (fInferComplete bodyTyped)
+        (fBBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl)))
+    Prim.refl
+fInferComplete (fth-apply funcTyped argumentTyped argumentUse) =
+  let funcEq = fInferComplete funcTyped in
+  let argumentEq = fInferComplete argumentTyped in
+  fOptionBindSomeRespect funcEq
+    (fOptionBindSomeRespect argumentEq
+      (fBBoolCaseRespect (fApplyArgumentUseBComplete argumentUse)
+        (fBBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl)
+        Prim.refl))
+
+fOptionNextRespectC :
+  {A C : Type 0} → (next : A → TOption C) → {first second : A} →
+  Id A first second → Id (TOption C) (next first) (next second)
+fOptionNextRespectC next Prim.refl = Prim.refl
+
+fOptionBindSomeRespectC :
+  {A C : Type 0} {option : TOption A} {next : A → TOption C}
+    {value : A} {result : C} →
+  Id (TOption A) option (to-some value) →
+  Id (TOption C) (next value) (to-some result) →
+  Id (TOption C) (tOptionBind option next) (to-some result)
+unfolding tOptionBind
+fOptionBindSomeRespectC {option = to-none} h resultEq = elim h [ ]
+fOptionBindSomeRespectC {option = to-some item} {next = next}
+  {value = value} {result = result} h resultEq =
+  idTrans (fOptionNextRespectC next (toSomeInj h)) resultEq
+
+fOptionBoolCaseRespect :
+  {C : Type 0} {condition condition' : BBool}
+    {onTrue onTrue' onFalse onFalse' : TOption C} →
+  Id BBool condition condition' →
+  Id (TOption C) onTrue onTrue' →
+  Id (TOption C) onFalse onFalse' →
+  Id (TOption C) (tBBoolElim condition onTrue onFalse)
+    (tBBoolElim condition' onTrue' onFalse')
+fOptionBoolCaseRespect Prim.refl Prim.refl Prim.refl = Prim.refl
+
+fOptionBoolCaseInvElim :
+  {C D : Type 0} {condition : BBool} {onTrue onFalse : TOption C}
+    {result : C} →
+  Id (TOption C) (tBBoolElim condition onTrue onFalse) (to-some result) →
+  (Id BBool condition b-true → Id (TOption C) onTrue (to-some result) → D) →
+  (Id BBool condition b-false → Id (TOption C) onFalse (to-some result) → D) → D
+unfolding tBBoolElim
+fOptionBoolCaseInvElim {condition = b-true} h onTrue onFalse = onTrue Prim.refl h
+fOptionBoolCaseInvElim {condition = b-false} h onTrue onFalse = onFalse Prim.refl h
+
+fFunctionSlotFComplete :
+  {arg res : FType} {body : FExpr} →
+  (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
+  FHasType (cons (fBaseBinding baseArg) nil) body res →
+  Id (TOption FSlot) (fFunctionSlotF arg res body)
+    (to-some (fs-function arg res body))
+unfolding fFunctionSlotF tBBoolElim
+fFunctionSlotFComplete baseArg baseRes bodyTyped =
+  fOptionBindSomeRespectC (fInferComplete (fth-lambda baseArg baseRes bodyTyped))
+    (fOptionBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl)
+
+fValueSlotFComplete :
+  {value : FValue} {binding : FBinding} {slot : FSlot} →
+  FValueSlot value binding slot →
+  Id (TOption FSlot) (fValueSlotF value binding) (to-some slot)
+unfolding fValueSlotF tBBoolElim tAndB
+fValueSlotFComplete {value = fv-unit} fvs-unit = Prim.refl
+fValueSlotFComplete {value = fv-bool value} fvs-bool = Prim.refl
+fValueSlotFComplete {value = fv-int value} fvs-int = Prim.refl
+fValueSlotFComplete {value = fv-handle id} fvs-handle = Prim.refl
+fValueSlotFComplete {value = fv-function arg res body}
+  (fvs-function baseArg baseRes bodyTyped) =
+  fOptionBoolCaseRespect
+    (tAndBRespect fTypeEqBRefl fTypeEqBRefl)
+    (fOptionBindSomeRespectC
+      (fFunctionSlotFComplete baseArg baseRes bodyTyped) Prim.refl)
+    Prim.refl
+
+fValueSlotUnique :
+  {value : FValue} {binding : FBinding} {first second : FSlot} →
+  FValueSlot value binding first → FValueSlot value binding second →
+  Id FSlot first second
+fValueSlotUnique {first = first} {second = second} firstProof secondProof =
+  toSomeInj
+    (fIdSubst {P = λ option. Id (TOption FSlot) (to-some first) option}
+      (fValueSlotFComplete secondProof) (idSym (fValueSlotFComplete firstProof)))
+
 fStepBoolCase : BBool → FStepResult → FStepResult → FStepResult
 fStepBoolCase b-true onTrue onFalse = onTrue
 fStepBoolCase b-false onTrue onFalse = onFalse
@@ -17800,7 +18066,9 @@ fVarSlotF bindings index fs-unit ctx state kont = fs-step nil (fc-done bindings 
 fVarSlotF bindings index (fs-bool value) ctx state kont = fs-step nil (fc-done bindings ctx (fv-bool value) state kont)
 fVarSlotF bindings index (fs-int value) ctx state kont = fs-step nil (fc-done bindings ctx (fv-int value) state kont)
 fVarSlotF bindings index (fs-function arg res body) ctx state kont =
-  fs-step nil (fc-done bindings ctx (fv-function arg res body) state kont)
+  fStepOptionBind (fFunctionSlotF arg res body)
+    (λ ignored. fs-step nil
+      (fc-done bindings ctx (fv-function arg res body) state kont))
 fVarSlotF bindings index (fs-owned id) ctx state kont =
   fStepBoolCase (tLiveB id state)
     (fs-step nil
@@ -17824,7 +18092,8 @@ fVarCopySlotFComplete fcopy-unit fsv-unit = Prim.refl
 fVarCopySlotFComplete fcopy-bool fsv-bool = Prim.refl
 fVarCopySlotFComplete fcopy-int fsv-int = Prim.refl
 fVarCopySlotFComplete fcopy-function (fsv-function baseArg baseRes bodyTyped) =
-  Prim.refl
+  fStepOptionBindSomeRespect
+    (fFunctionSlotFComplete baseArg baseRes bodyTyped) Prim.refl
 
 fVarCopyFComplete :
   {bindings : List FBinding} {ctx : List FSlot} {index : Nat} {slot : FSlot} {value : FValue}
@@ -17964,28 +18233,265 @@ fLetReturnFComplete letBinding valueSlot =
   fStepOptionBindSomeRespect (fLetBindingFComplete letBinding)
     (fStepOptionBindSomeRespect (fValueSlotFComplete valueSlot) Prim.refl)
 
+fExprEqB : FExpr → FExpr → BBool
+fExprEqB f-unit f-unit = b-true
+fExprEqB (f-bool first) (f-bool second) = tBoolEqB first second
+fExprEqB (f-int first) (f-int second) = tNatEqB first second
+fExprEqB f-new f-new = b-true
+fExprEqB (f-var first) (f-var second) = tNatEqB first second
+fExprEqB (f-let ty1 value1 body1) (f-let ty2 value2 body2) =
+  tAndB (fTypeEqB ty1 ty2) (tAndB (fExprEqB value1 value2) (fExprEqB body1 body2))
+fExprEqB (f-if cond1 then1 else1) (f-if cond2 then2 else2) =
+  tAndB (fExprEqB cond1 cond2) (tAndB (fExprEqB then1 then2) (fExprEqB else1 else2))
+fExprEqB (f-move first) (f-move second) = tNatEqB first second
+fExprEqB (f-delete first) (f-delete second) = tNatEqB first second
+fExprEqB (f-lambda arg1 res1 body1) (f-lambda arg2 res2 body2) =
+  tAndB (fTypeEqB arg1 arg2)
+    (tAndB (fTypeEqB res1 res2) (fExprEqB body1 body2))
+fExprEqB (f-apply func1 arg1) (f-apply func2 arg2) =
+  tAndB (fExprEqB func1 func2) (fExprEqB arg1 arg2)
+fExprEqB first second = b-false
+
+fExprEqBSound :
+  {first second : FExpr} → Id BBool (fExprEqB first second) b-true →
+  Id FExpr first second
+unfolding fExprEqB
+fExprEqBSound {first = f-unit} {second = f-unit} h = Prim.refl
+fExprEqBSound {first = f-bool first} {second = f-bool second} h =
+  fIdCong {f = f-bool} (tBoolEqBTrueId h)
+fExprEqBSound {first = f-int first} {second = f-int second} h =
+  fIdCong {f = f-int} (tNatEqBTrueId h)
+fExprEqBSound {first = f-new} {second = f-new} h = Prim.refl
+fExprEqBSound {first = f-var first} {second = f-var second} h =
+  fIdCong {f = f-var} (tNatEqBTrueId h)
+fExprEqBSound {first = f-let ty1 value1 body1} {second = f-let ty2 value2 body2} h =
+  let parts = tAndBTrue h in
+  let valueParts = tAndBTrue parts.1 in
+  idTrans (fIdCong {f = λ value. f-let ty1 value body1} (fExprEqBSound valueParts.0))
+    (idTrans (fIdCong {f = λ body. f-let ty1 value2 body} (fExprEqBSound valueParts.1))
+      (fIdCong {f = λ ty. f-let ty value2 body2} (fTypeEqBTrue parts.0)))
+fExprEqBSound {first = f-if cond1 then1 else1} {second = f-if cond2 then2 else2} h =
+  let parts = tAndBTrue h in
+  let branchParts = tAndBTrue parts.1 in
+  idTrans (fIdCong {f = λ cond. f-if cond then1 else1} (fExprEqBSound parts.0))
+    (idTrans (fIdCong {f = λ thenExpr. f-if cond2 thenExpr else1} (fExprEqBSound branchParts.0))
+      (fIdCong {f = λ elseExpr. f-if cond2 then2 elseExpr} (fExprEqBSound branchParts.1)))
+fExprEqBSound {first = f-move first} {second = f-move second} h =
+  fIdCong {f = f-move} (tNatEqBTrueId h)
+fExprEqBSound {first = f-delete first} {second = f-delete second} h =
+  fIdCong {f = f-delete} (tNatEqBTrueId h)
+fExprEqBSound {first = f-lambda arg1 res1 body1} {second = f-lambda arg2 res2 body2} h =
+  let parts = tAndBTrue h in
+  let resultParts = tAndBTrue parts.1 in
+  idTrans (fIdCong {f = λ arg. f-lambda arg res1 body1} (fTypeEqBTrue parts.0))
+    (idTrans (fIdCong {f = λ res. f-lambda arg2 res body1} (fTypeEqBTrue resultParts.0))
+      (fIdCong {f = λ body. f-lambda arg2 res2 body} (fExprEqBSound resultParts.1)))
+fExprEqBSound {first = f-apply func1 arg1} {second = f-apply func2 arg2} h =
+  let parts = tAndBTrue h in
+  fIdCong2 {f = f-apply} (fExprEqBSound parts.0) (fExprEqBSound parts.1)
+fExprEqBSound h = elim h [ ]
+
+fExprEqBRefl : {expr : FExpr} → Id BBool (fExprEqB expr expr) b-true
+unfolding fExprEqB tAndB
+fExprEqBRefl {expr = f-unit} = Prim.refl
+fExprEqBRefl {expr = f-bool value} = tBoolEqBRefl
+fExprEqBRefl {expr = f-int value} = tNatEqBRefl
+fExprEqBRefl {expr = f-new} = Prim.refl
+fExprEqBRefl {expr = f-var value} = tNatEqBRefl
+fExprEqBRefl {expr = f-let ty value body} =
+  tAndBRespect fTypeEqBRefl
+    (tAndBRespect (fExprEqBRefl {expr = value}) (fExprEqBRefl {expr = body}))
+fExprEqBRefl {expr = f-if cond thenExpr elseExpr} =
+  tAndBRespect (fExprEqBRefl {expr = cond})
+    (tAndBRespect (fExprEqBRefl {expr = thenExpr}) (fExprEqBRefl {expr = elseExpr}))
+fExprEqBRefl {expr = f-move value} = tNatEqBRefl
+fExprEqBRefl {expr = f-delete value} = tNatEqBRefl
+fExprEqBRefl {expr = f-lambda arg res body} =
+  tAndBRespect fTypeEqBRefl
+    (tAndBRespect fTypeEqBRefl (fExprEqBRefl {expr = body}))
+fExprEqBRefl {expr = f-apply func argument} =
+  tAndBRespect (fExprEqBRefl {expr = func}) (fExprEqBRefl {expr = argument})
+
+fBindingEqB : FBinding → FBinding → BBool
+fBindingEqB fbind-unit fbind-unit = b-true
+fBindingEqB fbind-bool fbind-bool = b-true
+fBindingEqB fbind-int fbind-int = b-true
+fBindingEqB fbind-owned fbind-owned = b-true
+fBindingEqB fbind-moved fbind-moved = b-true
+fBindingEqB fbind-deleted fbind-deleted = b-true
+fBindingEqB (fbind-function arg1 res1) (fbind-function arg2 res2) =
+  tAndB (fTypeEqB arg1 arg2) (fTypeEqB res1 res2)
+fBindingEqB first second = b-false
+
+fBindingEqBSound :
+  {first second : FBinding} → Id BBool (fBindingEqB first second) b-true →
+  Id FBinding first second
+unfolding fBindingEqB
+fBindingEqBSound {first = fbind-unit} {second = fbind-unit} h = Prim.refl
+fBindingEqBSound {first = fbind-bool} {second = fbind-bool} h = Prim.refl
+fBindingEqBSound {first = fbind-int} {second = fbind-int} h = Prim.refl
+fBindingEqBSound {first = fbind-owned} {second = fbind-owned} h = Prim.refl
+fBindingEqBSound {first = fbind-moved} {second = fbind-moved} h = Prim.refl
+fBindingEqBSound {first = fbind-deleted} {second = fbind-deleted} h = Prim.refl
+fBindingEqBSound {first = fbind-function arg1 res1}
+  {second = fbind-function arg2 res2} h =
+  let parts = tAndBTrue h in
+  fIdCong2 {f = fbind-function} (fTypeEqBTrue parts.0) (fTypeEqBTrue parts.1)
+fBindingEqBSound h = elim h [ ]
+
+fBindingEqBRefl : {binding : FBinding} → Id BBool (fBindingEqB binding binding) b-true
+unfolding fBindingEqB tAndB
+fBindingEqBRefl {binding = fbind-unit} = Prim.refl
+fBindingEqBRefl {binding = fbind-bool} = Prim.refl
+fBindingEqBRefl {binding = fbind-int} = Prim.refl
+fBindingEqBRefl {binding = fbind-owned} = Prim.refl
+fBindingEqBRefl {binding = fbind-moved} = Prim.refl
+fBindingEqBRefl {binding = fbind-deleted} = Prim.refl
+fBindingEqBRefl {binding = fbind-function arg res} =
+  tAndBRespect fTypeEqBRefl fTypeEqBRefl
+
+fSlotEqB : FSlot → FSlot → BBool
+fSlotEqB fs-unit fs-unit = b-true
+fSlotEqB (fs-bool first) (fs-bool second) = tBoolEqB first second
+fSlotEqB (fs-int first) (fs-int second) = tNatEqB first second
+fSlotEqB (fs-owned first) (fs-owned second) = tNatEqB first second
+fSlotEqB (fs-moved first) (fs-moved second) = tNatEqB first second
+fSlotEqB (fs-deleted first) (fs-deleted second) = tNatEqB first second
+fSlotEqB (fs-function arg1 res1 body1) (fs-function arg2 res2 body2) =
+  tAndB (fTypeEqB arg1 arg2)
+    (tAndB (fTypeEqB res1 res2) (fExprEqB body1 body2))
+fSlotEqB first second = b-false
+
+fSlotEqBSound :
+  {first second : FSlot} → Id BBool (fSlotEqB first second) b-true →
+  Id FSlot first second
+unfolding fSlotEqB
+fSlotEqBSound {first = fs-unit} {second = fs-unit} h = Prim.refl
+fSlotEqBSound {first = fs-bool first} {second = fs-bool second} h =
+  fIdCong {f = fs-bool} (tBoolEqBTrueId h)
+fSlotEqBSound {first = fs-int first} {second = fs-int second} h =
+  fIdCong {f = fs-int} (tNatEqBTrueId h)
+fSlotEqBSound {first = fs-owned first} {second = fs-owned second} h =
+  fIdCong {f = fs-owned} (tNatEqBTrueId h)
+fSlotEqBSound {first = fs-moved first} {second = fs-moved second} h =
+  fIdCong {f = fs-moved} (tNatEqBTrueId h)
+fSlotEqBSound {first = fs-deleted first} {second = fs-deleted second} h =
+  fIdCong {f = fs-deleted} (tNatEqBTrueId h)
+fSlotEqBSound {first = fs-function arg1 res1 body1}
+  {second = fs-function arg2 res2 body2} h =
+  let parts = tAndBTrue h in
+  let resultParts = tAndBTrue parts.1 in
+  idTrans (fIdCong {f = λ arg. fs-function arg res1 body1} (fTypeEqBTrue parts.0))
+    (idTrans (fIdCong {f = λ res. fs-function arg2 res body1} (fTypeEqBTrue resultParts.0))
+      (fIdCong {f = λ body. fs-function arg2 res2 body} (fExprEqBSound resultParts.1)))
+fSlotEqBSound h = elim h [ ]
+
+fSlotEqBRefl : {slot : FSlot} → Id BBool (fSlotEqB slot slot) b-true
+unfolding fSlotEqB tAndB
+fSlotEqBRefl {slot = fs-unit} = Prim.refl
+fSlotEqBRefl {slot = fs-bool value} = tBoolEqBRefl
+fSlotEqBRefl {slot = fs-int value} = tNatEqBRefl
+fSlotEqBRefl {slot = fs-owned value} = tNatEqBRefl
+fSlotEqBRefl {slot = fs-moved value} = tNatEqBRefl
+fSlotEqBRefl {slot = fs-deleted value} = tNatEqBRefl
+fSlotEqBRefl {slot = fs-function arg res body} =
+  tAndBRespect fTypeEqBRefl
+    (tAndBRespect fTypeEqBRefl (fExprEqBRefl {expr = body}))
+
+fListEqB :
+  {A : Type 0} → (A → A → BBool) → List A → List A → BBool
+fListEqB eq nil nil = b-true
+fListEqB eq nil (cons y ys) = b-false
+fListEqB eq (cons x xs) nil = b-false
+fListEqB eq (cons x xs) (cons y ys) =
+  tAndB (eq x y) (fListEqB eq xs ys)
+
+fListEqBSound :
+  {A : Type 0} → (eq : A → A → BBool) →
+  ((first second : A) → Id BBool (eq first second) b-true → Id A first second) →
+  {first second : List A} → Id BBool (fListEqB eq first second) b-true →
+  Id (List A) first second
+unfolding fListEqB
+fListEqBSound eq eqSound {first = nil} {second = nil} h = Prim.refl
+fListEqBSound eq eqSound {first = nil} {second = cons y ys} h = elim h [ ]
+fListEqBSound eq eqSound {first = cons x xs} {second = nil} h = elim h [ ]
+fListEqBSound eq eqSound {first = cons x xs} {second = cons y ys} h =
+  let parts = tAndBTrue h in
+  fIdCong2 {f = cons} (eqSound x y parts.0) (fListEqBSound eq eqSound parts.1)
+
+fListEqBRefl :
+  {A : Type 0} → (eq : A → A → BBool) →
+  ((value : A) → Id BBool (eq value value) b-true) →
+  {values : List A} → Id BBool (fListEqB eq values values) b-true
+unfolding fListEqB tAndB
+fListEqBRefl eq eqRefl {values = nil} = Prim.refl
+fListEqBRefl eq eqRefl {values = cons value rest} =
+  tAndBRespect (eqRefl value) (fListEqBRefl eq eqRefl {values = rest})
+
+fBindingsEqB : List FBinding → List FBinding → BBool
+fBindingsEqB first second = fListEqB fBindingEqB first second
+
+fBindingsEqBSound :
+  {first second : List FBinding} → Id BBool (fBindingsEqB first second) b-true →
+  Id (List FBinding) first second
+unfolding fBindingsEqB fListEqB
+fBindingsEqBSound = fListEqBSound fBindingEqB (λ first second h. fBindingEqBSound h)
+
+fBindingsEqBRefl :
+  {bindings : List FBinding} → Id BBool (fBindingsEqB bindings bindings) b-true
+unfolding fBindingsEqB fListEqB
+fBindingsEqBRefl {bindings = bindings} =
+  fListEqBRefl fBindingEqB (λ value. fBindingEqBRefl) {values = bindings}
+
+fSlotsEqB : List FSlot → List FSlot → BBool
+fSlotsEqB first second = fListEqB fSlotEqB first second
+
+fSlotsEqBSound :
+  {first second : List FSlot} → Id BBool (fSlotsEqB first second) b-true →
+  Id (List FSlot) first second
+unfolding fSlotsEqB fListEqB
+fSlotsEqBSound = fListEqBSound fSlotEqB (λ first second h. fSlotEqBSound h)
+
+fSlotsEqBRefl :
+  {ctx : List FSlot} → Id BBool (fSlotsEqB ctx ctx) b-true
+unfolding fSlotsEqB fListEqB
+fSlotsEqBRefl {ctx = ctx} =
+  fListEqBRefl fSlotEqB (λ value. fSlotEqBRefl) {values = ctx}
+
 fLetBodyCtxF :
-  List FSlot → FValue → BState → List FBinding → List FSlot →
+  List FBinding → List FSlot → FValue → BState → List FBinding → List FSlot →
     List FCont → FStepResult
-fLetBodyCtxF nil value state outerBindings outerCtx rest = fs-stuck
-fLetBodyCtxF (cons slot actualOuter) value state outerBindings outerCtx rest =
-  fStepBoolCase (fCleanLegalB slot value state)
-    (fs-step (fCleanEvents slot value)
-      (fc-done outerBindings actualOuter value (fCleanFinal slot value state) rest))
+fLetBodyCtxF nil ctx value state outerBindings outerCtx rest = fs-stuck
+fLetBodyCtxF (cons binding currentOuterBindings) nil value state
+  outerBindings outerCtx rest = fs-stuck
+fLetBodyCtxF (cons binding currentOuterBindings) (cons slot currentOuterCtx)
+  value state outerBindings outerCtx rest =
+  fStepBoolCase
+    (tAndB (fBindingsEqB currentOuterBindings outerBindings)
+      (fSlotsEqB currentOuterCtx outerCtx))
+    (fStepBoolCase (fCleanLegalB slot value state)
+      (fs-step (fCleanEvents slot value)
+        (fc-done outerBindings outerCtx value (fCleanFinal slot value state) rest))
+      fs-stuck)
     fs-stuck
 
 fLetBodyCtxFComplete :
-  {ctx : List FSlot} {slot : FSlot} {outer : List FSlot} {value : FValue}
-    {state final : BState} {events : List BEvent} {outerBindings : List FBinding}
-    {rest : List FCont} →
+  {bindings : List FBinding} {ctx : List FSlot} {binding : FBinding}
+    {slot : FSlot} {value : FValue} {state final : BState}
+    {events : List BEvent} {rest : List FCont} →
   FLetClean slot value state events final →
-  Id FStepResult (fLetBodyCtxF (cons slot outer) value state outerBindings outer rest)
-    (fs-step events (fc-done outerBindings outer value final rest))
-unfolding fLetBodyCtxF fStepBoolCase
+  Id FStepResult
+    (fLetBodyCtxF (cons binding bindings) (cons slot ctx) value state
+      bindings ctx rest)
+    (fs-step events (fc-done bindings ctx value final rest))
+unfolding fLetBodyCtxF fStepBoolCase tAndB
 fLetBodyCtxFComplete clean =
   let output = fLetCleanOutputSpec clean in
-  fStepBoolCaseRespectTo (fCleanLegalBTrueOfClean clean)
-    (fCleanStepRespect output.0 output.1) Prim.refl
+  fStepBoolCaseRespectTo
+    (tAndBRespect fBindingsEqBRefl fSlotsEqBRefl)
+    (fStepBoolCaseRespectTo (fCleanLegalBTrueOfClean clean)
+      (fCleanStepRespect output.0 output.1) Prim.refl)
+    Prim.refl
 
 fReturnIfF :
   List FBinding → List FSlot → FValue → BState → FExpr → FExpr →
@@ -18042,28 +18548,59 @@ fApplyArgFComplete {binding = binding} {slot = slot} baseArg letBinding valueSlo
     (fStepOptionBindSomeRespect
       (fValueSlotFComplete (fValueSlotRespect (idSym bindingEq) valueSlot)) Prim.refl)
 
-fApplyReturnCtxF :
-  List FSlot → FValue → BState → List FBinding → List FSlot →
+fApplyReturnSlotF :
+  FSlot → FValue → BState → List FBinding → List FSlot →
     List FCont → FStepResult
-fApplyReturnCtxF nil value state outerBindings caller rest = fs-stuck
-fApplyReturnCtxF (cons slot actualInner) value state outerBindings caller rest =
+fApplyReturnSlotF slot value state outerBindings caller rest =
   fStepBoolCase (fCleanLegalB slot value state)
     (fs-step (fCleanEvents slot value)
       (fc-done outerBindings caller value (fCleanFinal slot value state) rest))
     fs-stuck
 
-fApplyReturnCtxFComplete :
+fApplyReturnSlotFComplete :
   {slot : FSlot} {value : FValue} {state final : BState} {events : List BEvent}
     {outerBindings : List FBinding} {caller : List FSlot} {rest : List FCont} →
   FLetClean slot value state events final →
   Id FStepResult
-    (fApplyReturnCtxF (cons slot nil) value state outerBindings caller rest)
+    (fApplyReturnSlotF slot value state outerBindings caller rest)
     (fs-step events (fc-done outerBindings caller value final rest))
-unfolding fApplyReturnCtxF fStepBoolCase
-fApplyReturnCtxFComplete clean =
+unfolding fApplyReturnSlotF fStepBoolCase
+fApplyReturnSlotFComplete clean =
   let output = fLetCleanOutputSpec clean in
   fStepBoolCaseRespectTo (fCleanLegalBTrueOfClean clean)
     (fCleanStepRespect output.0 output.1) Prim.refl
+
+fApplyReturnCtxF :
+  List FBinding → List FSlot → FValue → BState → List FBinding → List FSlot →
+    List FCont → FStepResult
+fApplyReturnCtxF (cons fbind-unit nil) (cons slot nil)
+  value state outerBindings caller rest =
+  fApplyReturnSlotF slot value state outerBindings caller rest
+fApplyReturnCtxF (cons fbind-bool nil) (cons slot nil)
+  value state outerBindings caller rest =
+  fApplyReturnSlotF slot value state outerBindings caller rest
+fApplyReturnCtxF (cons fbind-int nil) (cons slot nil)
+  value state outerBindings caller rest =
+  fApplyReturnSlotF slot value state outerBindings caller rest
+fApplyReturnCtxF (cons fbind-owned nil) (cons slot nil)
+  value state outerBindings caller rest =
+  fApplyReturnSlotF slot value state outerBindings caller rest
+fApplyReturnCtxF bindings ctx value state outerBindings caller rest = fs-stuck
+
+fApplyReturnCtxFComplete :
+  {arg : FType} {baseArg : FBaseType arg} {slot : FSlot} {value : FValue}
+    {state final : BState} {events : List BEvent} {outerBindings : List FBinding}
+    {caller : List FSlot} {rest : List FCont} →
+  FLetClean slot value state events final →
+  Id FStepResult
+    (fApplyReturnCtxF (cons (fBaseBinding baseArg) nil) (cons slot nil)
+      value state outerBindings caller rest)
+    (fs-step events (fc-done outerBindings caller value final rest))
+unfolding fApplyReturnCtxF fBaseBinding
+fApplyReturnCtxFComplete {baseArg = fb-unit} clean = fApplyReturnSlotFComplete clean
+fApplyReturnCtxFComplete {baseArg = fb-bool} clean = fApplyReturnSlotFComplete clean
+fApplyReturnCtxFComplete {baseArg = fb-int} clean = fApplyReturnSlotFComplete clean
+fApplyReturnCtxFComplete {baseArg = fb-handle} clean = fApplyReturnSlotFComplete clean
 
 fContReturnF :
   List FBinding → List FSlot → FValue → BState → FCont →
@@ -18071,7 +18608,7 @@ fContReturnF :
 fContReturnF bindings ctx value state (fk-let ty body) rest =
   fLetReturnF bindings ctx value state ty body rest
 fContReturnF bindings ctx value state (fk-let-body outerBindings outerCtx) rest =
-  fLetBodyCtxF ctx value state outerBindings outerCtx rest
+  fLetBodyCtxF bindings ctx value state outerBindings outerCtx rest
 fContReturnF bindings ctx value state (fk-if thenExpr elseExpr) rest =
   fReturnIfF bindings ctx value state thenExpr elseExpr rest
 fContReturnF bindings ctx value state (fk-apply-func argument) rest =
@@ -18079,7 +18616,7 @@ fContReturnF bindings ctx value state (fk-apply-func argument) rest =
 fContReturnF bindings ctx value state (fk-apply-arg functionValue) rest =
   fApplyArgF bindings ctx value state functionValue rest
 fContReturnF bindings ctx value state (fk-apply-return outerBindings caller) rest =
-  fApplyReturnCtxF ctx value state outerBindings caller rest
+  fApplyReturnCtxF bindings ctx value state outerBindings caller rest
 
 fStepF : FConfig → FStepResult
 fStepF (fc-eval bindings ctx f-unit state kont) =
@@ -18140,14 +18677,17 @@ fStepFComplete f-step-lambda = Prim.refl
 fStepFComplete f-step-apply = Prim.refl
 fStepFComplete (f-step-let-value letBinding valueSlot) =
   fLetReturnFComplete letBinding valueSlot
-fStepFComplete (f-step-let-body {ctx = ctx} clean) =
-  fLetBodyCtxFComplete {ctx = ctx} clean
+fStepFComplete (f-step-let-body {bindings = bindings} {ctx = ctx}
+  {binding = binding} {slot = slot} clean) =
+  fLetBodyCtxFComplete {bindings = bindings} {ctx = ctx}
+    {binding = binding} {slot = slot} clean
 fStepFComplete f-step-if-true = Prim.refl
 fStepFComplete f-step-if-false = Prim.refl
 fStepFComplete f-step-apply-func = Prim.refl
 fStepFComplete (f-step-apply-arg baseArg argumentType letBinding valueSlot) =
   fApplyArgFComplete baseArg letBinding valueSlot
-fStepFComplete (f-step-apply-return clean) = fApplyReturnCtxFComplete clean
+fStepFComplete (f-step-apply-return {arg = arg} {baseArg = baseArg} clean) =
+  fApplyReturnCtxFComplete {arg = arg} {baseArg = baseArg} clean
 
 fStepPairInj :
   {events events' : List BEvent} {next next' : FConfig} →
@@ -18358,12 +18898,17 @@ fStepFLetBody :
       (cons (fk-let-body bindings ctx) kont)))
     (fs-step (fCleanEvents slot value)
       (fc-done bindings ctx value (fCleanFinal slot value state) kont))
-unfolding fStepF fContReturnF fLetBodyCtxF fStepBoolCase
-fStepFLetBody input live clean =
+unfolding fStepF fContReturnF
+fStepFLetBody {bindings = bindings} {ctx = ctx} {binding = binding}
+  {slot = slot} {kont = kont} input live clean =
   let cleanResult = fLetCleanExists clean input.consistent input.linear live
     input.wellFormed input.noLoans in
-  fStepBoolCaseRespectTo (fCleanLegalBTrueOfClean cleanResult.clean)
-    Prim.refl Prim.refl
+  let output = fLetCleanOutputSpec cleanResult.clean in
+  idTrans
+    (fLetBodyCtxFComplete {bindings = bindings} {ctx = ctx}
+      {binding = binding} {slot = slot} cleanResult.clean)
+    (idSym (fCleanStepRespect {bindings = bindings} {ctx = ctx} {kont = kont}
+      output.0 output.1))
 
 fStepFApplyReturn :
   {bindings : List FBinding} {caller : List FSlot} {arg : FType}
@@ -18376,12 +18921,46 @@ fStepFApplyReturn :
       (cons (fk-apply-return bindings caller) kont)))
     (fs-step (fCleanEvents slot value)
       (fc-done bindings caller value (fCleanFinal slot value state) kont))
-unfolding fStepF fContReturnF fApplyReturnCtxF fStepBoolCase
-fStepFApplyReturn input live clean =
+unfolding fStepF fContReturnF fApplyReturnCtxF fBaseBinding
+fStepFApplyReturn {bindings = bindings} {caller = caller} {arg = ft-unit}
+  {baseArg = fb-unit} {slot = slot} {value = value} {state = state}
+  {kont = kont} input live clean =
   let cleanResult = fLetCleanExists clean input.consistent input.linear live
     input.wellFormed input.noLoans in
-  fStepBoolCaseRespectTo (fCleanLegalBTrueOfClean cleanResult.clean)
-    Prim.refl Prim.refl
+  let output = fLetCleanOutputSpec cleanResult.clean in
+  idTrans (fApplyReturnSlotFComplete cleanResult.clean)
+    (idSym (fCleanStepRespect {bindings = bindings} {ctx = caller} {kont = kont}
+      output.0 output.1))
+fStepFApplyReturn {bindings = bindings} {caller = caller} {arg = ft-bool}
+  {baseArg = fb-bool} {slot = slot} {value = value} {state = state}
+  {kont = kont} input live clean =
+  let cleanResult = fLetCleanExists clean input.consistent input.linear live
+    input.wellFormed input.noLoans in
+  let output = fLetCleanOutputSpec cleanResult.clean in
+  idTrans (fApplyReturnSlotFComplete cleanResult.clean)
+    (idSym (fCleanStepRespect {bindings = bindings} {ctx = caller} {kont = kont}
+      output.0 output.1))
+fStepFApplyReturn {bindings = bindings} {caller = caller} {arg = ft-int}
+  {baseArg = fb-int} {slot = slot} {value = value} {state = state}
+  {kont = kont} input live clean =
+  let cleanResult = fLetCleanExists clean input.consistent input.linear live
+    input.wellFormed input.noLoans in
+  let output = fLetCleanOutputSpec cleanResult.clean in
+  idTrans (fApplyReturnSlotFComplete cleanResult.clean)
+    (idSym (fCleanStepRespect {bindings = bindings} {ctx = caller} {kont = kont}
+      output.0 output.1))
+fStepFApplyReturn {bindings = bindings} {caller = caller} {arg = ft-handle}
+  {baseArg = fb-handle} {slot = slot} {value = value} {state = state}
+  {kont = kont} input live clean =
+  let cleanResult = fLetCleanExists clean input.consistent input.linear live
+    input.wellFormed input.noLoans in
+  let output = fLetCleanOutputSpec cleanResult.clean in
+  idTrans (fApplyReturnSlotFComplete cleanResult.clean)
+    (idSym (fCleanStepRespect {bindings = bindings} {ctx = caller} {kont = kont}
+      output.0 output.1))
+
+fStepFApplyReturn {arg = ft-arrow _ _} {baseArg = baseArg} _ _ _ =
+  elim baseArg [ ]
 
 fCtxMatchesSingleton :
   {ty : FType} {binding : FBinding} {value : FValue} {slot : FSlot} →
@@ -18999,210 +19578,6 @@ fConfigExecComputedStepsEval :
   FEval bindings ctx expr state events ctx' value final
 fConfigExecComputedStepsEval typed computed =
   fConfigExecStepsEval typed (fComputedStepsToStepsExec typed computed)
-
-fApplyResultSound :
-  {funcType found ty : FType} →
-  Id (TOption FType) (fApplyResult funcType found) (to-some ty) →
-  (arg res : FType) × Id FType funcType (ft-arrow arg res) ×
-    Id FType found arg × Id FType ty res
-unfolding fApplyResult
-fApplyResultSound {funcType = ft-arrow arg res} {found} {ty} h =
-  let trueParts = fBBoolCaseNoneInvTrue h in
-  (arg, res, Prim.refl, fTypeEqBTrue trueParts.0, idSym (toSomeInj trueParts.1))
-fApplyResultSound {funcType = ft-unit} h = elim h [ ]
-fApplyResultSound {funcType = ft-bool} h = elim h [ ]
-fApplyResultSound {funcType = ft-int} h = elim h [ ]
-fApplyResultSound {funcType = ft-handle} h = elim h [ ]
-
-fOptionBindSomeInv :
-  {A : Type 0} {option : TOption A} {next : A → TOption FType} {ty : FType} →
-  Id (TOption FType) (tOptionBind option next) (to-some ty) →
-  (value : A) × Id (TOption A) option (to-some value) ×
-    Id (TOption FType) (next value) (to-some ty)
-unfolding tOptionBind
-fOptionBindSomeInv {option = to-none} h = elim h [ ]
-fOptionBindSomeInv {option = to-some value} h = (value, Prim.refl, h)
-
-fBBoolCaseInvElim :
-  {C : Type 0} {condition : BBool} {onTrue onFalse : TOption FType} {ty : FType} →
-  Id (TOption FType) (tBBoolElim condition onTrue onFalse) (to-some ty) →
-  (Id BBool condition b-true → Id (TOption FType) onTrue (to-some ty) → C) →
-  (Id BBool condition b-false → Id (TOption FType) onFalse (to-some ty) → C) → C
-unfolding tBBoolElim
-fBBoolCaseInvElim {condition = b-true} h onTrue onFalse = onTrue Prim.refl h
-fBBoolCaseInvElim {condition = b-false} h onTrue onFalse = onFalse Prim.refl h
-
-fOptionNextRespect :
-  {A : Type 0} (next : A → TOption FType) {first second : A} →
-  Id A first second → Id (TOption FType) (next first) (next second)
-fOptionNextRespect next Prim.refl = Prim.refl
-
-fOptionBindSomeRespect :
-  {A : Type 0} {option : TOption A} {next : A → TOption FType}
-  {value : A} {ty : FType} →
-  Id (TOption A) option (to-some value) →
-  Id (TOption FType) (next value) (to-some ty) →
-  Id (TOption FType) (tOptionBind option next) (to-some ty)
-unfolding tOptionBind
-fOptionBindSomeRespect {option = to-none} h resultEq = elim h [ ]
-fOptionBindSomeRespect {option = to-some item} {next = next} {value = value} {ty = ty}
-  h resultEq = idTrans (fOptionNextRespect next (toSomeInj h)) resultEq
-
-fBBoolCaseRespect :
-  {condition condition' : BBool}
-  {onTrue onTrue' onFalse onFalse' : TOption FType} →
-  Id BBool condition condition' →
-  Id (TOption FType) onTrue onTrue' →
-  Id (TOption FType) onFalse onFalse' →
-  Id (TOption FType) (tBBoolElim condition onTrue onFalse)
-    (tBBoolElim condition' onTrue' onFalse')
-fBBoolCaseRespect Prim.refl Prim.refl Prim.refl = Prim.refl
-
-fInferSound :
-  {ctx : List FBinding} {expr : FExpr} {ty : FType} →
-  Id (TOption FType) (fInfer ctx expr) (to-some ty) → FHasType ctx expr ty
-unfolding fInfer tOptionBind tBBoolElim fOptionBindSomeInv fApplyArgumentUseBSound fApplyResultSound
-fInferSound {ctx} {expr = f-unit} {ty} h = fHasTypeRespect (toSomeInj h) fth-unit
-fInferSound {ctx} {expr = f-bool value} {ty} h = fHasTypeRespect (toSomeInj h) fth-bool
-fInferSound {ctx} {expr = f-int value} {ty} h = fHasTypeRespect (toSomeInj h) fth-int
-fInferSound {ctx} {expr = f-new} {ty} h = fHasTypeRespect (toSomeInj h) fth-new
-fInferSound {ctx} {expr = f-var index} {ty} h =
-  let bindingInv = fOptionBindSomeInv h in
-  let at = fBindingAtSound bindingInv.1 in
-  fBBoolCaseInvElim bindingInv.2
-    (λ readableEq typeEq.
-      fHasTypeRespect (toSomeInj typeEq) (fth-var at (fReadableBSound readableEq)))
-    (λ falseEq noneEq. elim noneEq [ ])
-fInferSound {ctx} {expr = f-let valueTy value body} {ty} h =
-  let valueInv = fOptionBindSomeInv h in
-  let valueTyped = fInferSound valueInv.1 in
-  fBBoolCaseInvElim valueInv.2
-    (λ typeEq letNext.
-      let bindingInv = fOptionBindSomeInv letNext in
-      fth-let (fHasTypeRespect (fTypeEqBTrue typeEq) valueTyped)
-        (fLetBindingFSound bindingInv.1)
-        (fInferSound {ctx = cons bindingInv.0 ctx} {expr = body} {ty = ty}
-          bindingInv.2))
-    (λ falseEq noneEq. elim noneEq [ ])
-fInferSound {ctx} {expr = f-if cond thenExpr elseExpr} {ty} h =
-  let condInv = fOptionBindSomeInv h in
-  let condTyped = fInferSound condInv.1 in
-  fBBoolCaseInvElim condInv.2
-    (λ condEq thenNext.
-      let condTypedBool = fHasTypeRespect (fTypeEqBTrue condEq) condTyped in
-      let thenInv = fOptionBindSomeInv thenNext in
-      let thenTyped = fInferSound thenInv.1 in
-      let elseInv = fOptionBindSomeInv thenInv.2 in
-      let elseTyped = fInferSound elseInv.1 in
-      fBBoolCaseInvElim elseInv.2
-        (λ branchesEq typeEq.
-          fHasTypeRespect (toSomeInj typeEq)
-            (fth-if condTypedBool thenTyped
-              (fHasTypeRespect (idSym (fTypeEqBTrue branchesEq)) elseTyped)))
-        (λ falseEq noneEq. elim noneEq [ ]))
-    (λ falseEq noneEq. elim noneEq [ ])
-fInferSound {ctx} {expr = f-move index} {ty} h =
-  let bindingInv = fOptionBindSomeInv h in
-  let at = fBindingAtSound bindingInv.1 in
-  fBBoolCaseInvElim bindingInv.2
-    (λ ownedEq typeEq.
-      fHasTypeRespect (toSomeInj typeEq)
-        (fth-move (tAtRespect (fOwnedBSound ownedEq) at)))
-    (λ falseEq noneEq. elim noneEq [ ])
-fInferSound {ctx} {expr = f-delete index} {ty} h =
-  let bindingInv = fOptionBindSomeInv h in
-  let at = fBindingAtSound bindingInv.1 in
-  fBBoolCaseInvElim bindingInv.2
-    (λ ownedEq typeEq.
-      fHasTypeRespect (toSomeInj typeEq)
-        (fth-delete (tAtRespect (fOwnedBSound ownedEq) at)))
-    (λ falseEq noneEq. elim noneEq [ ])
-fInferSound {ctx} {expr = f-lambda arg res body} {ty} h =
-  fBBoolCaseInvElim h
-    (λ baseEq lambdaNext.
-      let baseParts = tAndBTrue baseEq in
-      let baseArg = fBaseTypeBSound baseParts.0 in
-      let baseRes = fBaseTypeBSound baseParts.1 in
-      let bindingInv = fOptionBindSomeInv lambdaNext in
-      let bodyInv = fOptionBindSomeInv bindingInv.2 in
-      let baseBindingParts = fBaseBindingFSound bindingInv.1 in
-      let bodyTyped = fHasTypeCtxRespect
-        (fIdCong2 {f = cons} baseBindingParts.1 Prim.refl)
-        (fInferSound bodyInv.1) in
-      fBBoolCaseInvElim bodyInv.2
-        (λ resultEq typeEq.
-          fHasTypeRespect (toSomeInj typeEq)
-            (fth-lambda baseBindingParts.0 baseRes
-              (fHasTypeRespect (fTypeEqBTrue resultEq) bodyTyped)))
-        (λ falseEq noneEq. elim noneEq [ ]))
-    (λ falseEq noneEq. elim noneEq [ ])
-fInferSound {ctx} {expr = f-apply func argument} {ty} h =
-  let funcInv = fOptionBindSomeInv h in
-  let funcTyped = fInferSound {ctx = ctx} {expr = func} {ty = funcInv.0} funcInv.1 in
-  let argInv = fOptionBindSomeInv funcInv.2 in
-  let argTyped = fInferSound {ctx = ctx} {expr = argument} {ty = argInv.0} argInv.1 in
-  fBBoolCaseInvElim argInv.2
-    (λ useEq resultNext.
-      let useParts = fApplyArgumentUseBSound {funcType = funcInv.0} useEq in
-      let applyParts = fApplyResultSound
-        {funcType = funcInv.0} {found = argInv.0} {ty = ty} resultNext in
-      let funcEq = applyParts.2 in
-      let foundEq = applyParts.3 in
-      let tyEq = applyParts.4 in
-      let arrowEq = fArrowInj (idTrans (idSym useParts.2) applyParts.2) in
-      let argumentUse = fArgumentUseRespect arrowEq.0 useParts.3 in
-      fHasTypeRespect (idSym tyEq)
-        (fth-apply
-          (fHasTypeRespect funcEq funcTyped)
-          (fHasTypeRespect foundEq argTyped)
-          argumentUse))
-    (λ falseEq noneEq. elim noneEq [ ])
-
-fInferComplete :
-  {ctx : List FBinding} {expr : FExpr} {ty : FType} →
-  FHasType ctx expr ty → Id (TOption FType) (fInfer ctx expr) (to-some ty)
-unfolding fInfer tOptionBind tBBoolElim tAndB fApplyResult
-fInferComplete fth-unit = Prim.refl
-fInferComplete fth-bool = Prim.refl
-fInferComplete fth-int = Prim.refl
-fInferComplete fth-new = Prim.refl
-fInferComplete (fth-var at readable) =
-  fOptionBindSomeRespect (fBindingAtComplete at)
-    (fBBoolCaseRespect (fReadableBComplete readable) Prim.refl Prim.refl)
-fInferComplete (fth-let valueTyped letBinding bodyTyped) =
-  fOptionBindSomeRespect (fInferComplete valueTyped)
-    (fBBoolCaseRespect fTypeEqBRefl
-      (fOptionBindSomeRespect (fLetBindingFComplete letBinding)
-        (fInferComplete bodyTyped))
-      Prim.refl)
-fInferComplete (fth-if condTyped thenTyped elseTyped) =
-  fOptionBindSomeRespect (fInferComplete condTyped)
-    (fBBoolCaseRespect fTypeEqBRefl
-      (fOptionBindSomeRespect (fInferComplete thenTyped)
-        (fOptionBindSomeRespect (fInferComplete elseTyped)
-          (fBBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl)))
-      Prim.refl)
-fInferComplete (fth-move at) =
-  fOptionBindSomeRespect (fBindingAtComplete at)
-    (fBBoolCaseRespect fOwnedBComplete Prim.refl Prim.refl)
-fInferComplete (fth-delete at) =
-  fOptionBindSomeRespect (fBindingAtComplete at)
-    (fBBoolCaseRespect fOwnedBComplete Prim.refl Prim.refl)
-fInferComplete (fth-lambda baseArg baseRes bodyTyped) =
-  fBBoolCaseRespect
-    (tAndBRespect (fBaseTypeBComplete baseArg) (fBaseTypeBComplete baseRes))
-    (fOptionBindSomeRespect (fBaseBindingFComplete baseArg)
-      (fOptionBindSomeRespect (fInferComplete bodyTyped)
-        (fBBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl)))
-    Prim.refl
-fInferComplete (fth-apply funcTyped argumentTyped argumentUse) =
-  let funcEq = fInferComplete funcTyped in
-  let argumentEq = fInferComplete argumentTyped in
-  fOptionBindSomeRespect funcEq
-    (fOptionBindSomeRespect argumentEq
-      (fBBoolCaseRespect (fApplyArgumentUseBComplete argumentUse)
-        (fBBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl)
-        Prim.refl))
 
 fInferNoneRejects :
   {ctx : List FBinding} {expr : FExpr} {ty : FType} →
@@ -21136,14 +21511,6 @@ m238BadFunctionCopyConfig :
 m238BadFunctionCopyConfig =
   fc-eval nil (cons (fs-function ft-int ft-int f-unit) nil) (f-var zero) bInitial nil
 
-m238BadFunctionCopyComputed :
-  Id FStepResult (fStepF m238BadFunctionCopyConfig)
-    (fs-step nil
-      (fc-done nil (cons (fs-function ft-int ft-int f-unit) nil)
-        (fv-function ft-int ft-int f-unit) bInitial nil))
-unfolding m238BadFunctionCopyConfig fStepF fVarF fSlotAt fVarSlotF fStepOptionBind
-m238BadFunctionCopyComputed = Prim.refl
-
 m238BadFunctionCopyNoStep :
   FStep m238BadFunctionCopyConfig nil
     (fc-done nil (cons (fs-function ft-int ft-int f-unit) nil)
@@ -21406,7 +21773,7 @@ m238IdentityComputedEval =
 m239BadFunctionCopyStuck :
   Id FStepResult (fStepF m238BadFunctionCopyConfig) fs-stuck
 unfolding m238BadFunctionCopyConfig fStepF fVarF fSlotAt fVarSlotF fFunctionSlotF
-  fInfer fTypeEqB tOptionBind tBBoolElim
+  fInfer fTypeEqB tOptionBind tBBoolElim fStepOptionBind tAndB fBaseTypeB fBaseBindingF
 m239BadFunctionCopyStuck = Prim.refl
 
 m239BadFunctionLetConfig : FConfig
@@ -21417,7 +21784,8 @@ m239BadFunctionLetConfig =
 m239BadFunctionLetStuck :
   Id FStepResult (fStepF m239BadFunctionLetConfig) fs-stuck
 unfolding m239BadFunctionLetConfig fStepF fContReturnF fLetReturnF fLetBindingF
-  fValueSlotF fFunctionSlotF fInfer fTypeEqB tOptionBind tBBoolElim
+  fValueSlotF fFunctionSlotF fInfer fTypeEqB tOptionBind tBBoolElim fStepOptionBind
+  tAndB fBaseTypeB fBaseBindingF
 m239BadFunctionLetStuck = Prim.refl
 
 m239BadFunctionLetNoStep :
@@ -21443,7 +21811,7 @@ m239LetBodyTailMismatchStuck :
       (cons (fk-let-body (cons fbind-bool nil) (cons (fs-bool b-true) nil)) nil)))
     fs-stuck
 unfolding fStepF fContReturnF fLetBodyCtxF fBindingsEqB fSlotsEqB fListEqB
-  fBindingEqB fSlotEqB fTypeEqB tAndB
+  fBindingEqB fSlotEqB fTypeEqB tAndB fStepBoolCase
 m239LetBodyTailMismatchStuck = Prim.refl
 
 m239ApplyReturnNilBindingsStuck :
