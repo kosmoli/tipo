@@ -19,8 +19,14 @@ ANTT_BIN = os.environ.get(
 MUTATIONS = [
     (
         "lambda_capture_context",
-        "(λ binding. tOptionBind (fInfer (cons binding nil) body)",
-        "(λ binding. tOptionBind (fInfer ctx body)",
+        """fInfer ctx (f-lambda arg res body) =
+  tBBoolElim (tAndB (fBaseTypeB arg) (fBaseTypeB res))
+    (tOptionBind (fBaseBindingF arg)
+      (λ binding. tOptionBind (fInfer (cons binding nil) body)""",
+        """fInfer ctx (f-lambda arg res body) =
+  tBBoolElim (tAndB (fBaseTypeB arg) (fBaseTypeB res))
+    (tOptionBind (fBaseBindingF arg)
+      (λ binding. tOptionBind (fInfer ctx body)""",
         "fInferSound",
     ),
     (
