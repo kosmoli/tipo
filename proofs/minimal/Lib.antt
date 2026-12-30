@@ -18751,64 +18751,697 @@ fStepFStepSoundOfProgress (f-progress-terminal terminal) computed =
 fStepFStepSoundOfProgress (f-progress-step step) computed =
   fStepFCanonicalSound step computed
 
-fStepFSound :
+fStepFSoundExec :
   {config : FConfig} {events : List BEvent} {next : FConfig} {out : FType} →
   Id FStepResult (fStepF config) (fs-step events next) →
   FConfigExec config out → FStep config events next
 unfolding fStepF
-fStepFSound computed (fcx-eval input fex-unit kont) =
+fStepFSoundExec computed (fcx-eval input fex-unit kont) =
   fStepFCanonicalSound f-step-unit computed
-fStepFSound computed (fcx-eval input fex-bool kont) =
+fStepFSoundExec computed (fcx-eval input fex-bool kont) =
   fStepFCanonicalSound f-step-bool computed
-fStepFSound computed (fcx-eval input fex-int kont) =
+fStepFSoundExec computed (fcx-eval input fex-int kont) =
   fStepFCanonicalSound f-step-int computed
-fStepFSound computed (fcx-eval input (fex-new notAllocated notDeleted) kont) =
+fStepFSoundExec computed (fcx-eval input (fex-new notAllocated notDeleted) kont) =
   fStepFCanonicalSound (f-step-new notAllocated notDeleted) computed
-fStepFSound computed (fcx-eval input (fex-var-copy atBinding atSlot slotValue copyable) kont) =
+fStepFSoundExec computed (fcx-eval input (fex-var-copy atBinding atSlot slotValue copyable) kont) =
   fStepFCanonicalSound (f-step-var-copy atSlot slotValue copyable) computed
-fStepFSound computed (fcx-eval input (fex-var-move atBinding atSlot live) kont) =
+fStepFSoundExec computed (fcx-eval input (fex-var-move atBinding atSlot live) kont) =
   fStepFCanonicalSound (f-step-var-move atSlot live) computed
-fStepFSound computed (fcx-eval input (fex-let valueTyped letBinding valueSlot bodyTyped clean) kont) =
+fStepFSoundExec computed (fcx-eval input (fex-let valueTyped letBinding valueSlot bodyTyped clean) kont) =
   fStepFCanonicalSound f-step-let computed
-fStepFSound computed (fcx-eval input (fex-if-true condition elseTyped thenEval) kont) =
+fStepFSoundExec computed (fcx-eval input (fex-if-true condition elseTyped thenEval) kont) =
   fStepFCanonicalSound f-step-if computed
-fStepFSound computed (fcx-eval input (fex-if-false condition thenTyped elseEval) kont) =
+fStepFSoundExec computed (fcx-eval input (fex-if-false condition thenTyped elseEval) kont) =
   fStepFCanonicalSound f-step-if computed
-fStepFSound computed (fcx-eval input (fex-move atBinding atSlot live) kont) =
+fStepFSoundExec computed (fcx-eval input (fex-move atBinding atSlot live) kont) =
   fStepFCanonicalSound (f-step-move atSlot live) computed
-fStepFSound computed (fcx-eval input (fex-delete atBinding atSlot live noLoan) kont) =
+fStepFSoundExec computed (fcx-eval input (fex-delete atBinding atSlot live noLoan) kont) =
   fStepFCanonicalSound (f-step-delete atSlot live noLoan) computed
-fStepFSound computed (fcx-eval input (fex-lambda baseArg baseRes bodyTyped) kont) =
+fStepFSoundExec computed (fcx-eval input (fex-lambda baseArg baseRes bodyTyped) kont) =
   fStepFCanonicalSound f-step-lambda computed
-fStepFSound computed (fcx-eval input (fex-apply baseArg funcTyped argumentTyped
+fStepFSoundExec computed (fcx-eval input (fex-apply baseArg funcTyped argumentTyped
   argumentUse bodyTyped letBinding valueSlot bodyExec clean) kont) =
   fStepFCanonicalSound f-step-apply computed
-fStepFSound computed (fcx-done (fke-let input live unalias valueTyped
+fStepFSoundExec computed (fcx-done (fke-let input live unalias valueTyped
   letBinding valueSlot bodyTyped clean tail)) =
   fStepFCanonicalSound (f-step-let-value letBinding valueSlot) computed
-fStepFSound computed (fcx-done (fke-let-body input live clean tail)) =
+fStepFSoundExec computed (fcx-done (fke-let-body input live clean tail)) =
   let cleanResult = fLetCleanExists clean input.consistent input.linear live
     input.wellFormed input.noLoans in
   fStepFCanonicalSound (f-step-let-body cleanResult.clean) computed
-fStepFSound computed (fcx-done (fke-if-true input elseTyped thenTyped tail)) =
+fStepFSoundExec computed (fcx-done (fke-if-true input elseTyped thenTyped tail)) =
   fStepFCanonicalSound f-step-if-true computed
-fStepFSound computed (fcx-done (fke-if-false input thenTyped elseTyped tail)) =
+fStepFSoundExec computed (fcx-done (fke-if-false input thenTyped elseTyped tail)) =
   fStepFCanonicalSound f-step-if-false computed
-fStepFSound computed (fcx-done (fke-apply-func input argumentUse argumentTyped
+fStepFSoundExec computed (fcx-done (fke-apply-func input argumentUse argumentTyped
   baseArg functionTyped bodyTyped letBinding valueSlot bodyExec clean tail)) =
   fStepFCanonicalSound f-step-apply-func computed
-fStepFSound computed (fcx-done (fke-apply-arg input live unalias baseArg bodyTyped
+fStepFSoundExec computed (fcx-done (fke-apply-arg input live unalias baseArg bodyTyped
   argumentTyped letBinding valueSlot bodyExec clean tail)) =
   fStepFCanonicalSound
     (f-step-apply-arg baseArg argumentTyped letBinding valueSlot) computed
-fStepFSound computed (fcx-done (fke-apply-return input live clean tail)) =
+fStepFSoundExec computed (fcx-done (fke-apply-return input live clean tail)) =
   let cleanResult = fLetCleanExists clean input.consistent input.linear live
     input.wellFormed input.noLoans in
   fStepFCanonicalSound
     (f-step-apply-return {res = ft-unit} {body = f-unit} {binding = fbind-unit}
       cleanResult.clean) computed
-fStepFSound computed (fcx-done (fke-nil input live unalias valueTyped)) =
+fStepFSoundExec computed (fcx-done (fke-nil input live unalias valueTyped)) =
   elim computed [ ]
+
+fSlotAtSound :
+  {index : Nat} {ctx : List FSlot} {slot : FSlot} →
+  Id (TOption FSlot) (fSlotAt index ctx) (to-some slot) →
+  FAt FSlot index ctx slot
+unfolding fSlotAt
+fSlotAtSound {index = zero} {ctx = cons head rest} {slot = slot} h =
+  tAtRespect (toSomeInj h) t-at-zero
+fSlotAtSound {index = suc index} {ctx = cons binding rest} h =
+  t-at-suc (fSlotAtSound h)
+fSlotAtSound {ctx = nil} h = elim h [ ]
+
+fStepOptionBindSomeInv :
+  {A : Type 0} {option : TOption A} {next : A → FStepResult}
+    {events : List BEvent} {final : FConfig} →
+  Id FStepResult (fStepOptionBind option next) (fs-step events final) →
+  (value : A) × Id (TOption A) option (to-some value) ×
+    Id FStepResult (next value) (fs-step events final)
+unfolding fStepOptionBind
+fStepOptionBindSomeInv {option = to-none} h = elim h [ ]
+fStepOptionBindSomeInv {option = to-some value} h = (value, Prim.refl, h)
+
+fStepBoolCaseInvElim :
+  {C : Type 0} {condition : BBool} {onTrue onFalse : FStepResult}
+    {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fStepBoolCase condition onTrue onFalse) (fs-step events next) →
+  (Id BBool condition b-true →
+    Id FStepResult onTrue (fs-step events next) → C) →
+  (Id BBool condition b-false →
+    Id FStepResult onFalse (fs-step events next) → C) → C
+unfolding fStepBoolCase
+fStepBoolCaseInvElim {condition = b-true} h onTrue onFalse = onTrue Prim.refl h
+fStepBoolCaseInvElim {condition = b-false} h onTrue onFalse = onFalse Prim.refl h
+
+fOptionBindSomeInvC :
+  {A C : Type 0} {option : TOption A} {next : A → TOption C} {result : C} →
+  Id (TOption C) (tOptionBind option next) (to-some result) →
+  (value : A) × Id (TOption A) option (to-some value) ×
+    Id (TOption C) (next value) (to-some result)
+unfolding tOptionBind
+fOptionBindSomeInvC {option = to-none} h = elim h [ ]
+fOptionBindSomeInvC {option = to-some value} h = (value, Prim.refl, h)
+
+fOptionBindSomeInvElimC :
+  {A C D : Type 0} {option : TOption A} {next : A → TOption C} {result : C} →
+  Id (TOption C) (tOptionBind option next) (to-some result) →
+  ((value : A) → Id (TOption A) option (to-some value) →
+    Id (TOption C) (next value) (to-some result) → D) → D
+unfolding tOptionBind
+fOptionBindSomeInvElimC {option = to-none} h next = elim h [ ]
+fOptionBindSomeInvElimC {option = to-some value} h next =
+  next value Prim.refl h
+
+fBoolCaseTrueInvElim :
+  {C : Type 0} {condition onTrue onFalse : BBool} →
+  Id BBool (tBBoolElim condition onTrue onFalse) b-true →
+  (Id BBool condition b-true → Id BBool onTrue b-true → C) →
+  (Id BBool condition b-false → Id BBool onFalse b-true → C) → C
+unfolding tBBoolElim
+fBoolCaseTrueInvElim {condition = b-true} h onTrue onFalse = onTrue Prim.refl h
+fBoolCaseTrueInvElim {condition = b-false} h onTrue onFalse = onFalse Prim.refl h
+
+fInferLambdaSound :
+  {arg res : FType} {body : FExpr} {ty : FType} →
+  FHasType nil (f-lambda arg res body) ty →
+  (baseArg : FBaseType arg) × (baseRes : FBaseType res) ×
+    (FHasType (cons (fBaseBinding baseArg) nil) body res ×
+      Id FType ty (ft-arrow arg res))
+fInferLambdaSound (fth-lambda baseArg baseRes bodyTyped) =
+  (baseArg, baseRes, (bodyTyped, Prim.refl))
+
+fFunctionSlotFSound :
+  {arg res : FType} {body : FExpr} {slot : FSlot} →
+  Id (TOption FSlot) (fFunctionSlotF arg res body) (to-some slot) →
+  (baseArg : FBaseType arg) × (baseRes : FBaseType res) ×
+    (FHasType (cons (fBaseBinding baseArg) nil) body res ×
+      Id FSlot slot (fs-function arg res body))
+unfolding fFunctionSlotF tOptionBind
+fFunctionSlotFSound h =
+  let inferred = fOptionBindSomeInvC h in
+  let lambdaParts = fInferLambdaSound (fInferSound inferred.1) in
+  fOptionBoolCaseInvElim inferred.2
+    (λ typeEq someEq.
+      (lambdaParts.0, lambdaParts.1, (lambdaParts.2.0,
+        idSym (toSomeInj someEq))))
+    (λ falseEq noneEq. elim noneEq [ ])
+
+fValueSlotRespectSlot :
+  {value : FValue} {binding : FBinding} {first second : FSlot} →
+  Id FSlot first second → FValueSlot value binding first →
+  FValueSlot value binding second
+fValueSlotRespectSlot Prim.refl proof = proof
+
+fValueSlotFSound :
+  {value : FValue} {binding : FBinding} {slot : FSlot} →
+  Id (TOption FSlot) (fValueSlotF value binding) (to-some slot) →
+  FValueSlot value binding slot
+unfolding fValueSlotF fFunctionSlotF tOptionBind fOptionBindSomeInvC
+fValueSlotFSound {value = fv-unit} {binding = fbind-unit} {slot = slot} h =
+  fValueSlotRespectSlot (toSomeInj h) fvs-unit
+fValueSlotFSound {value = fv-bool value} {binding = fbind-bool} {slot = slot} h =
+  fValueSlotRespectSlot (toSomeInj h) fvs-bool
+fValueSlotFSound {value = fv-int value} {binding = fbind-int} {slot = slot} h =
+  fValueSlotRespectSlot (toSomeInj h) fvs-int
+fValueSlotFSound {value = fv-handle id} {binding = fbind-owned} {slot = slot} h =
+  fValueSlotRespectSlot (toSomeInj h) fvs-handle
+fValueSlotFSound {value = fv-function arg res body}
+  {binding = fbind-function arg2 res2} {slot = slot} h =
+  fOptionBoolCaseInvElim h
+    (λ arrowEq functionEq.
+      let arrowParts = tAndBTrue arrowEq in
+      fOptionBindSomeInvElimC functionEq
+        (λ functionValue optionEq nextEq.
+          let functionParts = fFunctionSlotFSound optionEq in
+          let slotEq = idTrans (idSym functionParts.2.1) (toSomeInj nextEq) in
+          let bindingEq = fIdCong2 {f = fbind-function}
+            (fTypeEqBTrue arrowParts.0) (fTypeEqBTrue arrowParts.1) in
+          fValueSlotRespect (idSym bindingEq)
+            (fValueSlotRespectSlot slotEq
+              (fvs-function functionParts.0 functionParts.1 functionParts.2.0))))
+    (λ falseEq noneEq. elim noneEq [ ])
+fValueSlotFSound h = elim h [ ]
+
+fValueSlotHasType :
+  {value : FValue} {binding : FBinding} {slot : FSlot} →
+  FValueSlot value binding slot → FValueHasType value (fBindingType binding)
+unfolding fBindingType
+fValueSlotHasType fvs-unit = fvht-unit
+fValueSlotHasType fvs-bool = fvht-bool
+fValueSlotHasType fvs-int = fvht-int
+fValueSlotHasType fvs-handle = fvht-handle
+fValueSlotHasType (fvs-function baseArg baseRes bodyTyped) =
+  fvht-function baseArg baseRes bodyTyped
+
+fBaseBindingType :
+  {ty : FType} → (base : FBaseType ty) → Id FType (fBindingType (fBaseBinding base)) ty
+unfolding fBindingType fBaseBinding
+fBaseBindingType fb-unit = Prim.refl
+fBaseBindingType fb-bool = Prim.refl
+fBaseBindingType fb-int = Prim.refl
+fBaseBindingType fb-handle = Prim.refl
+
+fBaseValueSlotHasType :
+  {value : FValue} {slot : FSlot} {ty : FType} {base : FBaseType ty} →
+  FValueSlot value (fBaseBinding base) slot → FValueHasType value ty
+fBaseValueSlotHasType {value = value} {ty = ty} {base = base} valueSlot =
+  fIdSubst {P = λ current. FValueHasType value current}
+    (fBaseBindingType base) (fValueSlotHasType valueSlot)
+
+fBaseBindingLetBinding :
+  {ty : FType} → (base : FBaseType ty) → FLetBinding ty (fBaseBinding base)
+unfolding fBaseBinding
+fBaseBindingLetBinding fb-unit = f-let-binding-unit
+fBaseBindingLetBinding fb-bool = f-let-binding-bool
+fBaseBindingLetBinding fb-int = f-let-binding-int
+fBaseBindingLetBinding fb-handle = f-let-binding-handle
+
+fSameHandleBTrue :
+  {id : Nat} {value : FValue} →
+  Id BBool (fSameHandleB id value) b-true → Id FValue value (fv-handle id)
+unfolding fSameHandleB
+fSameHandleBTrue {value = fv-handle other} h =
+  fIdCong {f = fv-handle} (tNatEqBTrueId h)
+fSameHandleBTrue {value = fv-unit} h = elim h [ ]
+fSameHandleBTrue {value = fv-bool value} h = elim h [ ]
+fSameHandleBTrue {value = fv-int value} h = elim h [ ]
+fSameHandleBTrue {value = fv-function arg res body} h = elim h [ ]
+
+fDifferentOfNotSame :
+  {id : Nat} {value : FValue} →
+  Id BBool (fSameHandleB id value) b-false → FDifferent id value
+unfolding fSameHandleB
+fDifferentOfNotSame {value = fv-handle other} h =
+  f-different-handle (tNatEqBFalse h)
+fDifferentOfNotSame {value = fv-unit} h = f-different-unit
+fDifferentOfNotSame {value = fv-bool value} h = f-different-bool
+fDifferentOfNotSame {value = fv-int value} h = f-different-int
+fDifferentOfNotSame {value = fv-function arg res body} h = f-different-function
+
+fLetCleanRespect :
+  {slot : FSlot} {value : FValue} {state : BState}
+    {events events' : List BEvent} {final final' : BState} →
+  Id (List BEvent) events events' → Id BState final final' →
+  FLetClean slot value state events final →
+  FLetClean slot value state events' final'
+fLetCleanRespect Prim.refl Prim.refl clean = clean
+
+fCleanKeepRespect :
+  {id other : Nat} {state : BState} → Id Nat other id →
+  FLetClean (fs-owned id) (fv-handle other) state
+    (fCleanEvents (fs-owned id) (fv-handle other))
+    (fCleanFinal (fs-owned id) (fv-handle other) state)
+unfolding fCleanEvents fCleanFinal fSameHandleB tNatEqB tBBoolElim
+fCleanKeepRespect {id = id} {state = state} Prim.refl =
+  let eventsEq = tBBoolElimRespect3 {C = List BEvent}
+    (fSameHandleBRefl {id = id}) Prim.refl Prim.refl in
+  let finalEq = tBBoolElimRespect3 {C = BState}
+    (fSameHandleBRefl {id = id}) Prim.refl Prim.refl in
+  fLetCleanRespect (idSym eventsEq) (idSym finalEq) flc-keep
+
+fCleanLegalBSound :
+  {slot : FSlot} {value : FValue} {state : BState} →
+  Id BBool (fCleanLegalB slot value state) b-true →
+  FLetClean slot value state (fCleanEvents slot value) (fCleanFinal slot value state)
+unfolding fCleanLegalB fCleanEvents fCleanFinal fSameHandleB tBBoolElim
+fCleanLegalBSound {slot = fs-unit} h = flc-unit
+fCleanLegalBSound {slot = fs-bool value} h = flc-bool
+fCleanLegalBSound {slot = fs-int value} h = flc-int
+fCleanLegalBSound {slot = fs-function arg res body} h = flc-function
+fCleanLegalBSound {slot = fs-moved id} h = flc-moved
+fCleanLegalBSound {slot = fs-deleted id} h = flc-deleted
+fCleanLegalBSound {slot = fs-owned id} {value = fv-handle other} {state = state} h =
+  fBoolCaseTrueInvElim h
+    (λ sameEq sameValueEq.
+      fCleanKeepRespect (tNatEqBTrueId sameEq))
+    (λ notSameEq andEq.
+      let parts = tAndBTrue andEq in
+      let eventsEq = tBBoolElimRespect3 {C = List BEvent} notSameEq Prim.refl Prim.refl in
+      let finalEq = tBBoolElimRespect3 {C = BState} notSameEq Prim.refl Prim.refl in
+      fLetCleanRespect (idSym eventsEq) (idSym finalEq)
+        (flc-drop (f-different-handle (tNatEqBFalse notSameEq))
+          (tLiveBSound parts.0) (tNoActiveLoanBSound parts.1)))
+fCleanLegalBSound {slot = fs-owned id} {value = fv-unit} {state = state} h =
+  let parts = tAndBTrue h in
+  flc-drop f-different-unit (tLiveBSound parts.0) (tNoActiveLoanBSound parts.1)
+fCleanLegalBSound {slot = fs-owned id} {value = fv-bool value} {state = state} h =
+  let parts = tAndBTrue h in
+  flc-drop f-different-bool (tLiveBSound parts.0) (tNoActiveLoanBSound parts.1)
+fCleanLegalBSound {slot = fs-owned id} {value = fv-int value} {state = state} h =
+  let parts = tAndBTrue h in
+  flc-drop f-different-int (tLiveBSound parts.0) (tNoActiveLoanBSound parts.1)
+fCleanLegalBSound {slot = fs-owned id} {value = fv-function arg res body} {state = state} h =
+  let parts = tAndBTrue h in
+  flc-drop f-different-function (tLiveBSound parts.0) (tNoActiveLoanBSound parts.1)
+
+fLetCleanOfGuard :
+  {slot : FSlot} {value : FValue} {state : BState}
+    {events : List BEvent} {final : BState} →
+  Id BBool (fCleanLegalB slot value state) b-true →
+  Id (List BEvent) (fCleanEvents slot value) events →
+  Id BState (fCleanFinal slot value state) final →
+  FLetClean slot value state events final
+fLetCleanOfGuard {slot = slot} {value = value} {state = state}
+  cleanEq eventsEq finalEq =
+  fLetCleanRespect eventsEq finalEq (fCleanLegalBSound cleanEq)
+
+fStepInputRespect :
+  {first second : FConfig} {events : List BEvent} {next : FConfig} →
+  Id FConfig first second → FStep second events next → FStep first events next
+fStepInputRespect Prim.refl step = step
+
+fStepRespectComputed :
+  {config : FConfig} {canonicalEvents : List BEvent} {canonicalNext : FConfig}
+    {events : List BEvent} {next : FConfig} →
+  FStep config canonicalEvents canonicalNext →
+  Id FStepResult (fs-step canonicalEvents canonicalNext) (fs-step events next) →
+  FStep config events next
+fStepRespectComputed canonical computed =
+  let output = fStepPairInj computed in
+  fStepRespect output.0 output.1 canonical
+
+fConfigCtx : FConfig → List FSlot
+fConfigCtx (fc-eval bindings ctx expr state kont) = ctx
+fConfigCtx (fc-done bindings ctx value state kont) = ctx
+
+fConfigValue : FConfig → FValue
+fConfigValue (fc-eval bindings ctx expr state kont) = fv-unit
+fConfigValue (fc-done bindings ctx value state kont) = value
+
+fConfigState : FConfig → BState
+fConfigState (fc-eval bindings ctx expr state kont) = state
+fConfigState (fc-done bindings ctx value state kont) = state
+
+fDoneConfigInj :
+  {bindings : List FBinding} {ctx ctx' : List FSlot} {value value' : FValue}
+    {state state' : BState} →
+  Id FConfig (fc-done bindings ctx value state nil)
+    (fc-done bindings ctx' value' state' nil) →
+  Id (List FSlot) ctx ctx' × Id FValue value value' × Id BState state state'
+unfolding fConfigCtx fConfigValue fConfigState
+fDoneConfigInj configEq =
+  (fIdCong {f = fConfigCtx} configEq,
+    fIdCong {f = fConfigValue} configEq, fIdCong {f = fConfigState} configEq)
+
+fStepRespectComputedAligned :
+  {config : FConfig} {canonicalEvents : List BEvent} {canonicalNext : FConfig}
+    {events : List BEvent} {next : FConfig} {helper : FStepResult} →
+  FStep config canonicalEvents canonicalNext →
+  Id FStepResult helper (fs-step canonicalEvents canonicalNext) →
+  Id FStepResult helper (fs-step events next) →
+  FStep config events next
+fStepRespectComputedAligned {events = events} {next = next} canonical aligned computed =
+  let targetEq = fIdSubst
+    {P = λ result. Id FStepResult result (fs-step events next)} aligned computed in
+  fStepRespectComputed canonical targetEq
+
+fStepBoolCaseCanonical :
+  {condition : BBool} {onTrue onFalse : FStepResult} →
+  Id BBool condition b-true →
+  Id FStepResult (fStepBoolCase condition onTrue onFalse) onTrue
+unfolding fStepBoolCase
+fStepBoolCaseCanonical {condition = b-true} {onTrue = onTrue} {onFalse = onFalse}
+  conditionEq = Prim.refl
+fStepBoolCaseCanonical {condition = b-false} {onTrue = onTrue} {onFalse = onFalse}
+  conditionEq = elim conditionEq [ ]
+
+fVarSlotFStepSound :
+  {bindings : List FBinding} {index : Nat} {slot : FSlot} {ctx : List FSlot}
+    {state : BState} {kont : List FCont} {events : List BEvent} {next : FConfig} →
+  FAt FSlot index ctx slot →
+  Id FStepResult (fVarSlotF bindings index slot ctx state kont) (fs-step events next) →
+  FStep (fc-eval bindings ctx (f-var index) state kont) events next
+unfolding fVarSlotF fStepOptionBind fStepBoolCase
+fVarSlotFStepSound {slot = fs-unit} at computed =
+  fStepRespectComputed (f-step-var-copy at fsv-unit fcopy-unit) computed
+fVarSlotFStepSound {slot = fs-bool value} at computed =
+  fStepRespectComputed (f-step-var-copy at fsv-bool fcopy-bool) computed
+fVarSlotFStepSound {slot = fs-int value} at computed =
+  fStepRespectComputed (f-step-var-copy at fsv-int fcopy-int) computed
+fVarSlotFStepSound {slot = fs-function arg res body} at computed =
+  let functionInv = fStepOptionBindSomeInv computed in
+  let functionParts = fFunctionSlotFSound functionInv.1 in
+  let aligned = fStepOptionBindSomeRespect
+    (fFunctionSlotFComplete functionParts.0 functionParts.1 functionParts.2.0)
+    Prim.refl in
+  fStepRespectComputedAligned
+    (f-step-var-copy at
+      (fsv-function functionParts.0 functionParts.1 functionParts.2.0)
+      fcopy-function) aligned computed
+fVarSlotFStepSound {slot = fs-owned id} at computed =
+  fStepBoolCaseInvElim computed
+    (λ liveEq stepEq.
+      let aligned = fStepBoolCaseCanonical (tLiveBTrue (tLiveBSound liveEq)) in
+      fStepRespectComputedAligned (f-step-var-move at (tLiveBSound liveEq))
+        aligned computed)
+    (λ falseEq stuckEq. elim stuckEq [ ])
+fVarSlotFStepSound {slot = fs-moved id} at computed = elim computed [ ]
+fVarSlotFStepSound {slot = fs-deleted id} at computed = elim computed [ ]
+
+fVarFStepSound :
+  {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fVarF bindings ctx index state kont) (fs-step events next) →
+  FStep (fc-eval bindings ctx (f-var index) state kont) events next
+unfolding fVarF
+fVarFStepSound computed =
+  let slotInv = fStepOptionBindSomeInv computed in
+  fVarSlotFStepSound (fSlotAtSound slotInv.1) slotInv.2
+
+fMoveSlotFStepSound :
+  {bindings : List FBinding} {index : Nat} {slot : FSlot} {ctx : List FSlot}
+    {state : BState} {kont : List FCont} {events : List BEvent} {next : FConfig} →
+  FAt FSlot index ctx slot →
+  Id FStepResult (fMoveSlotF bindings index slot ctx state kont) (fs-step events next) →
+  FStep (fc-eval bindings ctx (f-move index) state kont) events next
+unfolding fMoveSlotF fStepBoolCase
+fMoveSlotFStepSound {slot = fs-owned id} at computed =
+  fStepBoolCaseInvElim computed
+    (λ liveEq stepEq.
+      let aligned = fStepBoolCaseCanonical (tLiveBTrue (tLiveBSound liveEq)) in
+      fStepRespectComputedAligned (f-step-move at (tLiveBSound liveEq))
+        aligned computed)
+    (λ falseEq stuckEq. elim stuckEq [ ])
+fMoveSlotFStepSound {slot = slot} at computed = elim computed [ ]
+
+fMoveFStepSound :
+  {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fMoveF bindings ctx index state kont) (fs-step events next) →
+  FStep (fc-eval bindings ctx (f-move index) state kont) events next
+unfolding fMoveF
+fMoveFStepSound computed =
+  let slotInv = fStepOptionBindSomeInv computed in
+  fMoveSlotFStepSound (fSlotAtSound slotInv.1) slotInv.2
+
+fDeleteSlotFStepSound :
+  {bindings : List FBinding} {index : Nat} {slot : FSlot} {ctx : List FSlot}
+    {state : BState} {kont : List FCont} {events : List BEvent} {next : FConfig} →
+  FAt FSlot index ctx slot →
+  Id FStepResult (fDeleteSlotF bindings index slot ctx state kont) (fs-step events next) →
+  FStep (fc-eval bindings ctx (f-delete index) state kont) events next
+unfolding fDeleteSlotF fStepBoolCase
+fDeleteSlotFStepSound {bindings = bindings} {index = index}
+  {slot = fs-owned id} {ctx = ctx} {state = state} {kont = kont} at computed =
+  fStepBoolCaseInvElim computed
+    (λ liveEq inner.
+      fStepBoolCaseInvElim inner
+        (λ noLoanEq stepEq.
+          let canonicalResult : FStepResult =
+            fs-step (cons (resource-event (ev-delete id)) nil)
+              (fc-done bindings (fSetAt FSlot index (fs-deleted id) ctx) fv-unit
+                (record state { deleted = cons id state.deleted }) kont) in
+          let innerResult : FStepResult =
+            fStepBoolCase (tNoActiveLoanB id state.active) canonicalResult fs-stuck in
+          let innerAligned = fStepBoolCaseCanonical
+            {onTrue = canonicalResult} {onFalse = fs-stuck}
+            (tNoActiveLoanBTrue (tNoActiveLoanBSound noLoanEq)) in
+          let outerResult : FStepResult =
+            fStepBoolCase (tLiveB id state) innerResult fs-stuck in
+          let outerAligned = fStepBoolCaseCanonical
+            {onTrue = innerResult} {onFalse = fs-stuck}
+            (tLiveBTrue (tLiveBSound liveEq)) in
+          let aligned = fIdSubst
+            {P = λ result. Id FStepResult outerResult result}
+            innerAligned outerAligned in
+          fStepRespectComputedAligned
+            (f-step-delete at (tLiveBSound liveEq) (tNoActiveLoanBSound noLoanEq))
+            aligned computed)
+        (λ falseEq stuckEq. elim stuckEq [ ]))
+    (λ falseEq stuckEq. elim stuckEq [ ])
+fDeleteSlotFStepSound {slot = slot} at computed = elim computed [ ]
+
+fDeleteFStepSound :
+  {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fDeleteF bindings ctx index state kont) (fs-step events next) →
+  FStep (fc-eval bindings ctx (f-delete index) state kont) events next
+unfolding fDeleteF
+fDeleteFStepSound computed =
+  let slotInv = fStepOptionBindSomeInv computed in
+  fDeleteSlotFStepSound (fSlotAtSound slotInv.1) slotInv.2
+
+fLetReturnFStepSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {ty : FType} {body : FExpr} {rest : List FCont}
+    {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fLetReturnF bindings ctx value state ty body rest)
+    (fs-step events next) →
+  FStep (fc-done bindings ctx value state (cons (fk-let ty body) rest)) events next
+unfolding fLetReturnF
+fLetReturnFStepSound computed =
+  let bindingInv = fStepOptionBindSomeInv computed in
+  let slotInv = fStepOptionBindSomeInv bindingInv.2 in
+  let letBinding = fLetBindingFSound bindingInv.1 in
+  let valueSlot = fValueSlotFSound slotInv.1 in
+  let aligned = fStepOptionBindSomeRespect (fLetBindingFComplete letBinding)
+    (fStepOptionBindSomeRespect (fValueSlotFComplete valueSlot) Prim.refl) in
+  fStepRespectComputedAligned (f-step-let-value letBinding valueSlot)
+    aligned computed
+
+fApplyArgFStepSound :
+  {bindings : List FBinding} {ctx : List FSlot} {argumentValue : FValue}
+    {state : BState} {functionValue : FValue} {rest : List FCont}
+    {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fApplyArgF bindings ctx argumentValue state functionValue rest)
+    (fs-step events next) →
+  FStep (fc-done bindings ctx argumentValue state
+    (cons (fk-apply-arg functionValue) rest)) events next
+unfolding fApplyArgF
+fApplyArgFStepSound {functionValue = fv-function arg res body} computed =
+  let baseInv = fStepOptionBindSomeInv computed in
+  let baseParts = fBaseBindingFSound baseInv.1 in
+  let slotInv = fStepOptionBindSomeInv baseInv.2 in
+  let valueSlot = fValueSlotRespect (idSym baseParts.1) (fValueSlotFSound slotInv.1) in
+  let aligned = fStepOptionBindSomeRespect (fBaseBindingFComplete baseParts.0)
+    (fStepOptionBindSomeRespect (fValueSlotFComplete valueSlot) Prim.refl) in
+  fStepRespectComputedAligned
+    (f-step-apply-arg baseParts.0 (fBaseValueSlotHasType {base = baseParts.0} valueSlot)
+      (fBaseBindingLetBinding baseParts.0) valueSlot) aligned computed
+fApplyArgFStepSound {functionValue = value} computed = elim computed [ ]
+
+fReturnIfFStepSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {thenExpr elseExpr : FExpr} {rest : List FCont}
+    {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fReturnIfF bindings ctx value state thenExpr elseExpr rest)
+    (fs-step events next) →
+  FStep (fc-done bindings ctx value state
+    (cons (fk-if thenExpr elseExpr) rest)) events next
+unfolding fReturnIfF
+fReturnIfFStepSound {value = fv-bool b-true} computed =
+  fStepRespectComputed f-step-if-true computed
+fReturnIfFStepSound {value = fv-bool b-false} computed =
+  fStepRespectComputed f-step-if-false computed
+fReturnIfFStepSound {value = fv-unit} computed = elim computed [ ]
+fReturnIfFStepSound {value = fv-int value} computed = elim computed [ ]
+fReturnIfFStepSound {value = fv-handle id} computed = elim computed [ ]
+fReturnIfFStepSound {value = fv-function arg res body} computed = elim computed [ ]
+
+fApplyFuncFStepSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {argument : FExpr} {rest : List FCont} {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fApplyFuncF bindings ctx value state argument rest)
+    (fs-step events next) →
+  FStep (fc-done bindings ctx value state
+    (cons (fk-apply-func argument) rest)) events next
+unfolding fApplyFuncF
+fApplyFuncFStepSound {value = fv-function arg res body} computed =
+  fStepRespectComputed f-step-apply-func computed
+fApplyFuncFStepSound {value = fv-unit} computed = elim computed [ ]
+fApplyFuncFStepSound {value = fv-bool flag} computed = elim computed [ ]
+fApplyFuncFStepSound {value = fv-int literal} computed = elim computed [ ]
+fApplyFuncFStepSound {value = fv-handle id} computed = elim computed [ ]
+
+fLetBodyCtxFStepSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {outerBindings : List FBinding} {outerCtx : List FSlot} {rest : List FCont}
+    {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fLetBodyCtxF bindings ctx value state outerBindings outerCtx rest)
+    (fs-step events next) →
+  FStep (fc-done bindings ctx value state
+    (cons (fk-let-body outerBindings outerCtx) rest)) events next
+unfolding fLetBodyCtxF fStepBoolCase
+fLetBodyCtxFStepSound {bindings = nil} computed = elim computed [ ]
+fLetBodyCtxFStepSound {bindings = cons binding currentOuterBindings} {ctx = nil}
+  computed = elim computed [ ]
+fLetBodyCtxFStepSound {bindings = cons binding currentOuterBindings}
+  {ctx = cons slot currentOuterCtx} {value = value} {state = state}
+  {outerCtx = outerCtx} {rest = rest} computed =
+  fStepBoolCaseInvElim computed
+    (λ tailEq inner.
+      let tailParts = tAndBTrue tailEq in
+      let bindingsEq = fBindingsEqBSound tailParts.0 in
+      let slotsEq = fSlotsEqBSound tailParts.1 in
+      fStepBoolCaseInvElim inner
+        (λ cleanEq stepEq.
+          let output = fStepPairInj stepEq in
+          let clean = fCleanLegalBSound cleanEq in
+          let frameEq = fIdCong2 {f = fk-let-body}
+            (idSym bindingsEq) (idSym slotsEq) in
+          let kontEq = fIdCong {f = λ frame. cons frame rest} frameEq in
+          let sourceEq = fIdCong
+            {f = λ kont. fc-done (cons binding currentOuterBindings)
+              (cons slot currentOuterCtx) value state kont} kontEq in
+          let outerNextEq = idTrans
+            (fIdCong {f = λ cs. fc-done currentOuterBindings cs value
+              (fCleanFinal slot value state) rest} slotsEq)
+            (fIdCong {f = λ bs. fc-done bs outerCtx value
+              (fCleanFinal slot value state) rest} bindingsEq) in
+          fStepRespect output.0 (idTrans outerNextEq output.1)
+            (fStepInputRespect sourceEq (f-step-let-body clean)))
+        (λ falseEq stuckEq. elim stuckEq [ ]))
+    (λ falseEq stuckEq. elim stuckEq [ ])
+
+fApplyReturnCtxFStepSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {outerBindings : List FBinding} {caller : List FSlot} {rest : List FCont}
+    {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fApplyReturnCtxF bindings ctx value state outerBindings caller rest)
+    (fs-step events next) →
+  FStep (fc-done bindings ctx value state
+    (cons (fk-apply-return outerBindings caller) rest)) events next
+unfolding fApplyReturnCtxF fApplyReturnSlotF fStepBoolCase fBaseBinding
+fApplyReturnCtxFStepSound {bindings = cons fbind-unit nil} {ctx = cons slot nil}
+  computed =
+  fStepBoolCaseInvElim computed
+    (λ cleanEq stepEq.
+      let output = fStepPairInj stepEq in
+      let clean = fCleanLegalBSound cleanEq in
+      fStepRespect output.0 output.1
+        (f-step-apply-return {arg = ft-unit} {res = ft-unit} {body = f-unit} {binding = fbind-unit}
+          {baseArg = fb-unit} clean))
+    (λ falseEq stuckEq. elim stuckEq [ ])
+fApplyReturnCtxFStepSound {bindings = cons fbind-bool nil} {ctx = cons slot nil}
+  computed =
+  fStepBoolCaseInvElim computed
+    (λ cleanEq stepEq.
+      let output = fStepPairInj stepEq in
+      let clean = fCleanLegalBSound cleanEq in
+      fStepRespect output.0 output.1
+        (f-step-apply-return {arg = ft-bool} {res = ft-bool} {body = f-unit} {binding = fbind-unit}
+          {baseArg = fb-bool} clean))
+    (λ falseEq stuckEq. elim stuckEq [ ])
+fApplyReturnCtxFStepSound {bindings = cons fbind-int nil} {ctx = cons slot nil}
+  computed =
+  fStepBoolCaseInvElim computed
+    (λ cleanEq stepEq.
+      let output = fStepPairInj stepEq in
+      let clean = fCleanLegalBSound cleanEq in
+      fStepRespect output.0 output.1
+        (f-step-apply-return {arg = ft-int} {res = ft-int} {body = f-unit} {binding = fbind-unit}
+          {baseArg = fb-int} clean))
+    (λ falseEq stuckEq. elim stuckEq [ ])
+fApplyReturnCtxFStepSound {bindings = cons fbind-owned nil} {ctx = cons slot nil}
+  computed =
+  fStepBoolCaseInvElim computed
+    (λ cleanEq stepEq.
+      let output = fStepPairInj stepEq in
+      let clean = fCleanLegalBSound cleanEq in
+      fStepRespect output.0 output.1
+        (f-step-apply-return {arg = ft-handle} {res = ft-handle} {body = f-unit} {binding = fbind-unit}
+          {baseArg = fb-handle} clean))
+    (λ falseEq stuckEq. elim stuckEq [ ])
+fApplyReturnCtxFStepSound computed = elim computed [ ]
+
+fStepFSound :
+  {config : FConfig} {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fStepF config) (fs-step events next) → FStep config events next
+unfolding fStepF fContReturnF fReturnIfF fApplyFuncF
+fStepFSound {config = fc-eval bindings ctx f-unit state kont} computed =
+  fStepFCanonicalSound f-step-unit computed
+fStepFSound {config = fc-eval bindings ctx (f-bool value) state kont} computed =
+  fStepFCanonicalSound f-step-bool computed
+fStepFSound {config = fc-eval bindings ctx (f-int value) state kont} computed =
+  fStepFCanonicalSound f-step-int computed
+fStepFSound {config = fc-eval bindings ctx f-new state kont} computed =
+  fStepBoolCaseInvElim computed
+    (λ duplicateEq stuckEq. elim stuckEq [ ])
+    (λ freshEq stepEq.
+      let freshParts = tDuplicateAllocBFalse freshEq in
+      fStepFCanonicalSound (f-step-new freshParts.0 freshParts.1) computed)
+fStepFSound {config = fc-eval bindings ctx (f-var index) state kont} computed =
+  fVarFStepSound computed
+fStepFSound {config = fc-eval bindings ctx (f-let ty valueExpr body) state kont} computed =
+  fStepFCanonicalSound f-step-let computed
+fStepFSound {config = fc-eval bindings ctx (f-if cond thenExpr elseExpr) state kont} computed =
+  fStepFCanonicalSound f-step-if computed
+fStepFSound {config = fc-eval bindings ctx (f-move index) state kont} computed =
+  fMoveFStepSound computed
+fStepFSound {config = fc-eval bindings ctx (f-delete index) state kont} computed =
+  fDeleteFStepSound computed
+fStepFSound {config = fc-eval bindings ctx (f-lambda arg res body) state kont} computed =
+  fStepFCanonicalSound f-step-lambda computed
+fStepFSound {config = fc-eval bindings ctx (f-apply func argument) state kont} computed =
+  fStepFCanonicalSound f-step-apply computed
+fStepFSound {config = fc-done bindings ctx value state nil} computed = elim computed [ ]
+fStepFSound {config = fc-done bindings ctx value state (cons (fk-let ty body) rest)}
+  computed = fLetReturnFStepSound computed
+fStepFSound {config = fc-done bindings ctx value state
+  (cons (fk-let-body outerBindings outerCtx) rest)} computed =
+  fLetBodyCtxFStepSound computed
+fStepFSound {config = fc-done bindings ctx value state
+  (cons (fk-if thenExpr elseExpr) rest)} computed =
+  fReturnIfFStepSound computed
+fStepFSound {config = fc-done bindings ctx value state
+  (cons (fk-apply-func argument) rest)} computed =
+  fApplyFuncFStepSound computed
+fStepFSound {config = fc-done bindings ctx value state
+  (cons (fk-apply-arg functionValue) rest)} computed =
+  fApplyArgFStepSound computed
+fStepFSound {config = fc-done bindings ctx value state
+  (cons (fk-apply-return outerBindings caller) rest)} computed =
+  fApplyReturnCtxFStepSound computed
 
 fStepDeterministic :
   {before after after' : FConfig} {events events' : List BEvent} →
@@ -18868,18 +19501,6 @@ fKontExecRespect :
   FKontExec bindings ctx value state kont out →
   FKontExec bindings ctx' value' state' kont out
 fKontExecRespect Prim.refl Prim.refl Prim.refl typed = typed
-
-fConfigCtx : FConfig → List FSlot
-fConfigCtx (fc-eval bindings ctx expr state kont) = ctx
-fConfigCtx (fc-done bindings ctx value state kont) = ctx
-
-fConfigValue : FConfig → FValue
-fConfigValue (fc-eval bindings ctx expr state kont) = fv-unit
-fConfigValue (fc-done bindings ctx value state kont) = value
-
-fConfigState : FConfig → BState
-fConfigState (fc-eval bindings ctx expr state kont) = state
-fConfigState (fc-done bindings ctx value state kont) = state
 
 fKontExecStateRespect :
   {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
@@ -19320,7 +19941,7 @@ fStepFConfigExecPreserve :
   Id FStepResult (fStepF before) (fs-step events after) →
   FConfigExec after out
 fStepFConfigExecPreserve typed computed =
-  fStepPreservesConfigExec typed (fStepFSound computed typed)
+  fStepPreservesConfigExec typed (fStepFSoundExec computed typed)
 
 data FComputedSteps : FConfig → List BEvent → FConfig → Type 0 where
   fcsteps-nil : {config : FConfig} → FComputedSteps config nil config
@@ -19336,13 +19957,20 @@ fStepsComputed f-steps-nil = fcsteps-nil
 fStepsComputed (f-steps-cons step rest) =
   fcsteps-cons (fStepFComplete step) (fStepsComputed rest)
 
+fComputedStepsToSteps :
+  {before after : FConfig} {events : List BEvent} →
+  FComputedSteps before events after → FSteps before events after
+fComputedStepsToSteps fcsteps-nil = f-steps-nil
+fComputedStepsToSteps (fcsteps-cons computed rest) =
+  f-steps-cons (fStepFSound computed) (fComputedStepsToSteps rest)
+
 fComputedStepsToStepsExec :
   {before after : FConfig} {events : List BEvent} {out : FType} →
   FConfigExec before out → FComputedSteps before events after →
   FSteps before events after
 fComputedStepsToStepsExec typed fcsteps-nil = f-steps-nil
 fComputedStepsToStepsExec typed (fcsteps-cons computed rest) =
-  f-steps-cons (fStepFSound computed typed)
+  f-steps-cons (fStepFSoundExec computed typed)
     (fComputedStepsToStepsExec (fStepFConfigExecPreserve typed computed) rest)
 
 fComputedStepsPreserveConfigExec :
@@ -19505,17 +20133,6 @@ fStepsTerminalDeterministic
   let rest'' = fIdSubst {P = λ current. FSteps current second' final'} (idSym stepEq.1) rest' in
   let tailEq = fStepsTerminalDeterministic rest rest'' terminal terminal' in
   (fIdCong2 {f = append BEvent} stepEq.0 tailEq.0, tailEq.1)
-
-fDoneConfigInj :
-  {bindings : List FBinding} {ctx ctx' : List FSlot} {value value' : FValue}
-    {state state' : BState} →
-  Id FConfig (fc-done bindings ctx value state nil)
-    (fc-done bindings ctx' value' state' nil) →
-  Id (List FSlot) ctx ctx' × Id FValue value value' × Id BState state state'
-unfolding fConfigCtx fConfigValue fConfigState
-fDoneConfigInj configEq =
-  (fIdCong {f = fConfigCtx} configEq,
-    fIdCong {f = fConfigValue} configEq, fIdCong {f = fConfigState} configEq)
 
 fEvalDeterministic :
   {bindings : List FBinding} {ctx : List FSlot} {expr : FExpr} {state : BState}
@@ -21628,20 +22245,20 @@ m238UnitStuck = fStepFTerminal f-terminal-done
 m238UnitSound :
   FStep (fc-eval nil nil f-unit bInitial nil) nil (fc-done nil nil fv-unit bInitial nil)
 m238UnitSound =
-  fStepFSound m238UnitComputed m233UnitConfigExec
+  fStepFSoundExec m238UnitComputed m233UnitConfigExec
 
 m238BoolSound :
   FStep (fc-eval nil nil (f-bool b-true) bInitial nil) nil
     (fc-done nil nil (fv-bool b-true) bInitial nil)
 m238BoolSound =
-  fStepFSound m238BoolComputed
+  fStepFSoundExec m238BoolComputed
     (fExecHasTypeConfigExec (fex-bool {value = b-true}) m230InitialContext)
 
 m238IntSound :
   FStep (fc-eval nil nil (f-int 42) bInitial nil) nil
     (fc-done nil nil (fv-int 42) bInitial nil)
 m238IntSound =
-  fStepFSound m238IntComputed
+  fStepFSoundExec m238IntComputed
     (fExecHasTypeConfigExec (fex-int {value = 42}) m230InitialContext)
 
 m238NewSound :
@@ -21649,13 +22266,13 @@ m238NewSound :
     (cons (resource-event (ev-allocate zero)) nil)
     (fc-done nil nil (fv-handle zero) btState1 nil)
 m238NewSound =
-  fStepFSound m238NewComputed
+  fStepFSoundExec m238NewComputed
     (fExecHasTypeConfigExec (fex-new notMemZeroNil notMemZeroNil) m230InitialContext)
 
 m238LetSound :
   FStep (fc-eval nil nil m230LetDrop bInitial nil) nil
     (fc-eval nil nil f-new bInitial (cons (fk-let ft-handle f-unit) nil))
-m238LetSound = fStepFSound m238LetComputed m233LetDropConfigExec
+m238LetSound = fStepFSoundExec m238LetComputed m233LetDropConfigExec
 
 m238LetValueSound :
   FStep
@@ -21663,7 +22280,7 @@ m238LetValueSound :
       (cons (fk-let ft-handle f-unit) nil)) nil
     (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) f-unit
       btState1 (cons (fk-let-body nil nil) nil))
-m238LetValueSound = fStepFSound m238LetValueComputed m233LetDoneResidual
+m238LetValueSound = fStepFSoundExec m238LetValueComputed m233LetDoneResidual
 
 m238LetBodySound :
   FStep
@@ -21671,26 +22288,26 @@ m238LetBodySound :
       (cons (fk-let-body nil nil) nil))
     (cons (resource-event (ev-drop zero)) nil)
     (fc-done nil nil fv-unit btState2 nil)
-m238LetBodySound = fStepFSound m238LetBodyComputed m233LetBodyDoneResidual
+m238LetBodySound = fStepFSoundExec m238LetBodyComputed m233LetBodyDoneResidual
 
 m238IfSound :
   FStep (fc-eval nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial nil) nil
     (fc-eval nil nil (f-bool b-true) bInitial
       (cons (fk-if (f-int 1) (f-int 2)) nil))
-m238IfSound = fStepFSound m238IfComputed m233IfConfigExec
+m238IfSound = fStepFSoundExec m238IfComputed m233IfConfigExec
 
 m238IfTrueSound :
   FStep
     (fc-done nil nil (fv-bool b-true) bInitial
       (cons (fk-if (f-int 1) (f-int 2)) nil)) nil
     (fc-eval nil nil (f-int 1) bInitial nil)
-m238IfTrueSound = fStepFSound m238IfTrueComputed m233IfCondDoneResidual
+m238IfTrueSound = fStepFSoundExec m238IfTrueComputed m233IfCondDoneResidual
 
 m238ApplySound :
   FStep (fc-eval nil nil m228IdentityApply bInitial nil) nil
     (fc-eval nil nil (f-lambda ft-int ft-int m228IdentityBody) bInitial
       (cons (fk-apply-func (f-int 42)) nil))
-m238ApplySound = fStepFSound m238ApplyComputed m233IdentityConfigExec
+m238ApplySound = fStepFSoundExec m238ApplyComputed m233IdentityConfigExec
 
 m238ApplyFuncSound :
   FStep
@@ -21698,7 +22315,7 @@ m238ApplyFuncSound :
       (cons (fk-apply-func (f-int 42)) nil)) nil
     (fc-eval nil nil (f-int 42) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil))
-m238ApplyFuncSound = fStepFSound m238ApplyFuncComputed m233ApplyFuncDoneResidual
+m238ApplyFuncSound = fStepFSoundExec m238ApplyFuncComputed m233ApplyFuncDoneResidual
 
 m238ApplyArgSound :
   FStep
@@ -21706,14 +22323,14 @@ m238ApplyArgSound :
       (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) nil
     (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
       bInitial (cons (fk-apply-return nil nil) nil))
-m238ApplyArgSound = fStepFSound m238ApplyArgComputed m233ApplyArgDoneResidual
+m238ApplyArgSound = fStepFSoundExec m238ApplyArgComputed m233ApplyArgDoneResidual
 
 m238ApplyReturnSound :
   FStep
     (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
       (cons (fk-apply-return nil nil) nil)) nil
     (fc-done nil nil (fv-int 42) bInitial nil)
-m238ApplyReturnSound = fStepFSound m238ApplyReturnComputed m233CalleeDoneResidual
+m238ApplyReturnSound = fStepFSoundExec m238ApplyReturnComputed m233CalleeDoneResidual
 
 m238IdentityComputedRun :
   FComputedSteps (fc-eval nil nil m228IdentityApply bInitial nil) nil
@@ -21924,7 +22541,8 @@ m239IdentityRawRun = fComputedStepsToSteps m238IdentityComputedRun
 
 m239LetDropRawRun :
   FSteps (fc-eval nil nil m230LetDrop bInitial nil)
-    (cons (resource-event (ev-drop zero)) nil)
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
     (fc-done nil nil fv-unit btState2 nil)
 m239LetDropRawRun =
   fComputedStepsToSteps
