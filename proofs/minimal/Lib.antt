@@ -25075,3 +25075,98 @@ m241RunCompleteRoundTrip :
   {fuel : Nat} {config : FConfig} {result : FRunResult} →
   FRunFRel fuel config result → Id FRunResult (fRunF fuel config) result
 m241RunCompleteRoundTrip = fRunFComplete
+
+-- M2.41 exact 1023/1024 fuel boundary.
+abbrev m241IfKont : FCont
+m241IfKont = fk-if (f-bool b-true) (f-bool b-true)
+
+fIfKonts : Nat → List FCont
+fIfKonts zero = nil
+fIfKonts (suc n) = cons m241IfKont (fIfKonts n)
+
+abbrev m241IfEval : Nat → FConfig
+m241IfEval n = fc-eval nil nil (f-bool b-true) bInitial (fIfKonts n)
+
+abbrev m241IfDone : Nat → FConfig
+m241IfDone n = fc-done nil nil (fv-bool b-true) bInitial (fIfKonts n)
+
+abbrev m241IfFinal : FConfig
+m241IfFinal = m241IfDone zero
+
+m241IfEvalStep :
+  (n : Nat) → Id FStepResult (fStepF (m241IfEval n)) (fs-step nil (m241IfDone n))
+unfolding m241IfEval m241IfDone fStepF
+m241IfEvalStep n = Prim.refl
+
+m241IfDoneStep :
+  (n : Nat) → Id FStepResult (fStepF (m241IfDone (suc n)))
+    (fs-step nil (m241IfEval n))
+unfolding m241IfDone m241IfEval fStepF fContReturnF fReturnIfF fIfKonts
+m241IfDoneStep n = Prim.refl
+
+fIfKontRun : Nat → FRunRecord
+fIfKontRun zero =
+  fr-cons (m241IfEval zero) nil m241IfFinal (fr-init m241IfFinal)
+fIfKontRun (suc n) =
+  fr-cons (m241IfEval (suc n)) nil (m241IfDone (suc n))
+    (fr-cons (m241IfDone (suc n)) nil (m241IfEval n) (fIfKontRun n))
+
+m241OddCount : Nat → Nat
+m241OddCount zero = suc zero
+m241OddCount (suc n) = suc (suc (m241OddCount n))
+
+fIfKontRunCount :
+  (n : Nat) → Id Nat (fRunCount (fIfKontRun n)) (m241OddCount n)
+unfolding fRunCount fIfKontRun m241OddCount
+fIfKontRunCount zero = Prim.refl
+fIfKontRunCount (suc n) = fSucRespect (fSucRespect (fIfKontRunCount n))
+
+fIfKontRecorded :
+  (n : Nat) → FComputedRecordedSteps (m241IfEval n) m241IfFinal (fIfKontRun n)
+unfolding fIfKontRun
+fIfKontRecorded zero = fcrs-cons (m241IfEvalStep zero) fcrs-nil
+fIfKontRecorded (suc n) =
+  fcrs-cons (m241IfEvalStep (suc n))
+    (fcrs-cons (m241IfDoneStep n) (fIfKontRecorded n))
+
+fIfKontRunEvents :
+  (n : Nat) → Id (List BEvent) (fRunEvents (fIfKontRun n)) nil
+unfolding fRunEvents fIfKontRun append
+fIfKontRunEvents zero = Prim.refl
+fIfKontRunEvents (suc n) = fIfKontRunEvents n
+
+abbrev m241N511 : Nat
+m241N511 = 511
+
+abbrev m241Fuel1023 : Nat
+m241Fuel1023 = m241OddCount m241N511
+
+abbrev m241Fuel1024 : Nat
+m241Fuel1024 = suc m241Fuel1023
+
+f241OddCount : Nat → Nat
+f241OddCount n = suc (m241OddCount n)
+
+f241BelowOddCount :
+  (n : Nat) → Below (m241OddCount n) (f241OddCount n)
+unfolding m241OddCount f241OddCount
+f241BelowOddCount zero = below-suc below-zero
+f241BelowOddCount (suc n) =
+  below-suc (below-suc (f241BelowOddCount n))
+
+m241Below1023 : Below m241Fuel1023 m241Fuel1024
+unfolding f241OddCount
+m241Below1023 = f241BelowOddCount m241N511
+
+m241If1023Limit :
+  Id FRunResult (fRunF m241Fuel1023 (m241IfEval m241N511))
+    (fr-limit (fIfKontRun m241N511))
+m241If1023Limit =
+  fRunFComputedLimit (fIfKontRecorded m241N511) (fIfKontRunCount m241N511)
+
+m241If1024Done :
+  Id FRunResult (fRunF m241Fuel1024 (m241IfEval m241N511))
+    (fr-done (fIfKontRun m241N511))
+unfolding fIfKonts fRunCount fIfKontRun m241OddCount
+m241If1024Done =
+  fRunFCompleteRecorded (fIfKontRecorded m241N511) f-terminal-done m241Below1023
