@@ -21401,3 +21401,168 @@ m238IdentityComputedEval :
   FEval nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial
 m238IdentityComputedEval =
   fConfigExecComputedStepsEval m233IdentityConfigExec m238IdentityComputedRun
+
+-- M2.39 raw computed-step soundness probes.
+m239BadFunctionCopyStuck :
+  Id FStepResult (fStepF m238BadFunctionCopyConfig) fs-stuck
+unfolding m238BadFunctionCopyConfig fStepF fVarF fSlotAt fVarSlotF fFunctionSlotF
+  fInfer fTypeEqB tOptionBind tBBoolElim
+m239BadFunctionCopyStuck = Prim.refl
+
+m239BadFunctionLetConfig : FConfig
+m239BadFunctionLetConfig =
+  fc-done nil nil (fv-function ft-int ft-int f-unit) bInitial
+    (cons (fk-let (ft-arrow ft-int ft-int) f-unit) nil)
+
+m239BadFunctionLetStuck :
+  Id FStepResult (fStepF m239BadFunctionLetConfig) fs-stuck
+unfolding m239BadFunctionLetConfig fStepF fContReturnF fLetReturnF fLetBindingF
+  fValueSlotF fFunctionSlotF fInfer fTypeEqB tOptionBind tBBoolElim
+m239BadFunctionLetStuck = Prim.refl
+
+m239BadFunctionLetNoStep :
+  FStep m239BadFunctionLetConfig nil
+    (fc-eval (cons (fbind-function ft-int ft-int) nil)
+      (cons (fs-function ft-int ft-int f-unit) nil) f-unit bInitial
+      (cons (fk-let-body nil nil) nil)) → ⊥
+unfolding m239BadFunctionLetConfig
+m239BadFunctionLetNoStep
+  (f-step-let-value letBinding (fvs-function baseArg baseRes bodyTyped)) =
+  fIllTypedBodyNoTypeBase baseArg bodyTyped
+
+m239LetBodyNilBindingsStuck :
+  Id FStepResult
+    (fStepF (fc-done nil (cons fs-unit nil) fv-unit bInitial
+      (cons (fk-let-body nil nil) nil))) fs-stuck
+unfolding fStepF fContReturnF fLetBodyCtxF
+m239LetBodyNilBindingsStuck = Prim.refl
+
+m239LetBodyTailMismatchStuck :
+  Id FStepResult
+    (fStepF (fc-done (cons fbind-int nil) (cons fs-unit nil) fv-unit bInitial
+      (cons (fk-let-body (cons fbind-bool nil) (cons (fs-bool b-true) nil)) nil)))
+    fs-stuck
+unfolding fStepF fContReturnF fLetBodyCtxF fBindingsEqB fSlotsEqB fListEqB
+  fBindingEqB fSlotEqB fTypeEqB tAndB
+m239LetBodyTailMismatchStuck = Prim.refl
+
+m239ApplyReturnNilBindingsStuck :
+  Id FStepResult
+    (fStepF (fc-done nil (cons fs-unit nil) fv-unit bInitial
+      (cons (fk-apply-return nil nil) nil))) fs-stuck
+unfolding fStepF fContReturnF fApplyReturnCtxF
+m239ApplyReturnNilBindingsStuck = Prim.refl
+
+m239ApplyReturnMultiBindingsStuck :
+  Id FStepResult
+    (fStepF (fc-done (cons fbind-int (cons fbind-bool nil))
+      (cons fs-unit nil) fv-unit bInitial (cons (fk-apply-return nil nil) nil)))
+    fs-stuck
+unfolding fStepF fContReturnF fApplyReturnCtxF
+m239ApplyReturnMultiBindingsStuck = Prim.refl
+
+m239ApplyReturnNonBaseBindingStuck :
+  Id FStepResult
+    (fStepF (fc-done (cons (fbind-function ft-int ft-int) nil)
+      (cons fs-unit nil) fv-unit bInitial (cons (fk-apply-return nil nil) nil)))
+    fs-stuck
+unfolding fStepF fContReturnF fApplyReturnCtxF
+m239ApplyReturnNonBaseBindingStuck = Prim.refl
+
+m239ApplyReturnExtraContextStuck :
+  Id FStepResult
+    (fStepF (fc-done (cons fbind-int nil) (cons fs-unit (cons fs-unit nil))
+      fv-unit bInitial (cons (fk-apply-return nil nil) nil))) fs-stuck
+unfolding fStepF fContReturnF fApplyReturnCtxF
+m239ApplyReturnExtraContextStuck = Prim.refl
+
+m239ValidFunctionCopyComputed :
+  Id FStepResult
+    (fStepF (fc-eval nil (cons (fs-function ft-int ft-int m228IdentityBody) nil)
+      (f-var zero) bInitial nil))
+    (fs-step nil
+      (fc-done nil (cons (fs-function ft-int ft-int m228IdentityBody) nil)
+        (fv-function ft-int ft-int m228IdentityBody) bInitial nil))
+unfolding fBaseBinding
+m239ValidFunctionCopyComputed =
+  fStepFComplete (f-step-var-copy t-at-zero
+    (fsv-function fb-int fb-int m228IdentityBodyTyped) fcopy-function)
+
+m239ValidFunctionCopyRawSound :
+  FStep (fc-eval nil (cons (fs-function ft-int ft-int m228IdentityBody) nil)
+    (f-var zero) bInitial nil) nil
+    (fc-done nil (cons (fs-function ft-int ft-int m228IdentityBody) nil)
+      (fv-function ft-int ft-int m228IdentityBody) bInitial nil)
+m239ValidFunctionCopyRawSound = fStepFSound m239ValidFunctionCopyComputed
+
+m239ValidFunctionLetComputed :
+  Id FStepResult
+    (fStepF (fc-done nil nil (fv-function ft-int ft-int m228IdentityBody) bInitial
+      (cons (fk-let (ft-arrow ft-int ft-int) f-unit) nil)))
+    (fs-step nil
+      (fc-eval (cons (fbind-function ft-int ft-int) nil)
+        (cons (fs-function ft-int ft-int m228IdentityBody) nil) f-unit bInitial
+        (cons (fk-let-body nil nil) nil)))
+unfolding fBaseBinding
+m239ValidFunctionLetComputed =
+  fStepFComplete (f-step-let-value
+    (f-let-binding-function {arg = ft-int} {res = ft-int} fb-int fb-int)
+    (fvs-function fb-int fb-int m228IdentityBodyTyped))
+
+m239ValidFunctionLetRawSound :
+  FStep (fc-done nil nil (fv-function ft-int ft-int m228IdentityBody) bInitial
+    (cons (fk-let (ft-arrow ft-int ft-int) f-unit) nil)) nil
+    (fc-eval (cons (fbind-function ft-int ft-int) nil)
+      (cons (fs-function ft-int ft-int m228IdentityBody) nil) f-unit bInitial
+      (cons (fk-let-body nil nil) nil))
+m239ValidFunctionLetRawSound = fStepFSound m239ValidFunctionLetComputed
+
+m239UnitRawSound :
+  FStep (fc-eval nil nil f-unit bInitial nil) nil (fc-done nil nil fv-unit bInitial nil)
+m239UnitRawSound = fStepFSound m238UnitComputed
+
+m239NewRawSound :
+  FStep (fc-eval nil nil f-new bInitial nil)
+    (cons (resource-event (ev-allocate zero)) nil)
+    (fc-done nil nil (fv-handle zero) btState1 nil)
+m239NewRawSound = fStepFSound m238NewComputed
+
+m239LetBodyRawSound :
+  FStep
+    (fc-done (cons fbind-owned nil) (cons (fs-owned zero) nil) fv-unit btState1
+      (cons (fk-let-body nil nil) nil))
+    (cons (resource-event (ev-drop zero)) nil)
+    (fc-done nil nil fv-unit btState2 nil)
+m239LetBodyRawSound = fStepFSound m238LetBodyComputed
+
+m239ApplyReturnRawSound :
+  FStep
+    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+      (cons (fk-apply-return nil nil) nil)) nil
+    (fc-done nil nil (fv-int 42) bInitial nil)
+m239ApplyReturnRawSound = fStepFSound m238ApplyReturnComputed
+
+m239LambdaRawSound :
+  FStep (fc-eval nil nil (f-lambda ft-int ft-int f-unit) bInitial nil) nil
+    (fc-done nil nil (fv-function ft-int ft-int f-unit) bInitial nil)
+m239LambdaRawSound =
+  fStepFSound (fStepFComplete (f-step-lambda {bindings = nil} {ctx = nil}
+    {state = bInitial} {arg = ft-int} {res = ft-int} {body = f-unit} {kont = nil}))
+
+m239IdentityRawRun :
+  FSteps (fc-eval nil nil m228IdentityApply bInitial nil) nil
+    (fc-done nil nil (fv-int 42) bInitial nil)
+m239IdentityRawRun = fComputedStepsToSteps m238IdentityComputedRun
+
+m239LetDropRawRun :
+  FSteps (fc-eval nil nil m230LetDrop bInitial nil)
+    (cons (resource-event (ev-drop zero)) nil)
+    (fc-done nil nil fv-unit btState2 nil)
+m239LetDropRawRun =
+  fComputedStepsToSteps
+    (fStepsComputed (fEvalSteps (fExecHasTypeExecutes m230LetDropExec m230InitialContext)))
+
+m239IllTypedBodyRawRun :
+  FSteps (fc-eval nil nil m231IllTypedBody bInitial nil) nil
+    (fc-done nil nil fv-unit bInitial nil)
+m239IllTypedBodyRawRun = fComputedStepsToSteps (fStepsComputed m234IllTypedBodySteps)
