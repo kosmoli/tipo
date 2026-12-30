@@ -25056,6 +25056,26 @@ m241LetDropEvents :
 unfolding fRunEvents append
 m241LetDropEvents = Prim.refl
 
+m241LetDropStepEvents :
+  Id (List (List BEvent)) (fRunStepEvents m241LetDropRecord)
+    (cons nil
+      (cons (cons (resource-event (ev-allocate zero)) nil)
+        (cons nil
+          (cons nil
+            (cons (cons (resource-event (ev-drop zero)) nil) nil)))))
+unfolding fRunStepEvents
+m241LetDropStepEvents = Prim.refl
+
+m241LetDropConfigs :
+  Id (List FConfig) (fRunConfigs m241LetDropRecord)
+    (cons m241LetDropInitial
+      (cons m241LetDropNew
+        (cons m241LetDropHandle
+          (cons m241LetDropBody
+            (cons m241LetDropDone (cons m241LetDropFinal nil))))))
+unfolding fRunConfigs
+m241LetDropConfigs = Prim.refl
+
 m241LetDropCount : Id Nat (fRunCount m241LetDropRecord) (suc (suc (suc (suc (suc zero)))))
 unfolding fRunCount
 m241LetDropCount = Prim.refl

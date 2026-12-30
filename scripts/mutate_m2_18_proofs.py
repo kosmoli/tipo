@@ -118,7 +118,7 @@ def main() -> int:
 
         baseline = check()
         baseline_output = baseline.stdout + baseline.stderr
-        if baseline.returncode != 0 or "2313 declaration(s) admitted" not in baseline_output:
+        if baseline.returncode != 0 or "2415 declaration(s) admitted" not in baseline_output:
             raise RuntimeError(
                 f"baseline generated proof failed:\n{baseline_output}"
             )
