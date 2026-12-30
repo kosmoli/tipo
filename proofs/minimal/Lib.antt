@@ -19544,9 +19544,9 @@ data FInvalidApplyReturnCtx : List FBinding → List FSlot → Type 0 where
   ff-return-ctx-invalid-binding : {binding : FBinding} {slot : FSlot}
     {rest : List FSlot} → FNonBaseBinding binding →
     FInvalidApplyReturnCtx (cons binding nil) (cons slot rest)
-  ff-return-ctx-valid-shape : {binding : FBinding} {slot : FSlot}
+  ff-return-ctx-valid-shape : {binding : FBinding} {slot extra : FSlot}
     {rest : List FSlot} → FApplyReturnBinding binding →
-    FInvalidApplyReturnCtx (cons binding nil) (cons slot rest)
+    FInvalidApplyReturnCtx (cons binding nil) (cons slot (cons extra rest))
 
 data FStepFailure : FConfig → Type 0 where
   ffail-new-duplicate-resource :
@@ -19815,6 +19815,1129 @@ fCleanLegalBFalseOfCleanupFailure {slot = fs-owned id} {value = value}
     {onFalse = tAndB (tLiveB id state) (tNoActiveLoanB id state.active)}
     (fSameHandleBFalseOfDifferent different) Prim.refl
     (tAndBFalseRight (tNoActiveLoanBFalseOfMemLoanResource active))
+
+fOptionBindNoneInvElim :
+  {A C : Type 0} {option : TOption A} {next : A → TOption C} {D : Type 0} →
+  Id (TOption C) (tOptionBind option next) to-none →
+  (Id (TOption A) option to-none → D) →
+  ((value : A) → Id (TOption A) option (to-some value) →
+    Id (TOption C) (next value) to-none → D) → D
+unfolding tOptionBind
+fOptionBindNoneInvElim {option = to-none} h onNone onSome = onNone Prim.refl
+fOptionBindNoneInvElim {option = to-some value} h onNone onSome =
+  onSome value Prim.refl h
+
+fOptionBoolCaseNoneInvElim :
+  {C D : Type 0} {condition : BBool} {onTrue onFalse : TOption C} →
+  Id (TOption C) (tBBoolElim condition onTrue onFalse) to-none →
+  (Id BBool condition b-true → Id (TOption C) onTrue to-none → D) →
+  (Id BBool condition b-false → Id (TOption C) onFalse to-none → D) → D
+unfolding tBBoolElim
+fOptionBoolCaseNoneInvElim {condition = b-true} h onTrue onFalse =
+  onTrue Prim.refl h
+fOptionBoolCaseNoneInvElim {condition = b-false} h onTrue onFalse =
+  onFalse Prim.refl h
+
+fOptionBindNoneRespect :
+  {A C : Type 0} {option : TOption A} {next : A → TOption C} →
+  Id (TOption A) option to-none → Id (TOption C) (tOptionBind option next) to-none
+unfolding tOptionBind
+fOptionBindNoneRespect {option = to-none} h = Prim.refl
+fOptionBindNoneRespect {option = to-some value} h = elim h [ ]
+
+fOptionBindSomeNoneRespect :
+  {A C : Type 0} {option : TOption A} {next : A → TOption C} {value : A} →
+  Id (TOption A) option (to-some value) →
+  Id (TOption C) (next value) to-none →
+  Id (TOption C) (tOptionBind option next) to-none
+unfolding tOptionBind
+fOptionBindSomeNoneRespect {option = to-none} h noneEq = elim h [ ]
+fOptionBindSomeNoneRespect {option = to-some item} {next = next}
+  {value = value} h noneEq =
+  idTrans (fOptionNextRespectC next (toSomeInj h)) noneEq
+
+fBoolFalseOfNoEq :
+  {condition : BBool} → (Id BBool condition b-true → ⊥) → Id BBool condition b-false
+fBoolFalseOfNoEq {condition = b-true} noTrue = elim (noTrue Prim.refl) [ ]
+fBoolFalseOfNoEq {condition = b-false} noTrue = Prim.refl
+
+fTypeEqBFalseOfNe :
+  {first second : FType} → (Id FType first second → ⊥) →
+  Id BBool (fTypeEqB first second) b-false
+fTypeEqBFalseOfNe neq =
+  fBoolFalseOfNoEq (λ trueEq. neq (fTypeEqBTrue trueEq))
+
+fTypeEqBFalseNe :
+  {first second : FType} → Id BBool (fTypeEqB first second) b-false →
+  Id FType first second → ⊥
+fTypeEqBFalseNe {first = first} {second = second} falseEq eq =
+  let sameEq = fIdCong {f = λ current. fTypeEqB first current} eq in
+  elim (idTrans (idSym (fTypeEqBRefl {ty = first}))
+    (idTrans sameEq falseEq)) [ ]
+
+fNoInferAtOfInferNone :
+  {ctx : List FBinding} {expr : FExpr} →
+  Id (TOption FType) (fInfer ctx expr) to-none → FNoInferAt ctx expr
+fNoInferAtOfInferNone noneEq ty someEq =
+  elim (idTrans (idSym noneEq) someEq) [ ]
+
+fInferNoneOfNoInferAt :
+  {ctx : List FBinding} {expr : FExpr} →
+  FNoInferAt ctx expr → Id (TOption FType) (fInfer ctx expr) to-none
+fInferNoneOfNoInferAt noInfer =
+  tOptionNoneOfNoSome (λ ty someEq. noInfer ty someEq)
+
+fFunctionBodyResultMismatch :
+  {arg res : FType} (baseArg : FBaseType arg) (baseRes : FBaseType res)
+    {found : FType} {body : FExpr} →
+  Id (TOption FType) (fInfer (cons (fBaseBinding baseArg) nil) body)
+    (to-some found) →
+  Id (TOption FType)
+    (tBBoolElim (fTypeEqB found res) (to-some (ft-arrow arg res)) to-none)
+    to-none →
+  FFunctionSlotFailure arg res body
+fFunctionBodyResultMismatch {arg = arg} {res = res} baseArg baseRes
+  {found = found} bodyEq resultNone =
+  fOptionBoolCaseNoneInvElim resultNone
+    (λ trueEq someNone. elim someNone [ ])
+    (λ falseEq noneEq.
+      ff-function-body-result-mismatch baseArg baseRes
+        (found, bodyEq, fTypeEqBFalseNe falseEq))
+
+fFunctionSlotFailureOfInferNone :
+  {arg res : FType} {body : FExpr} →
+  Id (TOption FType) (fInfer nil (f-lambda arg res body)) to-none →
+  FFunctionSlotFailure arg res body
+unfolding fInfer tOptionBind tBBoolElim tAndB fBaseTypeB fBaseBindingF fBaseBinding
+fFunctionSlotFailureOfInferNone {arg = ft-arrow _ _} {body = body} inferNone =
+  ff-function-nonbase-arg ff-nonbase-arrow
+fFunctionSlotFailureOfInferNone {arg = ft-unit} {res = ft-arrow _ _} {body = body} inferNone =
+  ff-function-nonbase-res fb-unit ff-nonbase-arrow
+fFunctionSlotFailureOfInferNone {arg = ft-bool} {res = ft-arrow _ _} {body = body} inferNone =
+  ff-function-nonbase-res fb-bool ff-nonbase-arrow
+fFunctionSlotFailureOfInferNone {arg = ft-int} {res = ft-arrow _ _} {body = body} inferNone =
+  ff-function-nonbase-res fb-int ff-nonbase-arrow
+fFunctionSlotFailureOfInferNone {arg = ft-handle} {res = ft-arrow _ _} {body = body} inferNone =
+  ff-function-nonbase-res fb-handle ff-nonbase-arrow
+fFunctionSlotFailureOfInferNone {arg = ft-unit} {res = ft-unit} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-unit fb-unit
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-unit) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-unit fb-unit bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-unit} {res = ft-bool} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-unit fb-bool
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-unit) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-unit fb-bool bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-unit} {res = ft-int} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-unit fb-int
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-unit) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-unit fb-int bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-unit} {res = ft-handle} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-unit fb-handle
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-unit) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-unit fb-handle bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-bool} {res = ft-unit} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-bool fb-unit
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-bool) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-bool fb-unit bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-bool} {res = ft-bool} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-bool fb-bool
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-bool) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-bool fb-bool bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-bool} {res = ft-int} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-bool fb-int
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-bool) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-bool fb-int bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-bool} {res = ft-handle} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-bool fb-handle
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-bool) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-bool fb-handle bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-int} {res = ft-unit} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-int fb-unit
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-int) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-int fb-unit bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-int} {res = ft-bool} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-int fb-bool
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-int) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-int fb-bool bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-int} {res = ft-int} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-int fb-int
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-int) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-int fb-int bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-int} {res = ft-handle} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-int fb-handle
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-int) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-int fb-handle bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-handle} {res = ft-unit} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-handle fb-unit
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-handle) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-handle fb-unit bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-handle} {res = ft-bool} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-handle fb-bool
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-handle) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-handle fb-bool bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-handle} {res = ft-int} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-handle fb-int
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-handle) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-handle fb-int bodyEq resultNone)
+fFunctionSlotFailureOfInferNone {arg = ft-handle} {res = ft-handle} {body = body} inferNone =
+  fOptionBindNoneInvElim inferNone
+    (λ bodyNone. ff-function-body-uninferable fb-handle fb-handle
+      (fNoInferAtOfInferNone {ctx = cons (fBaseBinding fb-handle) nil} {expr = body} bodyNone))
+    (λ found bodyEq resultNone. fFunctionBodyResultMismatch fb-handle fb-handle bodyEq resultNone)
+
+fFunctionSlotFBodyNoneSound :
+  {arg res : FType} {body : FExpr} →
+  Id (TOption FSlot)
+    (tOptionBind (fInfer nil (f-lambda arg res body))
+      (λ found. tBBoolElim (fTypeEqB found (ft-arrow arg res))
+        (to-some (fs-function arg res body)) to-none)) to-none →
+  FFunctionSlotFailure arg res body
+unfolding tBBoolElim fTypeEqB
+fFunctionSlotFBodyNoneSound {arg = arg} {res = res} {body = body} h =
+  fOptionBindNoneInvElim h
+    (λ inferNone. fFunctionSlotFailureOfInferNone inferNone)
+    (λ found inferEq nextNone.
+      let lambdaParts = fInferLambdaSound (fInferSound inferEq) in
+      let typeRefl : Id BBool (fTypeEqB (ft-arrow arg res) (ft-arrow arg res)) b-true =
+        fTypeEqBRefl {ty = ft-arrow arg res} in
+      let aligned : Id (TOption FSlot)
+        (tOptionBind (fInfer nil (f-lambda arg res body))
+          (λ current. tBBoolElim (fTypeEqB current (ft-arrow arg res))
+            (to-some (fs-function arg res body)) to-none))
+        (to-some (fs-function arg res body)) =
+        fOptionBindSomeRespectC
+          (fInferComplete (fth-lambda lambdaParts.0 lambdaParts.1 lambdaParts.2.0))
+          (fOptionBoolCaseRespect {C = FSlot}
+            {onTrue = to-some (fs-function arg res body)}
+            {onTrue' = to-some (fs-function arg res body)}
+            {onFalse = to-none} {onFalse' = to-none}
+            typeRefl Prim.refl Prim.refl) in
+      elim (fIdSubst {P = λ option. Id (TOption FSlot) option to-none}
+        aligned h) [ ])
+
+fFunctionSlotFStuckSound :
+  {arg res : FType} {body : FExpr} →
+  Id (TOption FSlot) (fFunctionSlotF arg res body) to-none →
+  FFunctionSlotFailure arg res body
+unfolding fFunctionSlotF
+fFunctionSlotFStuckSound h = fFunctionSlotFBodyNoneSound h
+
+fInferLambdaNoneOfBodyUninferable :
+  {arg res : FType} (baseArg : FBaseType arg) (baseRes : FBaseType res)
+    {body : FExpr} →
+  FNoInferAt (cons (fBaseBinding baseArg) nil) body →
+  Id (TOption FType) (fInfer nil (f-lambda arg res body)) to-none
+unfolding fInfer tBBoolElim tOptionBind tAndB fBaseBindingF fTypeEqB
+fInferLambdaNoneOfBodyUninferable {arg = arg} {res = res} baseArg baseRes
+  {body = body} noInfer =
+  tBBoolElimRespect3 {C = TOption FType}
+    {onTrue = tOptionBind (fBaseBindingF arg)
+      (λ binding. tOptionBind (fInfer (cons binding nil) body)
+        (λ found. tBBoolElim (fTypeEqB found res)
+          (to-some (ft-arrow arg res)) to-none))}
+    {onFalse = to-none}
+    (tAndBRespect (fBaseTypeBComplete baseArg) (fBaseTypeBComplete baseRes))
+    (fOptionBindSomeNoneRespect (fBaseBindingFComplete baseArg)
+      (fOptionBindNoneRespect
+        {next = λ found. tBBoolElim (fTypeEqB found res)
+          (to-some (ft-arrow arg res)) to-none}
+        (fInferNoneOfNoInferAt
+          {ctx = cons (fBaseBinding baseArg) nil} {expr = body} noInfer)))
+    Prim.refl
+
+fFunctionSlotFStuckComplete :
+  {arg res : FType} {body : FExpr} →
+  FFunctionSlotFailure arg res body →
+  Id (TOption FSlot) (fFunctionSlotF arg res body) to-none
+unfolding fFunctionSlotF fInfer fTypeEqB fBaseTypeB fBaseBindingF tOptionBind
+  tBBoolElim tAndB
+fFunctionSlotFStuckComplete {arg = ft-arrow _ _} {res = res} {body = body}
+  (ff-function-nonbase-arg nonbase) = Prim.refl
+fFunctionSlotFStuckComplete {arg = ft-unit} {res = ft-arrow _ _} {body = body}
+  (ff-function-nonbase-res base nonbase) = Prim.refl
+fFunctionSlotFStuckComplete {arg = ft-bool} {res = ft-arrow _ _} {body = body}
+  (ff-function-nonbase-res base nonbase) = Prim.refl
+fFunctionSlotFStuckComplete {arg = ft-int} {res = ft-arrow _ _} {body = body}
+  (ff-function-nonbase-res base nonbase) = Prim.refl
+fFunctionSlotFStuckComplete {arg = ft-handle} {res = ft-arrow _ _} {body = body}
+  (ff-function-nonbase-res base nonbase) = Prim.refl
+fFunctionSlotFStuckComplete {arg = ft-arrow _ _} {res = ft-arrow _ _} {body = body}
+  (ff-function-nonbase-res base nonbase) = elim base [ ]
+fFunctionSlotFStuckComplete {arg = arg} {res = res} {body = body}
+  (ff-function-body-uninferable baseArg baseRes noInfer) =
+  fOptionBindNoneRespect
+    {next = λ found. tBBoolElim (fTypeEqB found (ft-arrow arg res))
+      (to-some (fs-function arg res body)) to-none}
+    (fInferLambdaNoneOfBodyUninferable baseArg baseRes {body = body} noInfer)
+fFunctionSlotFStuckComplete {arg = arg} {res = res} {body = body}
+  (ff-function-body-result-mismatch baseArg baseRes (found, inferEq, neq)) =
+  fOptionBindNoneRespect
+    (tBBoolElimRespect3 {C = TOption FType}
+      {onTrue = tOptionBind (fBaseBindingF arg)
+        (λ binding. tOptionBind (fInfer (cons binding nil) body)
+          (λ current. tBBoolElim (fTypeEqB current res)
+            (to-some (ft-arrow arg res)) to-none))}
+      {onFalse = to-none}
+      (tAndBRespect (fBaseTypeBComplete baseArg) (fBaseTypeBComplete baseRes))
+      (fOptionBindSomeNoneRespect (fBaseBindingFComplete baseArg)
+        (fOptionBindSomeNoneRespect inferEq
+          (fOptionBoolCaseRespect (fTypeEqBFalseOfNe neq) Prim.refl Prim.refl)))
+      Prim.refl)
+fFunctionSlotFStuckComplete {arg = ft-unit} {res = res} {body = body}
+  (ff-function-nonbase-arg nonbase) = elim nonbase [ ]
+fFunctionSlotFStuckComplete {arg = ft-bool} {res = res} {body = body}
+  (ff-function-nonbase-arg nonbase) = elim nonbase [ ]
+fFunctionSlotFStuckComplete {arg = ft-int} {res = res} {body = body}
+  (ff-function-nonbase-arg nonbase) = elim nonbase [ ]
+fFunctionSlotFStuckComplete {arg = ft-handle} {res = res} {body = body}
+  (ff-function-nonbase-arg nonbase) = elim nonbase [ ]
+fFunctionSlotFStuckComplete {arg = arg} {res = ft-unit} {body = body}
+  (ff-function-nonbase-res base nonbase) = elim nonbase [ ]
+fFunctionSlotFStuckComplete {arg = arg} {res = ft-bool} {body = body}
+  (ff-function-nonbase-res base nonbase) = elim nonbase [ ]
+fFunctionSlotFStuckComplete {arg = arg} {res = ft-int} {body = body}
+  (ff-function-nonbase-res base nonbase) = elim nonbase [ ]
+fFunctionSlotFStuckComplete {arg = arg} {res = ft-handle} {body = body}
+  (ff-function-nonbase-res base nonbase) = elim nonbase [ ]
+
+fLetBindingFNoneSound :
+  {ty : FType} → Id (TOption FBinding) (fLetBindingF ty) to-none → FNoLetBinding ty
+fLetBindingFNoneSound noneEq binding proof =
+  elim (idTrans (idSym noneEq) (fLetBindingFComplete proof)) [ ]
+
+fLetBindingFNoneComplete :
+  {ty : FType} → FNoLetBinding ty → Id (TOption FBinding) (fLetBindingF ty) to-none
+fLetBindingFNoneComplete noBinding =
+  tOptionNoneOfNoSome (λ binding eq. noBinding binding (fLetBindingFSound eq))
+
+fValueSlotFNoneSound :
+  {value : FValue} {binding : FBinding} →
+  Id (TOption FSlot) (fValueSlotF value binding) to-none → FNoValueSlot value binding
+fValueSlotFNoneSound noneEq slot proof =
+  elim (idTrans (idSym noneEq) (fValueSlotFComplete proof)) [ ]
+
+fValueSlotFNoneComplete :
+  {value : FValue} {binding : FBinding} →
+  FNoValueSlot value binding → Id (TOption FSlot) (fValueSlotF value binding) to-none
+fValueSlotFNoneComplete noSlot =
+  tOptionNoneOfNoSome (λ slot eq. noSlot slot (fValueSlotFSound eq))
+
+fStepOptionBindNoneRespect :
+  {A : Type 0} {option : TOption A} {next : A → FStepResult} →
+  Id (TOption A) option to-none →
+  Id FStepResult (fStepOptionBind option next) fs-stuck
+unfolding fStepOptionBind
+fStepOptionBindNoneRespect {option = to-none} h = Prim.refl
+fStepOptionBindNoneRespect {option = to-some value} h = elim h [ ]
+
+fBindingsEqBFalseOfNe :
+  {first second : List FBinding} →
+  (Id (List FBinding) first second → ⊥) →
+  Id BBool (fBindingsEqB first second) b-false
+fBindingsEqBFalseOfNe neq =
+  fBoolFalseOfNoEq (λ trueEq. neq (fBindingsEqBSound trueEq))
+
+fSlotsEqBFalseOfNe :
+  {first second : List FSlot} →
+  (Id (List FSlot) first second → ⊥) →
+  Id BBool (fSlotsEqB first second) b-false
+fSlotsEqBFalseOfNe neq =
+  fBoolFalseOfNoEq (λ trueEq. neq (fSlotsEqBSound trueEq))
+
+fInvalidLetBodyTailsStuckComplete :
+  {binding : FBinding} {slot : FSlot} {actualBindings savedBindings : List FBinding}
+    {actualCtx savedCtx : List FSlot} {value : FValue} {state : BState}
+    {rest : List FCont} →
+  FInvalidLetBodyTails actualBindings actualCtx savedBindings savedCtx →
+  Id FStepResult
+    (fLetBodyCtxF (cons binding actualBindings) (cons slot actualCtx) value state
+      savedBindings savedCtx rest) fs-stuck
+unfolding fLetBodyCtxF fStepBoolCase
+fInvalidLetBodyTailsStuckComplete (ff-let-body-bindings-mismatch neq) =
+  fStepBoolCaseRespectTo (tAndBFalseLeft (fBindingsEqBFalseOfNe neq))
+    Prim.refl Prim.refl
+fInvalidLetBodyTailsStuckComplete (ff-let-body-slots-mismatch bindingsEq neq) =
+  fStepBoolCaseRespectTo
+    (tAndBFalseRight (fSlotsEqBFalseOfNe neq)) Prim.refl Prim.refl
+
+fInvalidApplyReturnCtxStuckComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {outerBindings : List FBinding} {caller : List FSlot} {rest : List FCont} →
+  FInvalidApplyReturnCtx bindings ctx →
+  Id FStepResult (fApplyReturnCtxF bindings ctx value state outerBindings caller rest)
+    fs-stuck
+unfolding fApplyReturnCtxF
+fInvalidApplyReturnCtxStuckComplete ff-return-ctx-no-bindings = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-unit (cons binding' rest)}
+  ff-return-ctx-multi-bindings = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-bool (cons binding' rest)}
+  ff-return-ctx-multi-bindings = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-int (cons binding' rest)}
+  ff-return-ctx-multi-bindings = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-owned (cons binding' rest)}
+  ff-return-ctx-multi-bindings = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-moved (cons binding' rest)}
+  ff-return-ctx-multi-bindings = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-deleted (cons binding' rest)}
+  ff-return-ctx-multi-bindings = Prim.refl
+fInvalidApplyReturnCtxStuckComplete
+  {bindings = cons (fbind-function arg res) (cons binding' rest)}
+  ff-return-ctx-multi-bindings = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-unit nil}
+  ff-return-ctx-no-context = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-bool nil}
+  ff-return-ctx-no-context = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-int nil}
+  ff-return-ctx-no-context = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-owned nil}
+  ff-return-ctx-no-context = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-moved nil}
+  ff-return-ctx-no-context = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-deleted nil}
+  ff-return-ctx-no-context = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons (fbind-function arg res) nil}
+  ff-return-ctx-no-context = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-moved nil}
+  (ff-return-ctx-invalid-binding ff-nonbase-binding-moved) = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-deleted nil}
+  (ff-return-ctx-invalid-binding ff-nonbase-binding-deleted) = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons (fbind-function arg res) nil}
+  (ff-return-ctx-invalid-binding (ff-nonbase-binding-function)) = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-unit nil}
+  (ff-return-ctx-valid-shape ff-return-binding-unit) = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-bool nil}
+  (ff-return-ctx-valid-shape ff-return-binding-bool) = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-int nil}
+  (ff-return-ctx-valid-shape ff-return-binding-int) = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-owned nil}
+  (ff-return-ctx-valid-shape ff-return-binding-owned) = Prim.refl
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-unit nil}
+  (ff-return-ctx-invalid-binding invalid) = elim invalid [ ]
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-bool nil}
+  (ff-return-ctx-invalid-binding invalid) = elim invalid [ ]
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-int nil}
+  (ff-return-ctx-invalid-binding invalid) = elim invalid [ ]
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-owned nil}
+  (ff-return-ctx-invalid-binding invalid) = elim invalid [ ]
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-moved nil}
+  (ff-return-ctx-valid-shape valid) = elim valid [ ]
+fInvalidApplyReturnCtxStuckComplete {bindings = cons fbind-deleted nil}
+  (ff-return-ctx-valid-shape valid) = elim valid [ ]
+fInvalidApplyReturnCtxStuckComplete {bindings = cons (fbind-function arg res) nil}
+  (ff-return-ctx-valid-shape valid) = elim valid [ ]
+
+fApplyReturnBindingCtxF :
+  {binding : FBinding} {slot : FSlot} {value : FValue} {state : BState}
+    {outerBindings : List FBinding} {caller : List FSlot} {rest : List FCont} →
+  FApplyReturnBinding binding →
+  Id FStepResult
+    (fApplyReturnCtxF (cons binding nil) (cons slot nil) value state
+      outerBindings caller rest)
+    (fApplyReturnSlotF slot value state outerBindings caller rest)
+unfolding fApplyReturnCtxF fBaseBinding
+fApplyReturnBindingCtxF ff-return-binding-unit = Prim.refl
+fApplyReturnBindingCtxF ff-return-binding-bool = Prim.refl
+fApplyReturnBindingCtxF ff-return-binding-int = Prim.refl
+fApplyReturnBindingCtxF ff-return-binding-owned = Prim.refl
+
+fVarSlotFStuckSound :
+  {bindings : List FBinding} {index : Nat} {slot : FSlot} {ctx : List FSlot}
+    {state : BState} {kont : List FCont} →
+  FAt FSlot index ctx slot →
+  Id FStepResult (fVarSlotF bindings index slot ctx state kont) fs-stuck →
+  FStepFailure (fc-eval bindings ctx (f-var index) state kont)
+unfolding fVarSlotF fStepOptionBind fStepBoolCase
+fVarSlotFStuckSound {slot = fs-unit} at stuck = elim stuck [ ]
+fVarSlotFStuckSound {slot = fs-bool value} at stuck = elim stuck [ ]
+fVarSlotFStuckSound {slot = fs-int value} at stuck = elim stuck [ ]
+fVarSlotFStuckSound {slot = fs-function arg res body} at stuck =
+  fStepOptionBindStuckInvElim stuck
+    (λ noneEq. ffail-var-function-invalid at (fFunctionSlotFStuckSound noneEq))
+    (λ ignored someEq stepEq. elim stepEq [ ])
+fVarSlotFStuckSound {slot = fs-owned id} at stuck =
+  fStepBoolCaseStuckInvElim stuck
+    (λ liveEq stepEq. elim stepEq [ ])
+    (λ deadEq stuckEq.
+      ffail-var-dead-resource at (tDeadResourceOfLiveBFalse deadEq))
+fVarSlotFStuckSound {slot = fs-moved id} at stuck = ffail-var-moved at
+fVarSlotFStuckSound {slot = fs-deleted id} at stuck = ffail-var-deleted at
+
+fVarFStuckSound :
+  {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} →
+  Id FStepResult (fVarF bindings ctx index state kont) fs-stuck →
+  FStepFailure (fc-eval bindings ctx (f-var index) state kont)
+unfolding fVarF
+fVarFStuckSound stuck =
+  fStepOptionBindStuckInvElim stuck
+    (λ noneEq. ffail-var-unbound (fNoSlotAtOfSlotAtNone noneEq))
+    (λ slot atEq slotStuck. fVarSlotFStuckSound (fSlotAtSound atEq) slotStuck)
+
+fVarFailureStuckComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} →
+  FStepFailure (fc-eval bindings ctx (f-var index) state kont) →
+  Id FStepResult (fVarF bindings ctx index state kont) fs-stuck
+unfolding fVarF fVarSlotF tLiveB fStepBoolCase
+fVarFailureStuckComplete (ffail-var-unbound noSlot) =
+  fStepOptionBindNoneRespect (fSlotAtNoneOfNoSlotAt noSlot)
+fVarFailureStuckComplete (ffail-var-function-invalid at failure) =
+  fStepOptionBindSomeRespect (fSlotAtComplete at)
+    (fStepOptionBindNoneRespect (fFunctionSlotFStuckComplete failure))
+fVarFailureStuckComplete (ffail-var-dead-resource at dead) =
+  fStepOptionBindSomeRespect (fSlotAtComplete at)
+    (fStepBoolCaseRespectTo (tLiveBFalseOfDeadResource dead) Prim.refl Prim.refl)
+fVarFailureStuckComplete (ffail-var-moved at) =
+  fStepOptionBindSomeRespect (fSlotAtComplete at) Prim.refl
+fVarFailureStuckComplete (ffail-var-deleted at) =
+  fStepOptionBindSomeRespect (fSlotAtComplete at) Prim.refl
+
+fMoveSlotFStuckSound :
+  {bindings : List FBinding} {index : Nat} {slot : FSlot} {ctx : List FSlot}
+    {state : BState} {kont : List FCont} →
+  FAt FSlot index ctx slot →
+  Id FStepResult (fMoveSlotF bindings index slot ctx state kont) fs-stuck →
+  FStepFailure (fc-eval bindings ctx (f-move index) state kont)
+unfolding fMoveSlotF fStepBoolCase
+fMoveSlotFStuckSound {slot = fs-unit} at stuck =
+  ffail-move-not-owned at ff-not-owned-unit
+fMoveSlotFStuckSound {slot = fs-bool value} at stuck =
+  ffail-move-not-owned at ff-not-owned-bool
+fMoveSlotFStuckSound {slot = fs-int value} at stuck =
+  ffail-move-not-owned at ff-not-owned-int
+fMoveSlotFStuckSound {slot = fs-function arg res body} at stuck =
+  ffail-move-not-owned at ff-not-owned-function
+fMoveSlotFStuckSound {slot = fs-owned id} at stuck =
+  fStepBoolCaseStuckInvElim stuck
+    (λ liveEq stepEq. elim stepEq [ ])
+    (λ deadEq stuckEq.
+      ffail-move-dead-resource at (tDeadResourceOfLiveBFalse deadEq))
+fMoveSlotFStuckSound {slot = fs-moved id} at stuck =
+  ffail-move-not-owned at ff-not-owned-moved
+fMoveSlotFStuckSound {slot = fs-deleted id} at stuck =
+  ffail-move-not-owned at ff-not-owned-deleted
+
+fMoveFStuckSound :
+  {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} →
+  Id FStepResult (fMoveF bindings ctx index state kont) fs-stuck →
+  FStepFailure (fc-eval bindings ctx (f-move index) state kont)
+unfolding fMoveF
+fMoveFStuckSound stuck =
+  fStepOptionBindStuckInvElim stuck
+    (λ noneEq. ffail-move-unbound (fNoSlotAtOfSlotAtNone noneEq))
+    (λ slot atEq slotStuck. fMoveSlotFStuckSound (fSlotAtSound atEq) slotStuck)
+
+fMoveSlotFNotOwnedStuckComplete :
+  {bindings : List FBinding} {index : Nat} {slot : FSlot} {ctx : List FSlot}
+    {state : BState} {kont : List FCont} →
+  FAt FSlot index ctx slot → FNotOwnedSlot slot →
+  Id FStepResult (fMoveSlotF bindings index slot ctx state kont) fs-stuck
+unfolding fMoveSlotF
+fMoveSlotFNotOwnedStuckComplete at ff-not-owned-unit = Prim.refl
+fMoveSlotFNotOwnedStuckComplete at ff-not-owned-bool = Prim.refl
+fMoveSlotFNotOwnedStuckComplete at ff-not-owned-int = Prim.refl
+fMoveSlotFNotOwnedStuckComplete at ff-not-owned-function = Prim.refl
+fMoveSlotFNotOwnedStuckComplete at ff-not-owned-moved = Prim.refl
+fMoveSlotFNotOwnedStuckComplete at ff-not-owned-deleted = Prim.refl
+
+fMoveFailureStuckComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} →
+  FStepFailure (fc-eval bindings ctx (f-move index) state kont) →
+  Id FStepResult (fMoveF bindings ctx index state kont) fs-stuck
+unfolding fMoveF fMoveSlotF tLiveB fStepBoolCase
+fMoveFailureStuckComplete (ffail-move-unbound noSlot) =
+  fStepOptionBindNoneRespect (fSlotAtNoneOfNoSlotAt noSlot)
+fMoveFailureStuckComplete (ffail-move-not-owned at notOwned) =
+  fStepOptionBindSomeRespect (fSlotAtComplete at)
+    (fMoveSlotFNotOwnedStuckComplete at notOwned)
+fMoveFailureStuckComplete (ffail-move-dead-resource at dead) =
+  fStepOptionBindSomeRespect (fSlotAtComplete at)
+    (fStepBoolCaseRespectTo (tLiveBFalseOfDeadResource dead) Prim.refl Prim.refl)
+
+fDeleteSlotFStuckSound :
+  {bindings : List FBinding} {index : Nat} {slot : FSlot} {ctx : List FSlot}
+    {state : BState} {kont : List FCont} →
+  FAt FSlot index ctx slot →
+  Id FStepResult (fDeleteSlotF bindings index slot ctx state kont) fs-stuck →
+  FStepFailure (fc-eval bindings ctx (f-delete index) state kont)
+unfolding fDeleteSlotF fStepBoolCase
+fDeleteSlotFStuckSound {slot = fs-unit} at stuck =
+  ffail-delete-not-owned at ff-not-owned-unit
+fDeleteSlotFStuckSound {slot = fs-bool value} at stuck =
+  ffail-delete-not-owned at ff-not-owned-bool
+fDeleteSlotFStuckSound {slot = fs-int value} at stuck =
+  ffail-delete-not-owned at ff-not-owned-int
+fDeleteSlotFStuckSound {slot = fs-function arg res body} at stuck =
+  ffail-delete-not-owned at ff-not-owned-function
+fDeleteSlotFStuckSound {slot = fs-owned id} at stuck =
+  fStepBoolCaseStuckInvElim stuck
+    (λ liveEq inner.
+      fStepBoolCaseStuckInvElim inner
+        (λ noLoanEq stepEq. elim stepEq [ ])
+        (λ activeEq stuckEq.
+          ffail-delete-active-loan at (tLiveBSound liveEq)
+            (tNoActiveLoanBFalseSound activeEq)))
+    (λ deadEq stuckEq.
+      ffail-delete-dead-resource at (tDeadResourceOfLiveBFalse deadEq))
+fDeleteSlotFStuckSound {slot = fs-moved id} at stuck =
+  ffail-delete-not-owned at ff-not-owned-moved
+fDeleteSlotFStuckSound {slot = fs-deleted id} at stuck =
+  ffail-delete-not-owned at ff-not-owned-deleted
+
+fDeleteFStuckSound :
+  {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} →
+  Id FStepResult (fDeleteF bindings ctx index state kont) fs-stuck →
+  FStepFailure (fc-eval bindings ctx (f-delete index) state kont)
+unfolding fDeleteF
+fDeleteFStuckSound stuck =
+  fStepOptionBindStuckInvElim stuck
+    (λ noneEq. ffail-delete-unbound (fNoSlotAtOfSlotAtNone noneEq))
+    (λ slot atEq slotStuck. fDeleteSlotFStuckSound (fSlotAtSound atEq) slotStuck)
+
+fDeleteSlotFNotOwnedStuckComplete :
+  {bindings : List FBinding} {index : Nat} {slot : FSlot} {ctx : List FSlot}
+    {state : BState} {kont : List FCont} →
+  FAt FSlot index ctx slot → FNotOwnedSlot slot →
+  Id FStepResult (fDeleteSlotF bindings index slot ctx state kont) fs-stuck
+unfolding fDeleteSlotF
+fDeleteSlotFNotOwnedStuckComplete at ff-not-owned-unit = Prim.refl
+fDeleteSlotFNotOwnedStuckComplete at ff-not-owned-bool = Prim.refl
+fDeleteSlotFNotOwnedStuckComplete at ff-not-owned-int = Prim.refl
+fDeleteSlotFNotOwnedStuckComplete at ff-not-owned-function = Prim.refl
+fDeleteSlotFNotOwnedStuckComplete at ff-not-owned-moved = Prim.refl
+fDeleteSlotFNotOwnedStuckComplete at ff-not-owned-deleted = Prim.refl
+
+fDeleteFailureStuckComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {index : Nat}
+    {state : BState} {kont : List FCont} →
+  FStepFailure (fc-eval bindings ctx (f-delete index) state kont) →
+  Id FStepResult (fDeleteF bindings ctx index state kont) fs-stuck
+unfolding fDeleteF fDeleteSlotF tLiveB fStepBoolCase
+fDeleteFailureStuckComplete (ffail-delete-unbound noSlot) =
+  fStepOptionBindNoneRespect (fSlotAtNoneOfNoSlotAt noSlot)
+fDeleteFailureStuckComplete (ffail-delete-not-owned at notOwned) =
+  fStepOptionBindSomeRespect (fSlotAtComplete at)
+    (fDeleteSlotFNotOwnedStuckComplete at notOwned)
+fDeleteFailureStuckComplete (ffail-delete-dead-resource at dead) =
+  fStepOptionBindSomeRespect (fSlotAtComplete at)
+    (fStepBoolCaseRespectTo (tLiveBFalseOfDeadResource dead) Prim.refl Prim.refl)
+fDeleteFailureStuckComplete {state = state} (ffail-delete-active-loan at live active) =
+  fStepOptionBindSomeRespect (fSlotAtComplete at)
+    (fStepBoolCaseRespectTo (tLiveBTrue {state = state} live)
+      (fStepBoolCaseRespectTo (tNoActiveLoanBFalseOfMemLoanResource active)
+        Prim.refl Prim.refl) Prim.refl)
+
+fLetReturnFStuckSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {ty : FType} {body : FExpr} {rest : List FCont} →
+  Id FStepResult (fLetReturnF bindings ctx value state ty body rest) fs-stuck →
+  FStepFailure (fc-done bindings ctx value state (cons (fk-let ty body) rest))
+unfolding fLetReturnF
+fLetReturnFStuckSound stuck =
+  fStepOptionBindStuckInvElim stuck
+    (λ noneEq. ffail-let-return-no-binding (fLetBindingFNoneSound noneEq))
+    (λ binding bindingEq inner.
+      fStepOptionBindStuckInvElim inner
+        (λ noneEq. ffail-let-return-value-mismatch
+          (fLetBindingFSound bindingEq) (fValueSlotFNoneSound noneEq))
+        (λ slot slotEq stepEq. elim stepEq [ ]))
+
+fLetFailureStuckComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {ty : FType} {body : FExpr} {rest : List FCont} →
+  FStepFailure (fc-done bindings ctx value state (cons (fk-let ty body) rest)) →
+  Id FStepResult (fLetReturnF bindings ctx value state ty body rest) fs-stuck
+unfolding fLetReturnF
+fLetFailureStuckComplete (ffail-let-return-no-binding noBinding) =
+  fStepOptionBindNoneRespect (fLetBindingFNoneComplete noBinding)
+fLetFailureStuckComplete (ffail-let-return-value-mismatch letBinding noSlot) =
+  fStepOptionBindSomeRespect (fLetBindingFComplete letBinding)
+    (fStepOptionBindNoneRespect (fValueSlotFNoneComplete noSlot))
+
+fReturnIfFStuckSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {thenExpr elseExpr : FExpr} {rest : List FCont} →
+  Id FStepResult (fReturnIfF bindings ctx value state thenExpr elseExpr rest)
+    fs-stuck →
+  FStepFailure (fc-done bindings ctx value state
+    (cons (fk-if thenExpr elseExpr) rest))
+unfolding fReturnIfF
+fReturnIfFStuckSound {value = fv-unit} stuck = ffail-if-non-bool ff-non-bool-unit
+fReturnIfFStuckSound {value = fv-int value} stuck = ffail-if-non-bool ff-non-bool-int
+fReturnIfFStuckSound {value = fv-handle id} stuck = ffail-if-non-bool ff-non-bool-handle
+fReturnIfFStuckSound {value = fv-function arg res body} stuck =
+  ffail-if-non-bool ff-non-bool-function
+fReturnIfFStuckSound {value = fv-bool b-true} stuck = elim stuck [ ]
+fReturnIfFStuckSound {value = fv-bool b-false} stuck = elim stuck [ ]
+
+fIfFailureStuckComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {thenExpr elseExpr : FExpr} {rest : List FCont} →
+  FStepFailure (fc-done bindings ctx value state
+    (cons (fk-if thenExpr elseExpr) rest)) →
+  Id FStepResult (fReturnIfF bindings ctx value state thenExpr elseExpr rest)
+    fs-stuck
+unfolding fReturnIfF
+fIfFailureStuckComplete (ffail-if-non-bool ff-non-bool-unit) = Prim.refl
+fIfFailureStuckComplete (ffail-if-non-bool ff-non-bool-int) = Prim.refl
+fIfFailureStuckComplete (ffail-if-non-bool ff-non-bool-handle) = Prim.refl
+fIfFailureStuckComplete (ffail-if-non-bool ff-non-bool-function) = Prim.refl
+
+fApplyFuncFStuckSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {argument : FExpr} {rest : List FCont} →
+  Id FStepResult (fApplyFuncF bindings ctx value state argument rest) fs-stuck →
+  FStepFailure (fc-done bindings ctx value state
+    (cons (fk-apply-func argument) rest))
+unfolding fApplyFuncF
+fApplyFuncFStuckSound {value = fv-unit} stuck =
+  ffail-apply-func-non-function ff-non-function-unit
+fApplyFuncFStuckSound {value = fv-bool flag} stuck =
+  ffail-apply-func-non-function ff-non-function-bool
+fApplyFuncFStuckSound {value = fv-int literal} stuck =
+  ffail-apply-func-non-function ff-non-function-int
+fApplyFuncFStuckSound {value = fv-handle id} stuck =
+  ffail-apply-func-non-function ff-non-function-handle
+fApplyFuncFStuckSound {value = fv-function arg res body} stuck = elim stuck [ ]
+
+fApplyFuncFailureStuckComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {argument : FExpr} {rest : List FCont} →
+  FStepFailure (fc-done bindings ctx value state
+    (cons (fk-apply-func argument) rest)) →
+  Id FStepResult (fApplyFuncF bindings ctx value state argument rest) fs-stuck
+unfolding fApplyFuncF
+fApplyFuncFailureStuckComplete
+  (ffail-apply-func-non-function ff-non-function-unit) = Prim.refl
+fApplyFuncFailureStuckComplete
+  (ffail-apply-func-non-function ff-non-function-bool) = Prim.refl
+fApplyFuncFailureStuckComplete
+  (ffail-apply-func-non-function ff-non-function-int) = Prim.refl
+fApplyFuncFailureStuckComplete
+  (ffail-apply-func-non-function ff-non-function-handle) = Prim.refl
+
+fNonBaseTypeOfBaseBindingNone :
+  {arg : FType} → Id (TOption FBinding) (fBaseBindingF arg) to-none →
+  FNonBaseType arg
+unfolding fBaseBindingF fBaseTypeB
+fNonBaseTypeOfBaseBindingNone {arg = ft-unit} noneEq = elim noneEq [ ]
+fNonBaseTypeOfBaseBindingNone {arg = ft-bool} noneEq = elim noneEq [ ]
+fNonBaseTypeOfBaseBindingNone {arg = ft-int} noneEq = elim noneEq [ ]
+fNonBaseTypeOfBaseBindingNone {arg = ft-handle} noneEq = elim noneEq [ ]
+fNonBaseTypeOfBaseBindingNone {arg = ft-arrow _ _} noneEq = ff-nonbase-arrow
+
+fNoValueSlotRespect :
+  {value : FValue} {first second : FBinding} →
+  Id FBinding first second → FNoValueSlot value second → FNoValueSlot value first
+fNoValueSlotRespect Prim.refl noSlot = noSlot
+
+fApplyArgFStuckSound :
+  {bindings : List FBinding} {ctx : List FSlot} {argumentValue : FValue}
+    {state : BState} {functionValue : FValue} {rest : List FCont} →
+  Id FStepResult (fApplyArgF bindings ctx argumentValue state functionValue rest)
+    fs-stuck →
+  FStepFailure (fc-done bindings ctx argumentValue state
+    (cons (fk-apply-arg functionValue) rest))
+unfolding fApplyArgF fBaseBindingF fBaseBinding
+fApplyArgFStuckSound {functionValue = fv-unit} stuck =
+  ffail-apply-arg-non-function ff-non-function-unit
+fApplyArgFStuckSound {functionValue = fv-bool flag} stuck =
+  ffail-apply-arg-non-function ff-non-function-bool
+fApplyArgFStuckSound {functionValue = fv-int literal} stuck =
+  ffail-apply-arg-non-function ff-non-function-int
+fApplyArgFStuckSound {functionValue = fv-handle id} stuck =
+  ffail-apply-arg-non-function ff-non-function-handle
+fApplyArgFStuckSound {functionValue = fv-function (ft-arrow _ _) res body} stuck =
+  fStepOptionBindStuckInvElim stuck
+    (λ noneEq. ffail-apply-arg-nonbase (fNonBaseTypeOfBaseBindingNone noneEq))
+    (λ baseBinding baseEq inner. elim baseEq [ ])
+fApplyArgFStuckSound {functionValue = fv-function ft-unit res body} stuck =
+  fStepOptionBindStuckInvElim stuck
+    (λ noneEq. elim noneEq [ ])
+    (λ baseBinding baseEq inner.
+      let baseParts = fBaseBindingFSound baseEq in
+      fStepOptionBindStuckInvElim inner
+        (λ noneEq. ffail-apply-arg-value-mismatch baseParts.0
+          (fNoValueSlotRespect (idSym baseParts.1) (fValueSlotFNoneSound noneEq)))
+        (λ slot slotEq stepEq. elim stepEq [ ]))
+fApplyArgFStuckSound {functionValue = fv-function ft-bool res body} stuck =
+  fStepOptionBindStuckInvElim stuck
+    (λ noneEq. elim noneEq [ ])
+    (λ baseBinding baseEq inner.
+      let baseParts = fBaseBindingFSound baseEq in
+      fStepOptionBindStuckInvElim inner
+        (λ noneEq. ffail-apply-arg-value-mismatch baseParts.0
+          (fNoValueSlotRespect (idSym baseParts.1) (fValueSlotFNoneSound noneEq)))
+        (λ slot slotEq stepEq. elim stepEq [ ]))
+fApplyArgFStuckSound {functionValue = fv-function ft-int res body} stuck =
+  fStepOptionBindStuckInvElim stuck
+    (λ noneEq. elim noneEq [ ])
+    (λ baseBinding baseEq inner.
+      let baseParts = fBaseBindingFSound baseEq in
+      fStepOptionBindStuckInvElim inner
+        (λ noneEq. ffail-apply-arg-value-mismatch baseParts.0
+          (fNoValueSlotRespect (idSym baseParts.1) (fValueSlotFNoneSound noneEq)))
+        (λ slot slotEq stepEq. elim stepEq [ ]))
+fApplyArgFStuckSound {functionValue = fv-function ft-handle res body} stuck =
+  fStepOptionBindStuckInvElim stuck
+    (λ noneEq. elim noneEq [ ])
+    (λ baseBinding baseEq inner.
+      let baseParts = fBaseBindingFSound baseEq in
+      fStepOptionBindStuckInvElim inner
+        (λ noneEq. ffail-apply-arg-value-mismatch baseParts.0
+          (fNoValueSlotRespect (idSym baseParts.1) (fValueSlotFNoneSound noneEq)))
+        (λ slot slotEq stepEq. elim stepEq [ ]))
+
+fApplyArgFailureStuckComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {argumentValue : FValue}
+    {state : BState} {functionValue : FValue} {rest : List FCont} →
+  FStepFailure (fc-done bindings ctx argumentValue state
+    (cons (fk-apply-arg functionValue) rest)) →
+  Id FStepResult (fApplyArgF bindings ctx argumentValue state functionValue rest)
+    fs-stuck
+unfolding fApplyArgF fStepOptionBind fBaseBindingF fBaseTypeB
+fApplyArgFailureStuckComplete
+  (ffail-apply-arg-non-function ff-non-function-unit) = Prim.refl
+fApplyArgFailureStuckComplete
+  (ffail-apply-arg-non-function ff-non-function-bool) = Prim.refl
+fApplyArgFailureStuckComplete
+  (ffail-apply-arg-non-function ff-non-function-int) = Prim.refl
+fApplyArgFailureStuckComplete
+  (ffail-apply-arg-non-function ff-non-function-handle) = Prim.refl
+fApplyArgFailureStuckComplete
+  (ffail-apply-arg-nonbase {arg = ft-arrow _ _} ff-nonbase-arrow) = Prim.refl
+fApplyArgFailureStuckComplete
+  (ffail-apply-arg-nonbase {arg = ft-unit} nonbase) = elim nonbase [ ]
+fApplyArgFailureStuckComplete
+  (ffail-apply-arg-nonbase {arg = ft-bool} nonbase) = elim nonbase [ ]
+fApplyArgFailureStuckComplete
+  (ffail-apply-arg-nonbase {arg = ft-int} nonbase) = elim nonbase [ ]
+fApplyArgFailureStuckComplete
+  (ffail-apply-arg-nonbase {arg = ft-handle} nonbase) = elim nonbase [ ]
+fApplyArgFailureStuckComplete (ffail-apply-arg-value-mismatch base noSlot) =
+  fStepOptionBindSomeRespect (fBaseBindingFComplete base)
+    (fStepOptionBindNoneRespect (fValueSlotFNoneComplete noSlot))
+
+fBindingsEqBTrueOfEq :
+  {first second : List FBinding} → Id (List FBinding) first second →
+  Id BBool (fBindingsEqB first second) b-true
+fBindingsEqBTrueOfEq {first = first} {second = second} eq =
+  let sameEq = fIdCong {f = λ current. fBindingsEqB first current} eq in
+  idTrans (idSym sameEq) (fBindingsEqBRefl {bindings = first})
+
+fSlotsEqBTrueOfEq :
+  {first second : List FSlot} → Id (List FSlot) first second →
+  Id BBool (fSlotsEqB first second) b-true
+fSlotsEqBTrueOfEq {first = first} {second = second} eq =
+  let sameEq = fIdCong {f = λ current. fSlotsEqB first current} eq in
+  idTrans (idSym sameEq) (fSlotsEqBRefl {ctx = first})
+
+fLetBodyCtxFStuckSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {outerBindings : List FBinding} {outerCtx : List FSlot} {rest : List FCont} →
+  Id FStepResult (fLetBodyCtxF bindings ctx value state outerBindings outerCtx rest)
+    fs-stuck →
+  FStepFailure (fc-done bindings ctx value state
+    (cons (fk-let-body outerBindings outerCtx) rest))
+unfolding fLetBodyCtxF fStepBoolCase
+fLetBodyCtxFStuckSound {bindings = nil} stuck = ffail-let-body-no-bindings
+fLetBodyCtxFStuckSound {bindings = cons binding bindings} {ctx = nil} stuck =
+  ffail-let-body-no-context
+fLetBodyCtxFStuckSound {bindings = cons binding actualBindings}
+  {ctx = cons slot actualCtx} stuck =
+  fStepBoolCaseStuckInvElim stuck
+    (λ tailEq inner.
+      let tailParts = tAndBTrue tailEq in
+      fStepBoolCaseStuckInvElim inner
+        (λ cleanEq stepEq. elim stepEq [ ])
+        (λ cleanFalse stuckEq.
+          ffail-let-body-cleanup-failure
+            (fBindingsEqBSound tailParts.0) (fSlotsEqBSound tailParts.1)
+            (fCleanLegalBFalseSound cleanFalse)))
+    (λ tailFalse stuckEq.
+      fAndBFalseInvElim tailFalse
+        (λ bindingsFalse.
+          ffail-let-body-tails-mismatch
+            (ff-let-body-bindings-mismatch (fBindingsEqBFalseSound bindingsFalse)))
+        (λ bindingsTrue slotsFalse.
+          ffail-let-body-tails-mismatch
+            (ff-let-body-slots-mismatch (fBindingsEqBSound bindingsTrue)
+              (fSlotsEqBFalseSound slotsFalse))))
+
+fLetBodyFailureStuckComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {outerBindings : List FBinding} {outerCtx : List FSlot} {rest : List FCont} →
+  FStepFailure (fc-done bindings ctx value state
+    (cons (fk-let-body outerBindings outerCtx) rest)) →
+  Id FStepResult (fLetBodyCtxF bindings ctx value state outerBindings outerCtx rest)
+    fs-stuck
+unfolding fLetBodyCtxF fStepBoolCase tAndB
+fLetBodyFailureStuckComplete ffail-let-body-no-bindings = Prim.refl
+fLetBodyFailureStuckComplete ffail-let-body-no-context = Prim.refl
+fLetBodyFailureStuckComplete
+  (ffail-let-body-tails-mismatch {binding = binding} {slot = slot} tails) =
+  fInvalidLetBodyTailsStuckComplete {binding = binding} {slot = slot} tails
+fLetBodyFailureStuckComplete
+  (ffail-let-body-cleanup-failure bindingsEq slotsEq clean) =
+  fStepBoolCaseRespectTo
+    (tAndBRespect (fBindingsEqBTrueOfEq bindingsEq) (fSlotsEqBTrueOfEq slotsEq))
+    (fStepBoolCaseRespectTo (fCleanLegalBFalseOfCleanupFailure clean)
+      Prim.refl Prim.refl) Prim.refl
+
+fApplyReturnCtxFStuckSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {outerBindings : List FBinding} {caller : List FSlot} {rest : List FCont} →
+  Id FStepResult (fApplyReturnCtxF bindings ctx value state outerBindings caller rest)
+    fs-stuck →
+  FStepFailure (fc-done bindings ctx value state
+    (cons (fk-apply-return outerBindings caller) rest))
+unfolding fApplyReturnCtxF fApplyReturnSlotF fStepBoolCase
+fApplyReturnCtxFStuckSound {bindings = nil} stuck =
+  ffail-apply-return-invalid-context ff-return-ctx-no-bindings
+fApplyReturnCtxFStuckSound {bindings = cons binding (cons binding' rest')} stuck =
+  ffail-apply-return-invalid-context ff-return-ctx-multi-bindings
+fApplyReturnCtxFStuckSound {bindings = cons binding bindings} {ctx = nil} stuck =
+  ffail-apply-return-invalid-context ff-return-ctx-no-context
+fApplyReturnCtxFStuckSound {bindings = cons fbind-unit nil} {ctx = cons slot nil}
+  stuck =
+  fStepBoolCaseStuckInvElim stuck
+    (λ cleanEq stepEq. elim stepEq [ ])
+    (λ cleanFalse stuckEq. ffail-apply-return-cleanup-failure
+      ff-return-binding-unit (fCleanLegalBFalseSound cleanFalse))
+fApplyReturnCtxFStuckSound {bindings = cons fbind-unit nil}
+  {ctx = cons slot (cons extra rest'')} stuck =
+  ffail-apply-return-invalid-context (ff-return-ctx-valid-shape ff-return-binding-unit)
+fApplyReturnCtxFStuckSound {bindings = cons fbind-bool nil} {ctx = cons slot nil}
+  stuck =
+  fStepBoolCaseStuckInvElim stuck
+    (λ cleanEq stepEq. elim stepEq [ ])
+    (λ cleanFalse stuckEq. ffail-apply-return-cleanup-failure
+      ff-return-binding-bool (fCleanLegalBFalseSound cleanFalse))
+fApplyReturnCtxFStuckSound {bindings = cons fbind-bool nil}
+  {ctx = cons slot (cons extra rest'')} stuck =
+  ffail-apply-return-invalid-context (ff-return-ctx-valid-shape ff-return-binding-bool)
+fApplyReturnCtxFStuckSound {bindings = cons fbind-int nil} {ctx = cons slot nil}
+  stuck =
+  fStepBoolCaseStuckInvElim stuck
+    (λ cleanEq stepEq. elim stepEq [ ])
+    (λ cleanFalse stuckEq. ffail-apply-return-cleanup-failure
+      ff-return-binding-int (fCleanLegalBFalseSound cleanFalse))
+fApplyReturnCtxFStuckSound {bindings = cons fbind-int nil}
+  {ctx = cons slot (cons extra rest'')} stuck =
+  ffail-apply-return-invalid-context (ff-return-ctx-valid-shape ff-return-binding-int)
+fApplyReturnCtxFStuckSound {bindings = cons fbind-owned nil} {ctx = cons slot nil}
+  stuck =
+  fStepBoolCaseStuckInvElim stuck
+    (λ cleanEq stepEq. elim stepEq [ ])
+    (λ cleanFalse stuckEq. ffail-apply-return-cleanup-failure
+      ff-return-binding-owned (fCleanLegalBFalseSound cleanFalse))
+fApplyReturnCtxFStuckSound {bindings = cons fbind-owned nil}
+  {ctx = cons slot (cons extra rest'')} stuck =
+  ffail-apply-return-invalid-context (ff-return-ctx-valid-shape ff-return-binding-owned)
+fApplyReturnCtxFStuckSound {bindings = cons fbind-moved nil} {ctx = cons slot rest'}
+  stuck =
+  ffail-apply-return-invalid-context
+    (ff-return-ctx-invalid-binding ff-nonbase-binding-moved)
+fApplyReturnCtxFStuckSound {bindings = cons fbind-deleted nil} {ctx = cons slot rest'}
+  stuck =
+  ffail-apply-return-invalid-context
+    (ff-return-ctx-invalid-binding ff-nonbase-binding-deleted)
+fApplyReturnCtxFStuckSound {bindings = cons (fbind-function arg res) nil}
+  {ctx = cons slot rest'} stuck =
+  ffail-apply-return-invalid-context
+    (ff-return-ctx-invalid-binding ff-nonbase-binding-function)
+
+fApplyReturnFailureStuckComplete :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue} {state : BState}
+    {outerBindings : List FBinding} {caller : List FSlot} {rest : List FCont} →
+  FStepFailure (fc-done bindings ctx value state
+    (cons (fk-apply-return outerBindings caller) rest)) →
+  Id FStepResult (fApplyReturnCtxF bindings ctx value state outerBindings caller rest)
+    fs-stuck
+unfolding fApplyReturnCtxF fApplyReturnSlotF fStepBoolCase fBaseBinding
+fApplyReturnFailureStuckComplete (ffail-apply-return-invalid-context invalid) =
+  fInvalidApplyReturnCtxStuckComplete invalid
+fApplyReturnFailureStuckComplete
+  (ffail-apply-return-cleanup-failure ff-return-binding-unit clean) =
+  fStepBoolCaseRespectTo (fCleanLegalBFalseOfCleanupFailure clean)
+    Prim.refl Prim.refl
+fApplyReturnFailureStuckComplete
+  (ffail-apply-return-cleanup-failure ff-return-binding-bool clean) =
+  fStepBoolCaseRespectTo (fCleanLegalBFalseOfCleanupFailure clean)
+    Prim.refl Prim.refl
+fApplyReturnFailureStuckComplete
+  (ffail-apply-return-cleanup-failure ff-return-binding-int clean) =
+  fStepBoolCaseRespectTo (fCleanLegalBFalseOfCleanupFailure clean)
+    Prim.refl Prim.refl
+fApplyReturnFailureStuckComplete
+  (ffail-apply-return-cleanup-failure ff-return-binding-owned clean) =
+  fStepBoolCaseRespectTo (fCleanLegalBFalseOfCleanupFailure clean)
+    Prim.refl Prim.refl
+
+tDuplicateResourceOfAllocBTrue :
+  {id : Nat} {state : BState} →
+  Id BBool (tDuplicateAllocB id state) b-true → TDuplicateResource id state
+tDuplicateResourceOfAllocBTrue h =
+  tDuplicateResourceOfEither (tDuplicateAllocBTrueSound h)
+
+fStepFFailureStuckComplete :
+  {config : FConfig} → FStepFailure config →
+  Id FStepResult (fStepF config) fs-stuck
+unfolding fStepF fContReturnF fReturnIfF fApplyFuncF fStepBoolCase
+fStepFFailureStuckComplete (ffail-new-duplicate-resource duplicate) =
+  fStepBoolCaseRespectTo (tDuplicateAllocBTrueOfDuplicateResource duplicate)
+    Prim.refl Prim.refl
+fStepFFailureStuckComplete (ffail-var-unbound noSlot) = fVarFailureStuckComplete (ffail-var-unbound noSlot)
+fStepFFailureStuckComplete (ffail-var-function-invalid at failure) =
+  fVarFailureStuckComplete (ffail-var-function-invalid at failure)
+fStepFFailureStuckComplete (ffail-var-dead-resource at dead) =
+  fVarFailureStuckComplete (ffail-var-dead-resource at dead)
+fStepFFailureStuckComplete (ffail-var-moved at) = fVarFailureStuckComplete (ffail-var-moved at)
+fStepFFailureStuckComplete (ffail-var-deleted at) = fVarFailureStuckComplete (ffail-var-deleted at)
+fStepFFailureStuckComplete (ffail-move-unbound noSlot) = fMoveFailureStuckComplete (ffail-move-unbound noSlot)
+fStepFFailureStuckComplete (ffail-move-not-owned at notOwned) =
+  fMoveFailureStuckComplete (ffail-move-not-owned at notOwned)
+fStepFFailureStuckComplete (ffail-move-dead-resource at dead) =
+  fMoveFailureStuckComplete (ffail-move-dead-resource at dead)
+fStepFFailureStuckComplete (ffail-delete-unbound noSlot) = fDeleteFailureStuckComplete (ffail-delete-unbound noSlot)
+fStepFFailureStuckComplete (ffail-delete-not-owned at notOwned) =
+  fDeleteFailureStuckComplete (ffail-delete-not-owned at notOwned)
+fStepFFailureStuckComplete (ffail-delete-dead-resource at dead) =
+  fDeleteFailureStuckComplete (ffail-delete-dead-resource at dead)
+fStepFFailureStuckComplete (ffail-delete-active-loan at live active) =
+  fDeleteFailureStuckComplete (ffail-delete-active-loan at live active)
+fStepFFailureStuckComplete (ffail-let-return-no-binding noBinding) =
+  fLetFailureStuckComplete (ffail-let-return-no-binding noBinding)
+fStepFFailureStuckComplete (ffail-let-return-value-mismatch letBinding noSlot) =
+  fLetFailureStuckComplete (ffail-let-return-value-mismatch letBinding noSlot)
+fStepFFailureStuckComplete ffail-let-body-no-bindings = fLetBodyFailureStuckComplete ffail-let-body-no-bindings
+fStepFFailureStuckComplete ffail-let-body-no-context = fLetBodyFailureStuckComplete ffail-let-body-no-context
+fStepFFailureStuckComplete (ffail-let-body-tails-mismatch tails) =
+  fLetBodyFailureStuckComplete (ffail-let-body-tails-mismatch tails)
+fStepFFailureStuckComplete (ffail-let-body-cleanup-failure bindingsEq slotsEq clean) =
+  fLetBodyFailureStuckComplete (ffail-let-body-cleanup-failure bindingsEq slotsEq clean)
+fStepFFailureStuckComplete (ffail-if-non-bool nonBool) = fIfFailureStuckComplete (ffail-if-non-bool nonBool)
+fStepFFailureStuckComplete (ffail-apply-func-non-function nonFunction) =
+  fApplyFuncFailureStuckComplete (ffail-apply-func-non-function nonFunction)
+fStepFFailureStuckComplete (ffail-apply-arg-non-function nonFunction) =
+  fApplyArgFailureStuckComplete (ffail-apply-arg-non-function nonFunction)
+fStepFFailureStuckComplete (ffail-apply-arg-nonbase nonbase) =
+  fApplyArgFailureStuckComplete (ffail-apply-arg-nonbase nonbase)
+fStepFFailureStuckComplete (ffail-apply-arg-value-mismatch base noSlot) =
+  fApplyArgFailureStuckComplete (ffail-apply-arg-value-mismatch base noSlot)
+fStepFFailureStuckComplete (ffail-apply-return-invalid-context invalid) =
+  fApplyReturnFailureStuckComplete (ffail-apply-return-invalid-context invalid)
+fStepFFailureStuckComplete (ffail-apply-return-cleanup-failure binding clean) =
+  fApplyReturnFailureStuckComplete (ffail-apply-return-cleanup-failure binding clean)
+
+fStepFStuckSound :
+  {config : FConfig} → Id FStepResult (fStepF config) fs-stuck → FStepFails config
+unfolding fStepF fContReturnF fReturnIfF fApplyFuncF
+fStepFStuckSound {config = fc-eval bindings ctx f-unit state kont} stuck = elim stuck [ ]
+fStepFStuckSound {config = fc-eval bindings ctx (f-bool value) state kont} stuck = elim stuck [ ]
+fStepFStuckSound {config = fc-eval bindings ctx (f-int value) state kont} stuck = elim stuck [ ]
+fStepFStuckSound {config = fc-eval bindings ctx f-new state kont} stuck =
+  fStepBoolCaseStuckInvElim stuck
+    (λ duplicateEq stepEq.
+      ff-failure (ffail-new-duplicate-resource
+        (tDuplicateResourceOfAllocBTrue duplicateEq)))
+    (λ freshEq stepEq. elim stepEq [ ])
+fStepFStuckSound {config = fc-eval bindings ctx (f-var index) state kont} stuck =
+  ff-failure (fVarFStuckSound stuck)
+fStepFStuckSound {config = fc-eval bindings ctx (f-let ty valueExpr body) state kont} stuck =
+  elim stuck [ ]
+fStepFStuckSound {config = fc-eval bindings ctx (f-if cond thenExpr elseExpr) state kont} stuck =
+  elim stuck [ ]
+fStepFStuckSound {config = fc-eval bindings ctx (f-move index) state kont} stuck =
+  ff-failure (fMoveFStuckSound stuck)
+fStepFStuckSound {config = fc-eval bindings ctx (f-delete index) state kont} stuck =
+  ff-failure (fDeleteFStuckSound stuck)
+fStepFStuckSound {config = fc-eval bindings ctx (f-lambda arg res body) state kont} stuck =
+  elim stuck [ ]
+fStepFStuckSound {config = fc-eval bindings ctx (f-apply func argument) state kont} stuck =
+  elim stuck [ ]
+fStepFStuckSound {config = fc-done bindings ctx value state nil} stuck = ff-already-done
+fStepFStuckSound {config = fc-done bindings ctx value state (cons (fk-let ty body) rest)} stuck =
+  ff-failure (fLetReturnFStuckSound stuck)
+fStepFStuckSound {config = fc-done bindings ctx value state
+  (cons (fk-let-body outerBindings outerCtx) rest)} stuck =
+  ff-failure (fLetBodyCtxFStuckSound stuck)
+fStepFStuckSound {config = fc-done bindings ctx value state
+  (cons (fk-if thenExpr elseExpr) rest)} stuck =
+  ff-failure (fReturnIfFStuckSound stuck)
+fStepFStuckSound {config = fc-done bindings ctx value state
+  (cons (fk-apply-func argument) rest)} stuck =
+  ff-failure (fApplyFuncFStuckSound stuck)
+fStepFStuckSound {config = fc-done bindings ctx value state
+  (cons (fk-apply-arg functionValue) rest)} stuck =
+  ff-failure (fApplyArgFStuckSound stuck)
+fStepFStuckSound {config = fc-done bindings ctx value state
+  (cons (fk-apply-return outerBindings caller) rest)} stuck =
+  ff-failure (fApplyReturnCtxFStuckSound stuck)
+
+fStepFStuckComplete :
+  {config : FConfig} → FStepFails config →
+  Id FStepResult (fStepF config) fs-stuck
+unfolding fStepF
+fStepFStuckComplete ff-already-done = Prim.refl
+fStepFStuckComplete (ff-failure failure) = fStepFFailureStuckComplete failure
+
+fStepFailsFailureOfNotTerminal :
+  {config : FConfig} → FStepFails config → (FTerminal config → ⊥) →
+  FStepFailure config
+fStepFailsFailureOfNotTerminal ff-already-done notTerminal =
+  elim (notTerminal f-terminal-done) [ ]
+fStepFailsFailureOfNotTerminal (ff-failure failure) notTerminal = failure
+
+fStepFFailureOfStuckOfNotTerminal :
+  {config : FConfig} → Id FStepResult (fStepF config) fs-stuck →
+  (FTerminal config → ⊥) → FStepFailure config
+fStepFFailureOfStuckOfNotTerminal stuck notTerminal =
+  fStepFailsFailureOfNotTerminal (fStepFStuckSound stuck) notTerminal
+
+fStepFailsTerminalOfNoFailure :
+  {config : FConfig} → FStepFails config → (FStepFailure config → ⊥) →
+  FTerminal config
+fStepFailsTerminalOfNoFailure ff-already-done noFailure = f-terminal-done
+fStepFailsTerminalOfNoFailure (ff-failure failure) noFailure =
+  elim (noFailure failure) [ ]
+
+fStepFTerminalOfStuckOfNoFailure :
+  {config : FConfig} → Id FStepResult (fStepF config) fs-stuck →
+  (FStepFailure config → ⊥) → FTerminal config
+fStepFTerminalOfStuckOfNoFailure stuck noFailure =
+  fStepFailsTerminalOfNoFailure (fStepFStuckSound stuck) noFailure
+
+fStepFFailureNotStep :
+  {config : FConfig} {events : List BEvent} {next : FConfig} →
+  FStepFailure config → FStep config events next → ⊥
+fStepFFailureNotStep failure step =
+  elim (fStepFStuckOfStep step (fStepFFailureStuckComplete failure)) [ ]
+
+fStepFNotStuckOfProgress :
+  {config : FConfig} → FProgress config → (FTerminal config → ⊥) →
+  Id FStepResult (fStepF config) fs-stuck → ⊥
+fStepFNotStuckOfProgress progress notTerminal stuck =
+  let terminal = fStepFStuckTerminalOfProgress progress stuck in
+  elim (notTerminal terminal) [ ]
 
 fStepDeterministic :
   {before after after' : FConfig} {events events' : List BEvent} →
