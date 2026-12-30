@@ -25259,3 +25259,61 @@ m242UnitLimitNotDone :
   Id FRunResult (fRunF (suc zero) m241UnitInitial) (fr-done m241UnitRecord) → ⊥
 unfolding fRunF fRunStepCont fRunPrepend fStepF
 m242UnitLimitNotDone doneEq = elim doneEq [ ]
+
+abbrev m242IllTypedBody0 : FConfig
+m242IllTypedBody0 = fc-eval nil nil m231IllTypedBody bInitial nil
+
+abbrev m242IllTypedBody1 : FConfig
+m242IllTypedBody1 =
+  fc-eval nil nil (f-lambda ft-int ft-int f-unit) bInitial
+    (cons (fk-apply-func (f-int 42)) nil)
+
+abbrev m242IllTypedBody2 : FConfig
+m242IllTypedBody2 =
+  fc-done nil nil (fv-function ft-int ft-int f-unit) bInitial
+    (cons (fk-apply-func (f-int 42)) nil)
+
+abbrev m242IllTypedBody3 : FConfig
+m242IllTypedBody3 =
+  fc-eval nil nil (f-int 42) bInitial
+    (cons (fk-apply-arg (fv-function ft-int ft-int f-unit)) nil)
+
+abbrev m242IllTypedBody4 : FConfig
+m242IllTypedBody4 =
+  fc-done nil nil (fv-int 42) bInitial
+    (cons (fk-apply-arg (fv-function ft-int ft-int f-unit)) nil)
+
+abbrev m242IllTypedBody5 : FConfig
+m242IllTypedBody5 =
+  fc-eval (cons (fBaseBinding fb-int) nil) (cons (fs-int 42) nil)
+    f-unit bInitial (cons (fk-apply-return nil nil) nil)
+
+abbrev m242IllTypedBody6 : FConfig
+m242IllTypedBody6 =
+  fc-done (cons (fBaseBinding fb-int) nil) (cons (fs-int 42) nil)
+    fv-unit bInitial (cons (fk-apply-return nil nil) nil)
+
+abbrev m242IllTypedBody7 : FConfig
+m242IllTypedBody7 = fc-done nil nil fv-unit bInitial nil
+
+abbrev m242IllTypedBodyRecord : FRunRecord
+m242IllTypedBodyRecord =
+  fr-cons m242IllTypedBody0 nil m242IllTypedBody1
+    (fr-cons m242IllTypedBody1 nil m242IllTypedBody2
+      (fr-cons m242IllTypedBody2 nil m242IllTypedBody3
+        (fr-cons m242IllTypedBody3 nil m242IllTypedBody4
+          (fr-cons m242IllTypedBody4 nil m242IllTypedBody5
+            (fr-cons m242IllTypedBody5 nil m242IllTypedBody6
+              (fr-cons m242IllTypedBody6 nil m242IllTypedBody7
+                (fr-init m242IllTypedBody7)))))))
+
+m242IllTypedBodyDone :
+  Id FRunResult (fRunF 8 m242IllTypedBody0) (fr-done m242IllTypedBodyRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fApplyFuncF fApplyArgF
+  fBaseBindingF fValueSlotF fApplyReturnCtxF fApplyReturnSlotF fStepOptionBind
+  fStepBoolCase fCleanLegalB fCleanEvents fCleanFinal fRunCount fBaseBinding
+m242IllTypedBodyDone = Prim.refl
+
+m242IllTypedBodyRawDoneNoConfigExec :
+  FConfigExec m242IllTypedBody0 ft-unit → ⊥
+m242IllTypedBodyRawDoneNoConfigExec = m234IllTypedBodyNoConfigExec
