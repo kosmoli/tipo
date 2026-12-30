@@ -18620,6 +18620,68 @@ fStepsPreserveConfigExecHasType :
 fStepsPreserveConfigExecHasType typed steps =
   fConfigExecHasType (fStepsPreserveConfigExec typed steps)
 
+fStepPreservesConfigHasTypeReadyB :
+  {before after : FConfig} {events : List BEvent} {out : FType} →
+  (flag : BBool) → (step : FStep before events after) →
+  Id BBool (fStepCleanupB step) flag →
+  FConfigHasType before out → FConfigCleanupReady before out →
+  FConfigHasType after out
+fStepPreservesConfigHasTypeReadyB b-false step flagEq typed ready =
+  fStepPreservesConfigHasType step typed (record { not-cleanup = flagEq })
+fStepPreservesConfigHasTypeReadyB b-true step flagEq typed ready =
+  fStepPreservesConfigExecHasType
+    (fConfigCleanupReadyExec ready (fStepCleanupHeadBTrue step flagEq)) step
+
+fStepPreservesConfigHasTypeReady :
+  {before after : FConfig} {events : List BEvent} {out : FType} →
+  (step : FStep before events after) →
+  FConfigHasType before out → FConfigCleanupReady before out →
+  FConfigHasType after out
+fStepPreservesConfigHasTypeReady step typed ready =
+  fStepPreservesConfigHasTypeReadyB (fStepCleanupB step) step Prim.refl typed ready
+
+fStepPreservesConfigExecCleanupReady :
+  {before after : FConfig} {events : List BEvent} {out : FType} →
+  FConfigExec before out → FStep before events after →
+  FConfigCleanupReady after out
+fStepPreservesConfigExecCleanupReady typed step =
+  fConfigExecCleanupReady (fStepPreservesConfigExec typed step)
+
+fStepsPreserveConfigExecCleanupReady :
+  {before after : FConfig} {events : List BEvent} {out : FType} →
+  FConfigExec before out → FSteps before events after →
+  FConfigCleanupReady after out
+fStepsPreserveConfigExecCleanupReady typed steps =
+  fConfigExecCleanupReady (fStepsPreserveConfigExec typed steps)
+
+data FStepsCleanupReady :
+  FConfig → List BEvent → FConfig → FType → Type 0 where
+  fsteps-ready-nil : {config : FConfig} {out : FType} →
+    FStepsCleanupReady config nil config out
+  fsteps-ready-cons : {before mid after : FConfig} {first second : List BEvent}
+    {out : FType} →
+    FStep before first mid → FConfigCleanupReady before out →
+    FStepsCleanupReady mid second after out →
+    FStepsCleanupReady before (append BEvent first second) after out
+
+fStepsCleanupReadyOfExec :
+  {before after : FConfig} {events : List BEvent} {out : FType} →
+  FConfigExec before out → FSteps before events after →
+  FStepsCleanupReady before events after out
+fStepsCleanupReadyOfExec typed f-steps-nil = fsteps-ready-nil
+fStepsCleanupReadyOfExec typed (f-steps-cons step rest) =
+  fsteps-ready-cons step (fConfigExecCleanupReady typed)
+    (fStepsCleanupReadyOfExec (fStepPreservesConfigExec typed step) rest)
+
+fStepsPreserveConfigHasTypeReady :
+  {before after : FConfig} {events : List BEvent} {out : FType} →
+  FConfigHasType before out → FStepsCleanupReady before events after out →
+  FConfigHasType after out
+fStepsPreserveConfigHasTypeReady typed fsteps-ready-nil = typed
+fStepsPreserveConfigHasTypeReady typed (fsteps-ready-cons step ready rest) =
+  fStepsPreserveConfigHasTypeReady
+    (fStepPreservesConfigHasTypeReady step typed ready) rest
+
 fConfigExecProgress :
   {config : FConfig} {out : FType} → FConfigExec config out → FProgress config
 fConfigExecProgress (fcx-eval input fex-unit kont) = f-progress-step f-step-unit
@@ -20850,6 +20912,7 @@ m237LetBodyReadyPreserve =
 
 m237ApplyReturnReadyPreserve :
   FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+unfolding fBaseBinding
 m237ApplyReturnReadyPreserve =
   fStepPreservesConfigHasTypeReady
     (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
