@@ -1,6 +1,6 @@
-# M2.36 trust model
+# M2.37 trust model
 
-Trusted in M2.36:
+Trusted in M2.37:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -65,9 +65,10 @@ Not yet trusted or implemented:
 - source-to-IR correctness for the full language;
 - infinite-domain quantified function contracts;
 - full module execution semantics and sequential global-environment correctness;
-- plain `FHasType` executability, unqualified static cleanup preservation,
-  static residual executability/progress, and unrestricted reverse reflection
-  for the `F*` layer;
+- plain `FHasType` executability, deriving cleanup readiness from static typing
+  alone, unqualified static cleanup preservation, static residual
+  executability/progress, and unrestricted reverse reflection for the `F*`
+  layer;
 - Lambda/Apply integration with the M2.14 machine, cross-declaration calls, and
   function/module elaboration;
 - a proof that the Rust derivation checker implements the AnTT contract;
@@ -128,9 +129,13 @@ reflection from execution-aware residual typing plus a terminal run. M2.35 adds
 `fValueHasTypeDoneConfigHasType`, proving static residual projection and
 inhabitation. M2.36 repairs the static stack for pending evaluation and proves
 `fStepPreservesConfigHasType` for `FStepNonCleanup` steps plus
-`fStepsPreserveConfigExecHasType` for execution-aware runs. Plain `FHasType`
-executability, unqualified static cleanup preservation, static residual
-executability/progress, unrestricted reverse reflection, and arbitrary `fStepF`
+`fStepsPreserveConfigExecHasType` for execution-aware runs. M2.37 adds
+`FConfigCleanupReady`, `fStepPreservesConfigHasTypeReady`, and
+`fStepsPreserveConfigHasTypeReady`, proving full forward preservation when
+cleanup readiness is supplied at each step. Plain `FHasType` executability,
+deriving cleanup readiness from static typing alone, unqualified static cleanup
+preservation, static residual executability/progress, unrestricted reverse
+reflection, and arbitrary `fStepF`
 soundness/failure reflection remain deferred. The Rust `proof_core` mirror is
 tested against an independent oracle, not directly verified. The M2.13
 derivation,

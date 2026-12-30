@@ -1,4 +1,4 @@
-# M2.36 toolchain and reproducibility
+# M2.37 toolchain and reproducibility
 
 ## Pinned inputs
 
@@ -10,7 +10,7 @@
 
 ## Build
 
-The M2.36 checker was built with:
+The M2.37 checker was built with:
 
 ```sh
 CARGO_PROFILE_RELEASE_LTO=false \
@@ -26,7 +26,7 @@ the `antt` binary showed `-C overflow-checks=on`.
 Put `antt` on `PATH`, or set `ANTT_BIN` explicitly:
 
 ```sh
-ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_36.sh
+ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle ./scripts/verify_m2_37.sh
 ```
 
 Resolve and print the authoritative environment bundle with:
@@ -114,6 +114,9 @@ antt type --no-cache Lib.antt fValueHasTypeDoneConfigHasType
 antt type --no-cache Lib.antt fStepPreservesConfigHasType
 antt type --no-cache Lib.antt fStepsPreserveConfigExecHasType
 antt type --no-cache Lib.antt fContTypeStackHasValueStack
+antt type --no-cache Lib.antt fStepPreservesConfigHasTypeReady
+antt type --no-cache Lib.antt fStepsPreserveConfigHasTypeReady
+antt type --no-cache Lib.antt fConfigExecCleanupReady
 
 Canonical artifact commands:
 

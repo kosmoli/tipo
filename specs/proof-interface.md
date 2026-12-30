@@ -1,4 +1,4 @@
-# M2.36 proof interface
+# M2.37 proof interface
 
 ## Top-level checker interface
 
@@ -350,6 +350,27 @@ fStepsPreserveConfigExecHasType :
 `FStepNonCleanup` excludes let-body and apply-return cleanup. Cleanup-bearing
 runs are handled by the execution-aware-to-static corollary. Unqualified
 static cleanup preservation remains deferred.
+
+## First-order function cleanup readiness
+
+`specs/function-cleanup-readiness.md` makes the cleanup premise explicit.
+
+```text
+FConfigCleanupReady : FConfig → FType → Type 0
+
+fStepPreservesConfigHasTypeReady :
+  FStep before events after → FConfigHasType before out →
+  FConfigCleanupReady before out → FConfigHasType after out
+
+fStepsPreserveConfigHasTypeReady :
+  FConfigHasType before out → FStepsCleanupReady before events after out →
+  FConfigHasType after out
+```
+
+Non-cleanup configuration heads are ready without extra evidence. Let-body
+and apply-return cleanup heads carry `FConfigExec`. `FStepsCleanupReady`
+carries readiness at every intermediate configuration and can be constructed
+from execution-aware typing plus an `FSteps` run.
 
 ## ProgramCorrect
 

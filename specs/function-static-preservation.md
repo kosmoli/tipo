@@ -99,3 +99,8 @@ run-to-derivation correspondence, arbitrary `fStepF` soundness/failure
 reflection, Rust mirror correctness, Typed Core/source translation, canonical
 proof emission, certificates, closures, globals, modules, recursion,
 higher-order functions, borrows/Ref, effects, and negative integers.
+
+M2.37 adds `FConfigCleanupReady` and proves full forward preservation for ready
+steps and ready runs; see `specs/function-cleanup-readiness.md`. Readiness for
+cleanup heads still carries `FConfigExec` and is not derived from static typing
+alone.
