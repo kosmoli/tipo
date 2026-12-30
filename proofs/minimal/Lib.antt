@@ -22065,6 +22065,37 @@ fConfigExecStepsEval (fcx-eval input evaluated remaining) steps =
   let doneEq = fDoneConfigInj aligned.1 in
   fEvalOutputRespect aligned.0 doneEq.0 doneEq.1 doneEq.2 canonical
 
+fStepsEndRespect :
+  {config : FConfig} {events : List BEvent} {first second : FConfig} →
+  Id FConfig first second → FSteps config events first →
+  FSteps config events second
+fStepsEndRespect {config = config} {events = events} endpointEq steps =
+  fIdSubst {P = λ final. FSteps config events final} endpointEq steps
+
+fConfigExecRunFDoneEval :
+  {fuel : Nat} {bindings : List FBinding} {ctx ctx' : List FSlot}
+    {expr : FExpr} {state final : BState} {value : FValue}
+    {run : FRunRecord} {ty : FType} →
+  FConfigExec (fc-eval bindings ctx expr state nil) ty →
+  Id FRunResult (fRunF fuel (fc-eval bindings ctx expr state nil))
+    (fr-done run) →
+  Id FConfig (fRunCurrent run) (fc-done bindings ctx' value final nil) →
+  FEval bindings ctx expr state (fRunEvents run) ctx' value final
+fConfigExecRunFDoneEval typed done currentEq =
+  fConfigExecStepsEval typed
+    (fStepsEndRespect currentEq (fRunFDoneSteps done))
+
+fConfigExecRunFDoneRelEval :
+  {fuel : Nat} {bindings : List FBinding} {ctx ctx' : List FSlot}
+    {expr : FExpr} {state final : BState} {value : FValue}
+    {run : FRunRecord} {ty : FType} →
+  FConfigExec (fc-eval bindings ctx expr state nil) ty →
+  FRunFRel fuel (fc-eval bindings ctx expr state nil) (fr-done run) →
+  Id FConfig (fRunCurrent run) (fc-done bindings ctx' value final nil) →
+  FEval bindings ctx expr state (fRunEvents run) ctx' value final
+fConfigExecRunFDoneRelEval typed rel currentEq =
+  fConfigExecRunFDoneEval typed (fRunFComplete rel) currentEq
+
 fConfigExecComputedStepsEval :
   {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
     {state final : BState} {events : List BEvent} {value : FValue}
