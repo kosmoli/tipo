@@ -143,3 +143,6 @@ from payload-free `fr-stuck` beyond M2.40's separate `FStepFails`, unbounded
 termination, a universal 1024-step success bound, Rust/frontend correspondence,
 static executability, accounting, closures, globals, modules, recursion,
 higher-order functions, borrows/effects, and negative integers.
+
+M2.42 subsequently proves typed done-run `FEval` adequacy; see
+`specs/function-run-adequacy.md`.

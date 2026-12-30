@@ -1,4 +1,4 @@
-# M2.41 proof interface
+# M2.42 proof interface
 
 ## Top-level checker interface
 
@@ -246,7 +246,9 @@ nil-event runs coexist. M2.38 proves typed computed-step soundness; M2.39
 repairs the raw interpreter and proves unrestricted successful computed-step
 reflection. M2.40 adds structured raw stuck soundness and completeness.
 M2.41 adds a total fuel-indexed run recorder with exact done/stuck/limit
-reflection. Rust run-recorder correspondence remains deferred.
+reflection. M2.42 proves done-run `FEval` adequacy under initial
+execution-aware typing. Unrestricted `fr-done → FEval` and Rust run-recorder
+correspondence remain deferred.
 
 ## First-order function fuel-indexed run recorder
 
@@ -282,6 +284,34 @@ fRunFComplete :
 Done/stuck require strict `Below`; limit uses exact count equality and has no
 terminal premise. Semantic corollaries project recorded runs to `FSteps`,
 stuck runs to `FStepFails`, and limit runs to exact count equality.
+
+## First-order function run-recorder adequacy
+
+`specs/function-run-adequacy.md` connects done recorder results to big-step
+`FEval` under initial execution-aware typing.
+
+```text
+fStepsEndRespect :
+  Id FConfig first second → FSteps config events first →
+  FSteps config events second
+
+fConfigExecRunFDoneEval :
+  FConfigExec (fc-eval bindings ctx expr state nil) ty →
+  Id FRunResult (fRunF fuel (fc-eval bindings ctx expr state nil))
+    (fr-done run) →
+  Id FConfig (fRunCurrent run) (fc-done bindings ctx' value final nil) →
+  FEval bindings ctx expr state (fRunEvents run) ctx' value final
+
+fConfigExecRunFDoneRelEval :
+  FConfigExec (fc-eval bindings ctx expr state nil) ty →
+  FRunFRel fuel (fc-eval bindings ctx expr state nil) (fr-done run) →
+  Id FConfig (fRunCurrent run) (fc-done bindings ctx' value final nil) →
+  FEval bindings ctx expr state (fRunEvents run) ctx' value final
+```
+
+The endpoint equality is explicit. The theorem preserves recorded events and
+endpoint context/value/state; it does not reconstruct a structural `FEval`
+derivation from an arbitrary run.
 
 ## First-order function residual typing
 

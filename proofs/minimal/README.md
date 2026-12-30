@@ -1,4 +1,4 @@
-# M2.41 AnTT proof
+# M2.42 AnTT proof
 
 `Lib.antt` proves:
 
@@ -159,8 +159,13 @@ The file also contains machine-checked non-vacuity probes:
   `fRunFComplete`, recorded-run `FSteps`, stuck `FStepFails`, and exact limit
   count, with zero/one/two-fuel and 1023/1024 boundary probes.
 
+- M2.42 adds `fStepsEndRespect`, `fConfigExecRunFDoneEval`, and
+  `fConfigExecRunFDoneRelEval`; it proves exact done-run `FEval` adequacy under
+  initial `FConfigExec`, preserving recorded events and endpoint
+  context/value/state.
+
 The Rust interpreter is an executable model of the same resource rules. The
-M2.41 facade checks this file in a fresh temporary project and returns a receipt
+M2.42 facade checks this file in a fresh temporary project and returns a receipt
 for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
@@ -231,5 +236,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 2389 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 2410 declaration(s) admitted, 0 rejected, 0 with holes
 ```

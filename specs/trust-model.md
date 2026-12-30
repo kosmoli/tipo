@@ -1,6 +1,6 @@
-# M2.41 trust model
+# M2.42 trust model
 
-Trusted in M2.41:
+Trusted in M2.42:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -140,11 +140,13 @@ characterization, and computed-run `FEval` adequacy. M2.39 repairs the raw
 interpreter and proves unrestricted `fStepFSound` and
 `fComputedStepsToSteps` for the repaired machine. Plain `FHasType`
 executability, deriving cleanup readiness from static typing alone,
-unqualified static cleanup preservation, Rust failure/run-recorder
+unqualified static cleanup preservation, unrestricted `fr-done → FEval`,
+structural run-to-derivation correspondence, Rust/frontend run-recorder
 correspondence, static residual executability/progress, unrestricted reverse
 reflection, and arbitrary raw `fStepF` failure reflection remain deferred.
 M2.40 proves structured raw stuck reflection; M2.41 proves the abstract
-fuel-indexed run recorder. The Rust `proof_core` mirror is
+fuel-indexed run recorder; M2.42 proves typed done-run `FEval` adequacy. The
+Rust `proof_core` mirror is
 tested against an independent oracle, not directly verified. The M2.13
 derivation,
 contract, erasure, structural program receipt-binding,
