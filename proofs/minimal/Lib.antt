@@ -16310,6 +16310,78 @@ fExecHasTypeDoneConfigExec typed input =
     (fke-nil (fExecRunContext run) run.report.live run.report.unalias
       (fExecHasTypeValueTyped typed))
 
+data FContStackHasType :
+  List FBinding → List FSlot → FValue → List FCont → FType → Type 0 where
+  fcs-nil : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {out : FType} →
+    FCtxMatches bindings ctx → FValueHasType value out →
+    FContStackHasType bindings ctx value nil out
+  fcs-let : {bindings : List FBinding} {ctx : List FSlot}
+    {value result : FValue} {ty bodyTy out : FType} {body : FExpr}
+    {rest : List FCont} {binding : FBinding} →
+    FCtxMatches bindings ctx → FValueHasType value ty →
+    FLetBinding ty binding → FHasType (cons binding bindings) body bodyTy →
+    FValueHasType result bodyTy →
+    FContStackHasType bindings ctx result rest out →
+    FContStackHasType bindings ctx value (cons (fk-let ty body) rest) out
+  fcs-let-body : {outerBindings : List FBinding} {outerCtx : List FSlot}
+    {binding : FBinding} {slot : FSlot} {value : FValue}
+    {rest : List FCont} {out : FType} →
+    FCtxMatches (cons binding outerBindings) (cons slot outerCtx) →
+    FContStackHasType outerBindings outerCtx value rest out →
+    FContStackHasType (cons binding outerBindings) (cons slot outerCtx) value
+      (cons (fk-let-body outerBindings outerCtx) rest) out
+  fcs-if : {bindings : List FBinding} {ctx : List FSlot}
+    {condition result : FValue} {thenExpr elseExpr : FExpr}
+    {branchTy out : FType} {rest : List FCont} →
+    FCtxMatches bindings ctx →
+    FHasType bindings thenExpr branchTy → FHasType bindings elseExpr branchTy →
+    FValueHasType result branchTy →
+    FContStackHasType bindings ctx result rest out →
+    FContStackHasType bindings ctx condition (cons (fk-if thenExpr elseExpr) rest) out
+  fcs-apply-func : {bindings : List FBinding} {ctx : List FSlot}
+    {functionValue result : FValue} {argument : FExpr} {arg res out : FType}
+    {body : FExpr} {rest : List FCont} →
+    FCtxMatches bindings ctx → FHasType bindings argument arg →
+    FArgumentUse arg argument → (baseArg : FBaseType arg) →
+    FHasType (cons (fBaseBinding baseArg) nil) body res →
+    FValueHasType result res →
+    FContStackHasType bindings ctx result rest out →
+    FContStackHasType bindings ctx functionValue
+      (cons (fk-apply-func argument) rest) out
+  fcs-apply-arg : {bindings : List FBinding} {ctx : List FSlot}
+    {argumentValue result : FValue} {arg res out : FType} {body : FExpr}
+    {rest : List FCont} →
+    FCtxMatches bindings ctx → FValueHasType argumentValue arg →
+    (baseArg : FBaseType arg) → FHasType (cons (fBaseBinding baseArg) nil) body res →
+    FValueHasType result res →
+    FContStackHasType bindings ctx result rest out →
+    FContStackHasType bindings ctx argumentValue
+      (cons (fk-apply-arg (fv-function arg res body)) rest) out
+  fcs-apply-return : {outerBindings : List FBinding} {caller : List FSlot}
+    {arg : FType} {baseArg : FBaseType arg} {slot : FSlot} {value : FValue}
+    {rest : List FCont} {out : FType} →
+    FCtxMatches (cons (fBaseBinding baseArg) nil) (cons slot nil) →
+    FContStackHasType outerBindings caller value rest out →
+    FContStackHasType (cons (fBaseBinding baseArg) nil) (cons slot nil) value
+      (cons (fk-apply-return outerBindings caller) rest) out
+
+data FConfigHasType : FConfig → FType → Type 0 where
+  fch-eval-nil : {bindings : List FBinding} {ctx : List FSlot}
+    {expr : FExpr} {state : BState} {ty : FType} →
+    FHasType bindings expr ty → FCtxMatches bindings ctx →
+    FConfigHasType (fc-eval bindings ctx expr state nil) ty
+  fch-eval-kont : {bindings : List FBinding} {ctx : List FSlot}
+    {expr : FExpr} {state : BState} {value : FValue} {ty out : FType}
+    {cont : FCont} {rest : List FCont} →
+    FHasType bindings expr ty → FValueHasType value ty →
+    FContStackHasType bindings ctx value (cons cont rest) out →
+    FConfigHasType (fc-eval bindings ctx expr state (cons cont rest)) out
+  fch-done : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} {kont : List FCont} {out : FType} →
+    FContStackHasType bindings ctx value kont out →
+    FConfigHasType (fc-done bindings ctx value state kont) out
+
 data FStep : FConfig → List BEvent → FConfig → Type 0 where
   f-step-unit : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
     {kont : List FCont} →
