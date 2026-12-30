@@ -24532,3 +24532,157 @@ m240DeadHandleLetStep :
     (fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) f-unit bInitial
       (cons (fk-let-body nil nil) nil))
 m240DeadHandleLetStep = fStepFSound m240DeadHandleLetComputed
+
+-- M2.41 fuel-indexed run recorder probes.
+abbrev m241UnitInitial : FConfig
+m241UnitInitial = fc-eval nil nil f-unit bInitial nil
+
+abbrev m241UnitFinal : FConfig
+m241UnitFinal = fc-done nil nil fv-unit bInitial nil
+
+abbrev m241UnitRecord : FRunRecord
+m241UnitRecord = fr-cons m241UnitInitial nil m241UnitFinal (fr-init m241UnitFinal)
+
+m241ZeroTerminalLimit :
+  Id FRunResult (fRunF zero m241UnitFinal) (fr-limit (fr-init m241UnitFinal))
+unfolding fRunF
+m241ZeroTerminalLimit = Prim.refl
+
+m241OneTerminalDone :
+  Id FRunResult (fRunF (suc zero) m241UnitFinal)
+    (fr-done (fr-init m241UnitFinal))
+unfolding fRunF
+m241OneTerminalDone = Prim.refl
+
+m241UnitOneLimit :
+  Id FRunResult (fRunF (suc zero) m241UnitInitial) (fr-limit m241UnitRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fRunCount
+m241UnitOneLimit = Prim.refl
+
+m241UnitTwoDone :
+  Id FRunResult (fRunF (suc (suc zero)) m241UnitInitial) (fr-done m241UnitRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fRunCount
+m241UnitTwoDone = Prim.refl
+
+abbrev m241BadVarInitial : FConfig
+m241BadVarInitial = fc-eval nil nil (f-var 3) bInitial nil
+
+abbrev m241BadVarRecord : FRunRecord
+m241BadVarRecord = fr-init m241BadVarInitial
+
+m241BadVarOneStuck :
+  Id FRunResult (fRunF (suc zero) m241BadVarInitial)
+    (fr-stuck m241BadVarRecord)
+unfolding fRunF fRunStepCont fStepF fVarF fSlotAt fStepOptionBind
+m241BadVarOneStuck = Prim.refl
+
+abbrev m241PrefixedStuckInitial : FConfig
+m241PrefixedStuckInitial =
+  fc-eval nil nil (f-let ft-handle f-new (f-var 1)) bInitial nil
+
+abbrev m241PrefixedStuckNew : FConfig
+m241PrefixedStuckNew =
+  fc-eval nil nil f-new bInitial (cons (fk-let ft-handle (f-var 1)) nil)
+
+abbrev m241PrefixedStuckHandle : FConfig
+m241PrefixedStuckHandle =
+  fc-done nil nil (fv-handle zero) btState1 (cons (fk-let ft-handle (f-var 1)) nil)
+
+abbrev m241PrefixedStuckBad : FConfig
+m241PrefixedStuckBad =
+  fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) (f-var 1) btState1
+    (cons (fk-let-body nil nil) nil)
+
+abbrev m241PrefixedStuckRecord : FRunRecord
+m241PrefixedStuckRecord =
+  fr-cons m241PrefixedStuckInitial nil m241PrefixedStuckNew
+    (fr-cons m241PrefixedStuckNew (cons (resource-event (ev-allocate zero)) nil)
+      m241PrefixedStuckHandle
+      (fr-cons m241PrefixedStuckHandle nil m241PrefixedStuckBad
+        (fr-init m241PrefixedStuckBad)))
+
+m241PrefixedStuckThreeLimit :
+  Id FRunResult (fRunF (suc (suc (suc zero))) m241PrefixedStuckInitial)
+    (fr-limit m241PrefixedStuckRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fLetReturnF fLetBindingF
+  fValueSlotF fRunCount
+m241PrefixedStuckThreeLimit = Prim.refl
+
+m241PrefixedStuckFourStuck :
+  Id FRunResult (fRunF (suc (suc (suc (suc zero)))) m241PrefixedStuckInitial)
+    (fr-stuck m241PrefixedStuckRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fLetReturnF fLetBindingF
+  fValueSlotF fVarF fSlotAt fStepOptionBind fRunCount
+m241PrefixedStuckFourStuck = Prim.refl
+
+abbrev m241LetDropInitial : FConfig
+m241LetDropInitial = fc-eval nil nil m230LetDrop bInitial nil
+
+abbrev m241LetDropNew : FConfig
+m241LetDropNew = fc-eval nil nil f-new bInitial (cons (fk-let ft-handle f-unit) nil)
+
+abbrev m241LetDropHandle : FConfig
+m241LetDropHandle = fc-done nil nil (fv-handle zero) btState1
+  (cons (fk-let ft-handle f-unit) nil)
+
+abbrev m241LetDropBody : FConfig
+m241LetDropBody = fc-eval (cons fbind-owned nil) (cons (fs-owned zero) nil) f-unit btState1
+  (cons (fk-let-body nil nil) nil)
+
+abbrev m241LetDropDone : FConfig
+m241LetDropDone = fc-done (cons fbind-owned nil) (cons (fs-owned zero) nil) fv-unit btState1
+  (cons (fk-let-body nil nil) nil)
+
+abbrev m241LetDropFinal : FConfig
+m241LetDropFinal = fc-done nil nil fv-unit btState2 nil
+
+abbrev m241LetDropRecord : FRunRecord
+m241LetDropRecord =
+  fr-cons m241LetDropInitial nil m241LetDropNew
+    (fr-cons m241LetDropNew (cons (resource-event (ev-allocate zero)) nil)
+      m241LetDropHandle
+      (fr-cons m241LetDropHandle nil m241LetDropBody
+        (fr-cons m241LetDropBody nil m241LetDropDone
+          (fr-cons m241LetDropDone (cons (resource-event (ev-drop zero)) nil)
+            m241LetDropFinal (fr-init m241LetDropFinal)))))
+
+m241LetDropFiveLimit :
+  Id FRunResult (fRunF (suc (suc (suc (suc (suc zero))))) m241LetDropInitial)
+    (fr-limit m241LetDropRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fLetReturnF fLetBindingF
+  fValueSlotF fLetBodyCtxF fCleanLegalB fCleanEvents fCleanFinal fRunCount
+m241LetDropFiveLimit = Prim.refl
+
+m241LetDropSixDone :
+  Id FRunResult (fRunF (suc (suc (suc (suc (suc (suc zero)))))) m241LetDropInitial)
+    (fr-done m241LetDropRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fLetReturnF fLetBindingF
+  fValueSlotF fLetBodyCtxF fCleanLegalB fCleanEvents fCleanFinal fRunCount
+m241LetDropSixDone = Prim.refl
+
+m241LetDropEvents :
+  Id (List BEvent) (fRunEvents m241LetDropRecord)
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
+unfolding fRunEvents append
+m241LetDropEvents = Prim.refl
+
+m241LetDropCount : Id Nat (fRunCount m241LetDropRecord) (suc (suc (suc (suc (suc zero)))))
+unfolding fRunCount
+m241LetDropCount = Prim.refl
+
+m241PrefixedStuckEvents :
+  Id (List BEvent) (fRunEvents m241PrefixedStuckRecord)
+    (cons (resource-event (ev-allocate zero)) nil)
+unfolding fRunEvents append
+m241PrefixedStuckEvents = Prim.refl
+
+m241RunRoundTrip :
+  {fuel : Nat} {config : FConfig} {result : FRunResult} →
+  Id FRunResult (fRunF fuel config) result → FRunFRel fuel config result
+m241RunRoundTrip = fRunFSound
+
+m241RunCompleteRoundTrip :
+  {fuel : Nat} {config : FConfig} {result : FRunResult} →
+  FRunFRel fuel config result → Id FRunResult (fRunF fuel config) result
+m241RunCompleteRoundTrip = fRunFComplete
