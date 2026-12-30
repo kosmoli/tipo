@@ -95,8 +95,9 @@ completeness and one-step/terminal-run/big-step output determinism; see
 configuration/continuation typing, preservation, and progress; see
 `specs/function-residual-typing.md`.
 
-Deferred: static residual executability/progress, step type preservation for the
-static judgment, unrestricted reverse reflection, arbitrary `fStepF`
+Deferred: unqualified static cleanup preservation, static residual
+executability/progress, step type preservation for the unqualified static
+judgment, unrestricted reverse reflection, arbitrary `fStepF`
 soundness/failure reflection, raw error unwind, terminal accounting/leak
 freedom, Rust mirror correctness, Typed Core/source translation, canonical proof
 emission,

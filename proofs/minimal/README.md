@@ -1,4 +1,4 @@
-# M2.35 AnTT proof
+# M2.36 AnTT proof
 
 `Lib.antt` proves:
 
@@ -136,9 +136,12 @@ The file also contains machine-checked non-vacuity probes:
 - `fKontExecContStackHasType`, `fConfigExecHasType`,
   `fHasTypeConfigHasType`, and `fValueHasTypeDoneConfigHasType` prove the
   execution-aware-to-static projection and static inhabitation.
+- `fStepPreservesConfigHasType` proves static preservation for
+  `FStepNonCleanup` steps; `fStepPreservesConfigExecHasType` and
+  `fStepsPreserveConfigExecHasType` lift execution-aware runs to static typing.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.35 facade checks this file in a fresh temporary project and returns a receipt
+M2.36 facade checks this file in a fresh temporary project and returns a receipt
 for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
@@ -183,11 +186,14 @@ M2.33 adds execution-aware residual configuration/continuation typing and proves
 initial inhabitation, step/run preservation, and residual progress. M2.34 adds
 typed reverse reflection from execution-aware residual typing plus a closed
 terminal run. M2.35 adds static residual configuration/continuation typing and
-its projection from execution-aware evidence. Plain `FHasType` executability
+its projection from execution-aware evidence. M2.36 repairs the static stack
+for pending evaluation and proves non-cleanup static step preservation plus
+execution-aware-run-to-static preservation. Plain `FHasType` executability
 remains deferred because static typing does not thread runtime move/delete
-state; static residual executability/progress, unrestricted reverse reflection,
-and arbitrary `fStepF` soundness/failure reflection also remain deferred. The
-Rust `proof_core` mirror,
+state; unqualified static cleanup preservation, static residual
+executability/progress, unrestricted reverse reflection, and arbitrary
+`fStepF` soundness/failure reflection also remain deferred. The Rust
+`proof_core` mirror,
 
 Machine-check command:
 
@@ -200,5 +206,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 1879 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 1926 declaration(s) admitted, 0 rejected, 0 with holes
 ```

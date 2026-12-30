@@ -109,9 +109,9 @@ MUTATIONS = [
     (
         "apply_function_context",
         """    (fke-apply-func (fExecRunContext funcRun) argumentUse argumentTyped baseArg
-      bodyTyped letBinding valueSlot bodyExec clean kont)""",
+      (fExecHasTypeValueTyped funcTyped) bodyTyped letBinding valueSlot bodyExec clean kont)""",
         """    (fke-apply-func input argumentUse argumentTyped baseArg
-      bodyTyped letBinding valueSlot bodyExec clean kont)""",
+      (fExecHasTypeValueTyped funcTyped) bodyTyped letBinding valueSlot bodyExec clean kont)""",
         "fStepPreservesConfigExec",
     ),
     (
@@ -172,7 +172,7 @@ def main() -> int:
 
         baseline = check()
         output = baseline.stdout + baseline.stderr
-        if baseline.returncode != 0 or "1879 declaration(s) admitted" not in output:
+        if baseline.returncode != 0 or "1926 declaration(s) admitted" not in output:
             raise RuntimeError(f"baseline failed:\n{output}")
 
         for name, old, new, theorem in MUTATIONS:

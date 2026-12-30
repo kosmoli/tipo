@@ -12,16 +12,18 @@ configuration. M2.36 repairs the relation before proving preservation.
 
 ## Judgment repairs
 
-- Add `FValueHasType functionValue (ft-arrow arg res)` to `fcs-apply-func`.
+- Add `FValueHasType functionValue (ft-arrow arg res)` and
+  `Id FValue functionValue (fv-function arg res body)` to `fcs-apply-func`.
 - Retain the same function-value evidence in `fke-apply-func`; construction uses
   `fExecHasTypeValueTyped` on the evaluated function.
 - Add `FContTypeStackHasType`, a type-indexed pending stack for evaluation
-  configurations. This avoids requiring a concrete result value before
-  let/if/apply entry steps have produced one.
+  configurations, and use type-indexed tails in `FContStackHasType` so push
+  steps do not require future result values.
 - Change `FConfigHasType`'s eval-kont constructor to use the pending type stack
   and carry input `FCtxMatches`.
 - Relax `fcs-let-body` and `fcs-apply-return` to arbitrary current contexts with
   matching evidence, while their tails remain indexed by saved outer contexts.
+  Both value and type stacks retain saved-context matching evidence.
 
 The value-indexed `FContStackHasType` remains the done-configuration judgment.
 
@@ -29,13 +31,19 @@ The value-indexed `FContStackHasType` remains the done-configuration judgment.
 
 ```text
 fStepPreservesConfigHasType :
-  FConfigHasType before out → FStep before events after →
-  FConfigHasType after out
+  (step : FStep before events after) → FConfigHasType before out →
+  FStepNonCleanup before after events step → FConfigHasType after out
 
-fStepsPreserveConfigHasType :
-  FConfigHasType before out → FSteps before events after →
+fStepsPreserveConfigExecHasType :
+  FConfigExec before out → FSteps before events after →
   FConfigHasType after out
 ```
+
+`FStepNonCleanup` is a proof-carrying guard computed by `fStepCleanupB`; it
+admits every `FStep` constructor except let-body and apply-return cleanup.
+Cleanup preservation is obtained from execution-aware typing through
+`fStepPreservesConfigExecHasType` / `fStepsPreserveConfigExecHasType`, not from
+static typing alone.
 
 Supporting projections:
 
@@ -60,10 +68,12 @@ The second projection is parameterized by the consumed value's input type.
   push a restoration frame over the saved tail.
 - If and apply-function steps project the saved tail to a pending type stack
   for the next evaluation phase.
-- Cleanup returns use `fStepFLetBody` / `fStepFApplyReturn` plus
-  `fStepFComplete` to canonicalize arbitrary relational outputs, then transport
-  the static proof. They do not match two cleanup proofs.
-- Run preservation is induction on `FSteps`.
+- Cleanup returns are covered by the execution-aware-to-static corollary.
+  Unqualified static cleanup preservation remains deferred because static
+  restoration frames do not carry the execution invariants required to
+  canonicalize arbitrary cleanup proofs.
+- Run preservation over execution-aware runs is induction on `FSteps` plus
+  static projection.
 
 ## Non-vacuity
 
@@ -79,13 +89,13 @@ Required probes:
 
 ## Proof boundary
 
-Proved in M2.36: repaired static residual judgment and forward step/run
-preservation.
+Proved in M2.36: repaired static residual judgment, non-cleanup static step
+preservation, and execution-aware-run-to-static preservation.
 
-Deferred: static executability or progress, termination, liveness, cleanup or
-resource safety, event accounting, reverse reflection from static typing,
-structural run-to-derivation correspondence, arbitrary `fStepF`
-soundness/failure reflection, Rust mirror correctness, Typed Core/source
-translation, canonical proof emission, certificates, closures, globals,
-modules, recursion, higher-order functions, borrows/Ref, effects, and negative
-integers.
+Deferred: unqualified static cleanup preservation, static residual
+executability or progress, termination, liveness, cleanup or resource safety,
+event accounting, reverse reflection from static typing, structural
+run-to-derivation correspondence, arbitrary `fStepF` soundness/failure
+reflection, Rust mirror correctness, Typed Core/source translation, canonical
+proof emission, certificates, closures, globals, modules, recursion,
+higher-order functions, borrows/Ref, effects, and negative integers.

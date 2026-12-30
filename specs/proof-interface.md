@@ -1,4 +1,4 @@
-# M2.35 proof interface
+# M2.36 proof interface
 
 ## Top-level checker interface
 
@@ -119,8 +119,9 @@ fEvalTypeSound :
 The fragment has first-order unary arrows, non-capturing lambdas, first-class
 local function values, call-by-value application, and explicit handle-argument
 move/fresh-allocation/owned-variable restrictions. Plain `FHasType`
-executability, static residual executability/progress, unrestricted reverse
-reflection, Rust mirroring, and canonical proof emission remain deferred.
+executability, unqualified static cleanup preservation, static residual
+executability/progress, unrestricted reverse reflection, Rust mirroring, and
+canonical proof emission remain deferred.
 
 ## First-order function resource safety
 
@@ -211,8 +212,8 @@ fExecHasTypeProgress :
 
 The raw machine can execute an ill-typed lambda body, while ordinary
 `FHasType` inference rejects it. Forward reflection and initial weak progress
-are proved; static residual executability/progress and unrestricted reverse
-reflection remain deferred.
+are proved; unqualified static cleanup preservation, static residual
+executability/progress, and unrestricted reverse reflection remain deferred.
 
 ## First-order function determinism
 
@@ -330,6 +331,25 @@ fValueHasTypeDoneConfigHasType :
 The static judgment intentionally accepts some non-executable residuals,
 including moved/deleted variable reads and dead handles. It does not support
 static progress or executability claims.
+
+## First-order function static preservation
+
+`specs/function-static-preservation.md` repairs the static stack for pending
+evaluation and proves non-cleanup static step preservation.
+
+```text
+fStepPreservesConfigHasType :
+  (step : FStep before events after) → FConfigHasType before out →
+  FStepNonCleanup before after events step → FConfigHasType after out
+
+fStepsPreserveConfigExecHasType :
+  FConfigExec before out → FSteps before events after →
+  FConfigHasType after out
+```
+
+`FStepNonCleanup` excludes let-body and apply-return cleanup. Cleanup-bearing
+runs are handled by the execution-aware-to-static corollary. Unqualified
+static cleanup preservation remains deferred.
 
 ## ProgramCorrect
 

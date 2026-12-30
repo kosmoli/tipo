@@ -69,8 +69,9 @@ Required probes:
 Proved in M2.35: execution-aware-to-static residual projection and static
 initial/terminal inhabitation.
 
-Deferred: static residual executability or progress, static preservation under
-arbitrary raw `FStep`, reverse reflection from static typing, liveness, cleanup,
+Deferred: unqualified static cleanup preservation, static residual
+executability or progress, static preservation under arbitrary raw `FStep`,
+reverse reflection from static typing, liveness, cleanup,
 resource safety, structural run-to-derivation correspondence, arbitrary
 `fStepF` soundness/failure reflection, Rust mirror correctness, Typed
 Core/source translation, canonical proof emission, certificates, closures,

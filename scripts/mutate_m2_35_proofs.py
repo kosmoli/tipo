@@ -27,28 +27,34 @@ MUTATIONS = [
     ),
     (
         "let_body_type",
-        """    FLetBinding ty binding → FHasType (cons binding bindings) body bodyTy →
-    FValueHasType result bodyTy →""",
-        """    FLetBinding ty binding → FHasType bindings body bodyTy →
-    FValueHasType result bodyTy →""",
-        "m235LetBodyRestoresOuter",
+        """    FCtxMatches bindings ctx → FValueHasType value ty →
+    FLetBinding ty binding → FHasType (cons binding bindings) body bodyTy →
+    FContTypeStackHasType bindings rest bodyTy out →""",
+        """    FCtxMatches bindings ctx → FValueHasType value ty →
+    FLetBinding ty binding → FHasType bindings body bodyTy →
+    FContTypeStackHasType bindings rest bodyTy out →""",
+        "fContStackHasTypeTypeStack",
     ),
     (
         "let_body_restore",
-        """    FCtxMatches (cons binding outerBindings) (cons slot outerCtx) →
-    FContStackHasType outerBindings outerCtx value rest out →
-    FContStackHasType (cons binding outerBindings) (cons slot outerCtx) value""",
-        """    FCtxMatches (cons binding outerBindings) (cons slot outerCtx) →
-    FContStackHasType (cons binding outerBindings) (cons slot outerCtx) value rest out →
-    FContStackHasType (cons binding outerBindings) (cons slot outerCtx) value""",
+        """    FCtxMatches (cons binding outerBindings) ctx → FValueHasType value input →
+    FCtxMatches outerBindings outerCtx →
+    FContTypeStackHasType outerBindings rest input out →
+    FContStackHasType (cons binding outerBindings) ctx value""",
+        """    FCtxMatches (cons binding outerBindings) ctx → FValueHasType value input →
+    FCtxMatches (cons binding outerBindings) ctx →
+    FContTypeStackHasType (cons binding outerBindings) rest input out →
+    FContStackHasType (cons binding outerBindings) ctx value""",
         "m235LetBodyRestoresOuter",
     ),
     (
         "if_unselected_branch",
-        """    FHasType bindings thenExpr branchTy → FHasType bindings elseExpr branchTy →
-    FValueHasType result branchTy →""",
-        """    FHasType bindings thenExpr branchTy →
-    FValueHasType result branchTy →""",
+        """    FCtxMatches bindings ctx → FValueHasType condition ft-bool →
+    FHasType bindings thenExpr branchTy → FHasType bindings elseExpr branchTy →
+    FContTypeStackHasType bindings rest branchTy out →""",
+        """    FCtxMatches bindings ctx → FValueHasType condition ft-bool →
+    FHasType bindings thenExpr branchTy →
+    FContTypeStackHasType bindings rest branchTy out →""",
         "m235IfUnselectedNoStatic",
     ),
     (
@@ -61,12 +67,14 @@ MUTATIONS = [
     ),
     (
         "apply_return_restore",
-        """    FCtxMatches (cons (fBaseBinding baseArg) nil) (cons slot nil) →
-    FContStackHasType outerBindings caller value rest out →
-    FContStackHasType (cons (fBaseBinding baseArg) nil) (cons slot nil) value""",
-        """    FCtxMatches (cons (fBaseBinding baseArg) nil) (cons slot nil) →
-    FContStackHasType (cons (fBaseBinding baseArg) nil) (cons slot nil) value rest out →
-    FContStackHasType (cons (fBaseBinding baseArg) nil) (cons slot nil) value""",
+        """    FCtxMatches (cons (fBaseBinding baseArg) nil) ctx → FValueHasType value input →
+    FCtxMatches outerBindings caller →
+    FContTypeStackHasType outerBindings rest input out →
+    FContStackHasType (cons (fBaseBinding baseArg) nil) ctx value""",
+        """    FCtxMatches (cons (fBaseBinding baseArg) nil) ctx → FValueHasType value input →
+    FCtxMatches (cons (fBaseBinding baseArg) nil) ctx →
+    FContTypeStackHasType (cons (fBaseBinding baseArg) nil) rest input out →
+    FContStackHasType (cons (fBaseBinding baseArg) nil) ctx value""",
         "m235ApplyReturnRestoresOuter",
     ),
     (
@@ -79,26 +87,26 @@ MUTATIONS = [
     ),
     (
         "eval_kont_result_context",
-        """    FHasType bindings expr ty → FValueHasType value ty →
-    FContStackHasType bindings resultCtx value (cons cont rest) out →""",
-        """    FHasType bindings expr ty → FValueHasType value ty →
-    FContStackHasType bindings ctx value (cons cont rest) out →""",
+        """    FHasType bindings expr ty → FCtxMatches bindings ctx →
+    FContTypeStackHasType bindings kont ty out →""",
+        """    FHasType bindings expr ty →
+    FContTypeStackHasType bindings kont ty out →""",
         "fKontExecEvalConfigHasType",
     ),
     (
         "projection_if_swap",
         """fKontExecContStackHasType (fke-if-true input elseTyped thenTyped tail) =
-  fcs-if input.matches (fExecHasTypeHasType thenTyped) elseTyped""",
+  fcs-if input.matches fvht-bool (fExecHasTypeHasType thenTyped) elseTyped""",
         """fKontExecContStackHasType (fke-if-true input elseTyped thenTyped tail) =
-  fcs-if input.matches elseTyped (fExecHasTypeHasType thenTyped)""",
+  fcs-if input.matches fvht-bool elseTyped (fExecHasTypeHasType thenTyped)""",
         "fKontExecContStackHasType",
     ),
     (
         "projection_apply_body",
         """  fcs-apply-func input.matches (fExecHasTypeHasType argumentTyped) argumentUse
-    baseArg bodyTyped (fExecHasTypeValueTyped bodyExec)""",
+    functionTyped Prim.refl baseArg bodyTyped""",
         """  fcs-apply-func input.matches (fExecHasTypeHasType argumentTyped) argumentUse
-    baseArg fth-unit (fExecHasTypeValueTyped bodyExec)""",
+    functionTyped Prim.refl baseArg fth-unit""",
         "fKontExecContStackHasType",
     ),
     (
@@ -143,7 +151,7 @@ def main() -> int:
 
         baseline = check()
         output = baseline.stdout + baseline.stderr
-        if baseline.returncode != 0 or "1879 declaration(s) admitted" not in output:
+        if baseline.returncode != 0 or "1926 declaration(s) admitted" not in output:
             raise RuntimeError(f"baseline failed:\n{output}")
 
         for name, old, new, theorem in MUTATIONS:

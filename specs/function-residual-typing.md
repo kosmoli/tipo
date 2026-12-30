@@ -95,7 +95,8 @@ Proved in M2.33: execution-aware residual configuration/continuation typing,
 initial inhabitation, one-step and multi-step preservation, and residual
 progress.
 
-Deferred: static residual executability/progress, unrestricted reverse reflection,
+Deferred: unqualified static cleanup preservation, static residual
+executability/progress, unrestricted reverse reflection,
 arbitrary `fStepF` soundness/failure reflection, raw error unwind, terminal
 accounting/leak freedom, Rust mirror correctness, Typed Core/source translation,
 canonical proof emission, certificates, closures, globals, modules, recursion,
