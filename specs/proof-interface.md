@@ -1,4 +1,4 @@
-# M2.34 proof interface
+# M2.35 proof interface
 
 ## Top-level checker interface
 
@@ -119,7 +119,7 @@ fEvalTypeSound :
 The fragment has first-order unary arrows, non-capturing lambdas, first-class
 local function values, call-by-value application, and explicit handle-argument
 move/fresh-allocation/owned-variable restrictions. Plain `FHasType`
-executability, static residual typing projection, unrestricted reverse
+executability, static residual executability/progress, unrestricted reverse
 reflection, Rust mirroring, and canonical proof emission remain deferred.
 
 ## First-order function resource safety
@@ -211,7 +211,8 @@ fExecHasTypeProgress :
 
 The raw machine can execute an ill-typed lambda body, while ordinary
 `FHasType` inference rejects it. Forward reflection and initial weak progress
-are proved; unrestricted reverse reflection remains deferred.
+are proved; static residual executability/progress and unrestricted reverse
+reflection remain deferred.
 
 ## First-order function determinism
 
@@ -298,6 +299,37 @@ The proof constructs the canonical evaluation with `fExecHasTypeExecutes`,
 reflects it with `fEvalSteps`, and uses terminal-run determinism plus
 `fDoneConfigInj` to align it with the supplied run. Unrestricted reverse
 reflection remains false.
+
+## First-order function static residual typing
+
+`specs/function-static-residual.md` defines a value-indexed static continuation
+stack and static configuration typing.
+
+```text
+FContStackHasType :
+  List FBinding → List FSlot → FValue → List FCont → FType → Type 0
+
+FConfigHasType : FConfig → FType → Type 0
+
+fKontExecContStackHasType :
+  FKontExec bindings ctx value state kont out →
+  FContStackHasType bindings ctx value kont out
+
+fConfigExecHasType :
+  FConfigExec config out → FConfigHasType config out
+
+fHasTypeConfigHasType :
+  FHasType bindings expr ty → FCtxMatches bindings ctx →
+  FConfigHasType (fc-eval bindings ctx expr state nil) ty
+
+fValueHasTypeDoneConfigHasType :
+  FValueHasType value ty → FCtxMatches bindings ctx →
+  FConfigHasType (fc-done bindings ctx value state nil) ty
+```
+
+The static judgment intentionally accepts some non-executable residuals,
+including moved/deleted variable reads and dead handles. It does not support
+static progress or executability claims.
 
 ## ProgramCorrect
 

@@ -1,4 +1,4 @@
-# M2.34 AnTT proof
+# M2.35 AnTT proof
 
 `Lib.antt` proves:
 
@@ -132,9 +132,13 @@ The file also contains machine-checked non-vacuity probes:
   inhabitation, preservation, and progress.
 - `fEvalOutputRespect` and `fConfigExecStepsEval` prove typed reverse reflection
   from an execution-aware initial configuration and a closed terminal run.
+- `FContStackHasType` / `FConfigHasType` provide static residual typing.
+- `fKontExecContStackHasType`, `fConfigExecHasType`,
+  `fHasTypeConfigHasType`, and `fValueHasTypeDoneConfigHasType` prove the
+  execution-aware-to-static projection and static inhabitation.
 
 The Rust interpreter is an executable model of the same resource rules. The
-M2.34 facade checks this file in a fresh temporary project and returns a receipt
+M2.35 facade checks this file in a fresh temporary project and returns a receipt
 for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
@@ -178,10 +182,12 @@ interpreter and proves one-step, terminal-run, and big-step output determinism.
 M2.33 adds execution-aware residual configuration/continuation typing and proves
 initial inhabitation, step/run preservation, and residual progress. M2.34 adds
 typed reverse reflection from execution-aware residual typing plus a closed
-terminal run. Plain `FHasType` executability remains deferred because static
-typing does not thread runtime move/delete state; unrestricted reverse
-reflection, static residual projection, and arbitrary `fStepF`
-soundness/failure reflection also remain deferred. The Rust `proof_core` mirror,
+terminal run. M2.35 adds static residual configuration/continuation typing and
+its projection from execution-aware evidence. Plain `FHasType` executability
+remains deferred because static typing does not thread runtime move/delete
+state; static residual executability/progress, unrestricted reverse reflection,
+and arbitrary `fStepF` soundness/failure reflection also remain deferred. The
+Rust `proof_core` mirror,
 
 Machine-check command:
 
@@ -194,5 +200,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 1832 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 1879 declaration(s) admitted, 0 rejected, 0 with holes
 ```

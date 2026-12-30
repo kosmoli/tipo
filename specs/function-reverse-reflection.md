@@ -56,7 +56,7 @@ Required probes:
 Proved in M2.34: closed typed reverse reflection from execution-aware residual
 typing plus a terminal run.
 
-Deferred: unrestricted reverse reflection, static residual typing projection,
+Deferred: unrestricted reverse reflection, static residual executability/progress,
 structural run-to-derivation correspondence, arbitrary `fStepF`
 soundness/failure reflection, raw error unwind, terminal accounting/leak
 freedom, Rust mirror correctness, Typed Core/source translation, canonical proof

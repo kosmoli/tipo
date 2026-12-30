@@ -92,7 +92,7 @@ determinism, terminal-run output determinism, and big-step output determinism.
 
 Deferred: `fStepF` soundness for arbitrary interpreter results and structured
 failure reflection, proof irrelevance or uniqueness of typing/cleanup
-derivations, static residual typing projection, unrestricted typed reverse
+derivations, static residual executability/progress, unrestricted typed reverse
 reflection, termination, raw error unwind, terminal
 accounting/leak freedom, Rust mirror correctness, Typed Core/source translation,
 canonical proof emission, certificates, closures, globals, modules, recursion,
