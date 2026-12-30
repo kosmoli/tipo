@@ -18155,6 +18155,121 @@ fStepPairInj :
   Id (List BEvent) events events' × Id FConfig next next'
 fStepPairInj Prim.refl = (Prim.refl, Prim.refl)
 
+fStepRespect :
+  {config : FConfig} {firstEvents secondEvents : List BEvent}
+    {firstNext secondNext : FConfig} →
+  Id (List BEvent) firstEvents secondEvents → Id FConfig firstNext secondNext →
+  FStep config firstEvents firstNext → FStep config secondEvents secondNext
+fStepRespect {config = config} {firstEvents = firstEvents} {secondEvents = secondEvents}
+  {firstNext = firstNext} {secondNext = secondNext} eventsEq nextEq step =
+  fIdSubst {P = λ events. FStep config events secondNext} eventsEq
+    (fIdSubst {P = λ next. FStep config firstEvents next} nextEq step)
+
+fStepFCanonicalSound :
+  {config : FConfig} {events canonicalEvents : List BEvent}
+    {next canonicalNext : FConfig} →
+  FStep config canonicalEvents canonicalNext →
+  Id FStepResult (fStepF config) (fs-step events next) →
+  FStep config events next
+fStepFCanonicalSound canonical computed =
+  let aligned = idTrans (idSym (fStepFComplete canonical)) computed in
+  let parts = fStepPairInj aligned in
+  fStepRespect parts.0 parts.1 canonical
+
+fStepFTerminal :
+  {config : FConfig} → FTerminal config →
+  Id FStepResult (fStepF config) fs-stuck
+unfolding fStepF
+fStepFTerminal f-terminal-done = Prim.refl
+
+fStepFStuckOfStep :
+  {config : FConfig} {events : List BEvent} {next : FConfig} →
+  FStep config events next → Id FStepResult (fStepF config) fs-stuck → ⊥
+fStepFStuckOfStep {config = config} {events = events} {next = next} step stuck =
+  elim (fIdSubst {P = λ result. Id FStepResult result fs-stuck}
+    (fStepFComplete step) stuck) [ ]
+
+fStepFTerminalNotStep :
+  {config after : FConfig} {events : List BEvent} →
+  FTerminal config → Id FStepResult (fStepF config) (fs-step events after) → ⊥
+fStepFTerminalNotStep terminal computed =
+  elim (idTrans (idSym computed) (fStepFTerminal terminal)) [ ]
+
+fStepFStuckTerminalOfProgress :
+  {config : FConfig} → FProgress config →
+  Id FStepResult (fStepF config) fs-stuck → FTerminal config
+fStepFStuckTerminalOfProgress (f-progress-terminal terminal) stuck = terminal
+fStepFStuckTerminalOfProgress (f-progress-step step) stuck =
+  elim (fStepFStuckOfStep step stuck) [ ]
+
+fStepFStepSoundOfProgress :
+  {config after : FConfig} {events : List BEvent} →
+  FProgress config → Id FStepResult (fStepF config) (fs-step events after) →
+  FStep config events after
+fStepFStepSoundOfProgress (f-progress-terminal terminal) computed =
+  elim (fStepFTerminalNotStep terminal computed) [ ]
+fStepFStepSoundOfProgress (f-progress-step step) computed =
+  fStepFCanonicalSound step computed
+
+fStepFSound :
+  {config : FConfig} {events : List BEvent} {next : FConfig} {out : FType} →
+  Id FStepResult (fStepF config) (fs-step events next) →
+  FConfigExec config out → FStep config events next
+unfolding fStepF
+fStepFSound computed (fcx-eval input fex-unit kont) =
+  fStepFCanonicalSound f-step-unit computed
+fStepFSound computed (fcx-eval input fex-bool kont) =
+  fStepFCanonicalSound f-step-bool computed
+fStepFSound computed (fcx-eval input fex-int kont) =
+  fStepFCanonicalSound f-step-int computed
+fStepFSound computed (fcx-eval input (fex-new notAllocated notDeleted) kont) =
+  fStepFCanonicalSound (f-step-new notAllocated notDeleted) computed
+fStepFSound computed (fcx-eval input (fex-var-copy atBinding atSlot slotValue copyable) kont) =
+  fStepFCanonicalSound (f-step-var-copy atSlot slotValue copyable) computed
+fStepFSound computed (fcx-eval input (fex-var-move atBinding atSlot live) kont) =
+  fStepFCanonicalSound (f-step-var-move atSlot live) computed
+fStepFSound computed (fcx-eval input (fex-let valueTyped letBinding valueSlot bodyTyped clean) kont) =
+  fStepFCanonicalSound f-step-let computed
+fStepFSound computed (fcx-eval input (fex-if-true condition elseTyped thenEval) kont) =
+  fStepFCanonicalSound f-step-if computed
+fStepFSound computed (fcx-eval input (fex-if-false condition thenTyped elseEval) kont) =
+  fStepFCanonicalSound f-step-if computed
+fStepFSound computed (fcx-eval input (fex-move atBinding atSlot live) kont) =
+  fStepFCanonicalSound (f-step-move atSlot live) computed
+fStepFSound computed (fcx-eval input (fex-delete atBinding atSlot live noLoan) kont) =
+  fStepFCanonicalSound (f-step-delete atSlot live noLoan) computed
+fStepFSound computed (fcx-eval input (fex-lambda baseArg baseRes bodyTyped) kont) =
+  fStepFCanonicalSound f-step-lambda computed
+fStepFSound computed (fcx-eval input (fex-apply baseArg funcTyped argumentTyped
+  argumentUse bodyTyped letBinding valueSlot bodyExec clean) kont) =
+  fStepFCanonicalSound f-step-apply computed
+fStepFSound computed (fcx-done (fke-let input live unalias valueTyped
+  letBinding valueSlot bodyTyped clean tail)) =
+  fStepFCanonicalSound (f-step-let-value letBinding valueSlot) computed
+fStepFSound computed (fcx-done (fke-let-body input live clean tail)) =
+  let cleanResult = fLetCleanExists clean input.consistent input.linear live
+    input.wellFormed input.noLoans in
+  fStepFCanonicalSound (f-step-let-body cleanResult.clean) computed
+fStepFSound computed (fcx-done (fke-if-true input elseTyped thenTyped tail)) =
+  fStepFCanonicalSound f-step-if-true computed
+fStepFSound computed (fcx-done (fke-if-false input thenTyped elseTyped tail)) =
+  fStepFCanonicalSound f-step-if-false computed
+fStepFSound computed (fcx-done (fke-apply-func input argumentUse argumentTyped
+  baseArg functionTyped bodyTyped letBinding valueSlot bodyExec clean tail)) =
+  fStepFCanonicalSound f-step-apply-func computed
+fStepFSound computed (fcx-done (fke-apply-arg input live unalias baseArg bodyTyped
+  argumentTyped letBinding valueSlot bodyExec clean tail)) =
+  fStepFCanonicalSound
+    (f-step-apply-arg baseArg argumentTyped letBinding valueSlot) computed
+fStepFSound computed (fcx-done (fke-apply-return input live clean tail)) =
+  let cleanResult = fLetCleanExists clean input.consistent input.linear live
+    input.wellFormed input.noLoans in
+  fStepFCanonicalSound
+    (f-step-apply-return {res = ft-unit} {body = f-unit} {binding = fbind-unit}
+      cleanResult.clean) computed
+fStepFSound computed (fcx-done (fke-nil input live unalias valueTyped)) =
+  elim computed [ ]
+
 fStepDeterministic :
   {before after after' : FConfig} {events events' : List BEvent} →
   FStep before events after → FStep before events' after' →
