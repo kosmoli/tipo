@@ -1,4 +1,4 @@
-# M2.40 proof interface
+# M2.41 proof interface
 
 ## Top-level checker interface
 
@@ -245,7 +245,43 @@ Unqualified `FSteps` determinism remains false because zero-step and one-step
 nil-event runs coexist. M2.38 proves typed computed-step soundness; M2.39
 repairs the raw interpreter and proves unrestricted successful computed-step
 reflection. M2.40 adds structured raw stuck soundness and completeness.
-Structured Rust failure correspondence remains deferred.
+M2.41 adds a total fuel-indexed run recorder with exact done/stuck/limit
+reflection. Rust run-recorder correspondence remains deferred.
+
+## First-order function fuel-indexed run recorder
+
+`specs/function-run-recorder.md` defines linked `FRunRecord`, payload-free
+`FRunResult`, `FComputedRecordedSteps`, and `FRunFRel`.
+
+```text
+fRunFSound :
+  Id FRunResult (fRunF fuel config) result →
+  FRunFRel fuel config result
+
+fRunFCompleteRecorded :
+  FComputedRecordedSteps config final run →
+  FTerminal final → Below (fRunCount run) fuel →
+  Id FRunResult (fRunF fuel config) (fr-done run)
+
+fRunFComputedStuck :
+  FComputedRecordedSteps config bad run →
+  Below (fRunCount run) fuel →
+  (FTerminal bad → ⊥) → FStepFails bad →
+  Id FRunResult (fRunF fuel config) (fr-stuck run)
+
+fRunFComputedLimit :
+  FComputedRecordedSteps config final run →
+  Id Nat (fRunCount run) fuel →
+  Id FRunResult (fRunF fuel config) (fr-limit run)
+
+fRunFComplete :
+  FRunFRel fuel config result →
+  Id FRunResult (fRunF fuel config) result
+```
+
+Done/stuck require strict `Below`; limit uses exact count equality and has no
+terminal premise. Semantic corollaries project recorded runs to `FSteps`,
+stuck runs to `FStepFails`, and limit runs to exact count equality.
 
 ## First-order function residual typing
 

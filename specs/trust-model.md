@@ -1,6 +1,6 @@
-# M2.40 trust model
+# M2.41 trust model
 
-Trusted in M2.40:
+Trusted in M2.41:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -140,15 +140,17 @@ characterization, and computed-run `FEval` adequacy. M2.39 repairs the raw
 interpreter and proves unrestricted `fStepFSound` and
 `fComputedStepsToSteps` for the repaired machine. Plain `FHasType`
 executability, deriving cleanup readiness from static typing alone,
-unqualified static cleanup preservation, Rust failure correspondence,
-static residual executability/progress, unrestricted reverse reflection, and
-arbitrary raw `fStepF` failure reflection remain deferred. The Rust `proof_core` mirror is
+unqualified static cleanup preservation, Rust failure/run-recorder
+correspondence, static residual executability/progress, unrestricted reverse
+reflection, and arbitrary raw `fStepF` failure reflection remain deferred.
+M2.40 proves structured raw stuck reflection; M2.41 proves the abstract
+fuel-indexed run recorder. The Rust `proof_core` mirror is
 tested against an independent oracle, not directly verified. The M2.13
 derivation,
 contract, erasure, structural program receipt-binding,
 nested-correspondence, borrow-trace, borrow-lowering, borrow-liveness,
 accounting-preservation, and raw-execution checks are executable and tested,
-but not proved. The Rust `proof_core` mirror, run recorder, and canonical
+but not proved. The Rust `proof_core` mirror, Rust run recorder, and canonical
 certificate generator are also tested, not proved. These checks do not cover
 direct Rust correctness, unbounded termination, full-language correspondence,
 Lambda/Apply or module execution semantics, infinite-domain contracts, C

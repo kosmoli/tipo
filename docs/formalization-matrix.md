@@ -1,4 +1,4 @@
-# M2.40 formalization matrix
+# M2.41 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -52,6 +52,7 @@
 | First-order function computed-step soundness | Proved (typed/ready scope) | `fStepFSoundExec`, `FComputedSteps`, `fStepsComputed`, `fComputedStepsToStepsExec`, `fStepFConfigExecStuckTerminal`, and `fConfigExecComputedStepsEval`; raw stuck reflection proved separately in M2.40 |
 | First-order function raw computed-step soundness | Proved (repaired interpreter) | `fFunctionSlotF`, raw function/cleanup-shape guards, `fStepFSound`, and `fComputedStepsToSteps`; Rust failure correspondence deferred |
 | First-order function structured stuck reflection | Proved (raw configuration scope) | `FStepFailure`/`FStepFails`, `fStepFStuckSound`, `fStepFStuckComplete`, terminal separation, failure/step exclusion, and progress no-stuck; Rust/frontend failure correspondence deferred |
+| First-order function fuel-indexed run recorder | Proved (abstract recorder) | `FRunRecord`, payload-free `FRunResult`, total `fRunF`, `FRunFRel`, `fRunFSound`, done/stuck/limit completeness, recorded `FSteps`, stuck `FStepFails`, exact limit count, and 1023/1024 boundary probes; Rust run-recorder correspondence deferred |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract/effect checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
@@ -132,9 +133,10 @@ proves typed computed-step soundness, computed/relational run bridges,
 terminal stuck characterization, and computed-run `FEval` adequacy. M2.39
 repairs the raw interpreter and proves unrestricted successful computed-step
 and computed-run reflection. M2.40 adds structured raw stuck
-soundness/completeness, terminal separation, and failure/step exclusion. The
-Rust `proof_core` mirror, recorder, generator,
-Typed Core bridge, and module proof emitter are tested, not proved.
+soundness/completeness, terminal separation, and failure/step exclusion. M2.41
+adds the abstract fuel-indexed run recorder with exact done/stuck/limit
+reflection and linked event records. The Rust `proof_core` mirror, Rust recorder,
+generator, Typed Core bridge, and module proof emitter are tested, not proved.
 M2.13 adds canonical nested resource
 correspondence, borrow-trace safety, structural borrow lowering, borrow result
 liveness, general accounting preservation, and total raw borrow execution, but

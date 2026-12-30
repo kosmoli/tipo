@@ -107,3 +107,6 @@ repaired `F*` interpreter, terminal separation, and failure/step exclusion.
 Deferred: Rust failure correspondence, frontend diagnostics, termination, raw
 progress, reverse reflection, resource accounting, closures, globals, modules,
 recursion, higher-order functions, borrows/Ref, effects, and negative integers.
+
+M2.41 subsequently proves the abstract fuel-indexed run recorder; see
+`specs/function-run-recorder.md`.

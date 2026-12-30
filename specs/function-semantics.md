@@ -10,7 +10,8 @@ application, caller-context restoration, and handle-parameter cleanup.
 This milestone proves relational typing, executable inference reflection, and
 big-step type soundness. Resource safety, executability, small-step reflection,
 Rust mirroring, canonical proof emission, certificates, and run-recorder
-integration remain deferred.
+integration remained deferred at this milestone. M2.41 subsequently added the
+abstract fuel-indexed run recorder; see `specs/function-run-recorder.md`.
 
 ## Language fragment
 

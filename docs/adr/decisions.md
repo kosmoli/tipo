@@ -156,3 +156,5 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-150 | The repaired interpreter has unrestricted successful computed-step reflection (`fStepFSound`) and computed-run reflection (`fComputedStepsToSteps`); structured stuck/error reflection and termination remain separate. |
 | ADR-151 | M2.40 keeps payload-free `fs-stuck` and defines `FStepFailure`/`FStepFails` indexed only by raw `FConfig`, with terminal stuck wrapped separately as `ff-already-done`. |
 | ADR-152 | Structured stuck reflection is unconditional and preserves guard precedence through carried evidence; later-failure constructors include earlier successful checks, and terminal/failure corollaries derive from the two reflection theorems. |
+| ADR-153 | M2.41 keeps `FRunResult` payload-free and uses a linked `FRunRecord`; done/stuck require strict `Below`, while limit uses exact count equality and has no terminal premise. |
+| ADR-154 | The run recorder is an abstract `F*` contract: it proves totality and exact done/stuck/limit reflection but does not prove Rust/frontend correspondence, unbounded termination, or a universal 1024-step success bound. |

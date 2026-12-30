@@ -1,6 +1,6 @@
 # tipo
 
-M2.40 prototype for the tipo language: a minimal Scheme reader, Typed Core,
+M2.41 prototype for the tipo language: a minimal Scheme reader, Typed Core,
 explicit Ownership IR, cleanup coverage, untrusted certificate generation,
 independent derivation checking, closed-expression contracts, finite quantified
 function contracts, total ordered module contracts and module certificates,
@@ -35,8 +35,8 @@ adds explicit cleanup readiness for full forward preservation of ready steps
 and ready runs, and proves typed soundness of the deterministic computed step
 interpreter with computed/relational run bridges. M2.39 repairs the raw
 interpreter and proves unrestricted successful computed-step reflection. M2.40
-adds a structured raw stuck judgment with unconditional soundness and
-completeness, terminal separation, and failure/step exclusion.
+adds structured raw stuck reflection. M2.41 adds a total fuel-indexed run
+recorder with exact done/stuck/limit reflection and linked event records.
 
 See `specs/`, `docs/adr/decisions.md`, and `docs/toolchain.md` for the frozen
 contract and reproducible verification setup.
@@ -44,5 +44,5 @@ contract and reproducible verification setup.
 Run the full verification with:
 
 ```sh
-ANTT_BIN=/path/to/antt ./scripts/verify_m2_40.sh
+ANTT_BIN=/path/to/antt ./scripts/verify_m2_41.sh
 ```
