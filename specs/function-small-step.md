@@ -97,7 +97,7 @@ configuration/continuation typing, preservation, and progress; see
 
 Deferred: unqualified static cleanup preservation, static residual
 executability/progress, step type preservation for the unqualified static
-judgment, unrestricted reverse reflection, structured stuck/error reflection, raw error unwind, terminal accounting/leak
+judgment, unrestricted reverse reflection, Rust/frontend failure correspondence, raw error unwind, terminal accounting/leak
 freedom, Rust mirror correctness, Typed Core/source translation, canonical proof
 emission,
 certificates, closures, globals, modules, recursion, higher-order functions,

@@ -1,4 +1,4 @@
-# M2.39 AnTT proof
+# M2.40 AnTT proof
 
 `Lib.antt` proves:
 
@@ -150,8 +150,12 @@ The file also contains machine-checked non-vacuity probes:
   the typed theorem to `fStepFSoundExec`, and proves unrestricted
   `fStepFSound` plus `fComputedStepsToSteps` for the repaired interpreter.
 
+- M2.40 adds `FStepFailure`/`FStepFails` and proves unconditional
+  `fStepFStuckSound`/`fStepFStuckComplete`, terminal separation, failure/step
+  exclusion, and progress no-stuck for the repaired interpreter.
+
 The Rust interpreter is an executable model of the same resource rules. The
-M2.39 facade checks this file in a fresh temporary project and returns a receipt
+M2.40 facade checks this file in a fresh temporary project and returns a receipt
 for the requested theorem. M2.18 can generate canonical
 `tipoCovered`/`tipoSemanticSafety` proofs for nested resource control flow,
 `tipoBorrowSemanticSafety` proofs for borrow traces, and
@@ -203,11 +207,12 @@ readiness and full forward preservation for ready steps/runs. M2.38 proves
 typed computed-step soundness, computed/relational run bridges, terminal stuck
 characterization, and computed-run `FEval` adequacy. M2.39 repairs the raw
 interpreter and proves unrestricted successful computed-step/run reflection.
-Plain `FHasType` executability remains deferred because static typing does not
-thread runtime move/delete state; deriving cleanup readiness from static typing
-alone, unqualified static cleanup preservation, structured stuck/error
-reflection, static residual executability/progress, unrestricted reverse
-reflection, and arbitrary raw `fStepF` failure reflection also remain deferred.
+M2.40 adds structured raw stuck soundness/completeness, terminal separation,
+and failure/step exclusion. Plain `FHasType` executability remains deferred
+because static typing does not thread runtime move/delete state; deriving
+cleanup readiness from static typing alone, unqualified static cleanup
+preservation, static residual executability/progress, unrestricted reverse
+reflection, and Rust failure correspondence also remain deferred.
 The Rust `proof_core` mirror,
 
 Machine-check command:
@@ -221,5 +226,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 2098 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 2287 declaration(s) admitted, 0 rejected, 0 with holes
 ```

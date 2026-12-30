@@ -90,7 +90,7 @@ Required probes:
 Proved in M2.32: deterministic `fStepF` completeness, one-step output
 determinism, terminal-run output determinism, and big-step output determinism.
 
-Deferred: structured stuck/error reflection, proof irrelevance or uniqueness of typing/cleanup
+Deferred: Rust/frontend failure correspondence, proof irrelevance or uniqueness of typing/cleanup
 derivations, static residual executability/progress, unrestricted typed reverse
 reflection, termination, raw error unwind, terminal
 accounting/leak freedom, Rust mirror correctness, Typed Core/source translation,
@@ -99,4 +99,4 @@ higher-order functions, borrows/Ref, effects, and negative integers.
 
 M2.38 adds typed computed-step soundness and computed-run adequacy; see
 `specs/function-computed-step-soundness.md`. Unrestricted raw soundness and
-structured stuck/error reflection remain deferred.
+Rust/frontend failure correspondence remain deferred.

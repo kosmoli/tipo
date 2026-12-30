@@ -77,7 +77,8 @@ fStepFConfigExecNotStuck :
   Id FStepResult (fStepF config) fs-stuck → Bottom
 ```
 
-This does not claim arbitrary raw stuck/error reflection or termination.
+M2.40 adds structured raw stuck reflection; arbitrary raw error values and
+termination remain outside this milestone.
 
 ## Adequacy corollary
 
@@ -95,8 +96,9 @@ fConfigExecComputedStepsEval :
 
 Required probes:
 
-- raw ill-typed function copy computes `fs-step` but has no relational `FStep`,
-  pinning the need for `FConfigExec`;
+- the pre-M2.39 raw ill-typed function copy counterexample computed `fs-step`
+  without a relational `FStep`, pinning the original need for `FConfigExec`;
+  M2.39 later repairs this interpreter boundary;
 - typed computed soundness for primitives, variables, let/if/apply phases,
   cleanup returns, and function values;
 - relational-to-computed and computed-to-relational run bridges;
@@ -111,7 +113,7 @@ Proved in M2.38: typed computed-step soundness, relational/computed run
 bridges under `FConfigExec`, computed preservation, terminal stuck
 characterization, and computed-run `FEval` adequacy.
 
-Deferred: structured stuck/error reflection, raw progress, termination, static
+Deferred: Rust/frontend failure correspondence, raw progress, termination, static
 executability/progress, reverse reflection, resource safety/accounting, Rust
 interpreter correspondence, closures, globals, modules, recursion,
 higher-order functions, borrows/Ref, effects, and negative integers.

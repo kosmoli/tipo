@@ -1,4 +1,4 @@
-# M2.39 proof interface
+# M2.40 proof interface
 
 ## Top-level checker interface
 
@@ -244,7 +244,8 @@ fEvalDeterministic :
 Unqualified `FSteps` determinism remains false because zero-step and one-step
 nil-event runs coexist. M2.38 proves typed computed-step soundness; M2.39
 repairs the raw interpreter and proves unrestricted successful computed-step
-reflection. Structured failure reflection remains deferred.
+reflection. M2.40 adds structured raw stuck soundness and completeness.
+Structured Rust failure correspondence remains deferred.
 
 ## First-order function residual typing
 
@@ -421,6 +422,34 @@ boundaries, require matching let-body restoration tails, and require singleton
 base-binding/context shapes at apply-return. Lambda creation and direct
 application remain unrestricted so raw ill-typed lambda-body execution is
 preserved.
+
+## First-order function structured stuck reflection
+
+`specs/function-stuck-reflection.md` defines a payload-free failure judgment
+indexed by raw `FConfig`.
+
+```text
+fStepFStuckSound :
+  Id FStepResult (fStepF config) fs-stuck → FStepFails config
+
+fStepFStuckComplete :
+  FStepFails config → Id FStepResult (fStepF config) fs-stuck
+
+fStepFFailureOfStuckOfNotTerminal :
+  Id FStepResult (fStepF config) fs-stuck →
+  (FTerminal config → Bottom) → FStepFailure config
+
+fStepFTerminalOfStuckOfNoFailure :
+  Id FStepResult (fStepF config) fs-stuck →
+  (FStepFailure config → Bottom) → FTerminal config
+
+fStepFFailureNotStep :
+  FStepFailure config → FStep config events next → Bottom
+```
+
+`FStepFails` separates terminal `ff-already-done` from 26 nonterminal
+`FStepFailure` constructors. Later failures carry earlier successful guard
+evidence, preserving executable precedence.
 
 ## ProgramCorrect
 

@@ -101,7 +101,10 @@ Proved in M2.39: unrestricted successful computed-step reflection for the
 repaired interpreter, unrestricted computed-run reflection, and continued
 relational-to-computed completeness.
 
-Deferred: structured stuck/error reflection, raw progress, termination, static
+Deferred: Rust/frontend failure correspondence, raw progress, termination, static
 executability/progress, reverse reflection, resource safety/accounting, Rust
 interpreter correspondence, closures, globals, modules, recursion,
 higher-order functions, borrows/Ref, effects, and negative integers.
+
+M2.40 subsequently proves structured raw stuck reflection; see
+`specs/function-stuck-reflection.md`.

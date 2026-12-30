@@ -73,7 +73,7 @@ Deferred: unqualified static cleanup preservation, static residual
 executability or progress, static preservation under arbitrary raw `FStep`,
 reverse reflection from static typing, liveness, cleanup,
 resource safety, structural run-to-derivation correspondence, unrestricted raw
-computed-step soundness and structured stuck/error reflection, Rust mirror correctness, Typed
+computed-step soundness and Rust/frontend failure correspondence, Rust mirror correctness, Typed
 Core/source translation, canonical proof emission, certificates, closures,
 globals, modules, recursion, higher-order functions, borrows/Ref, effects, and
 negative integers.

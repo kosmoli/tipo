@@ -1,4 +1,4 @@
-# M2.39 formalization matrix
+# M2.40 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -43,14 +43,15 @@
 | First-order function resource safety | Proved (successful `FEval`) | Owned-variable copy/move repair, `FCtxLinear`/`FCtxDisjoint`/`FValueUnalias`, `fEvalSafeFrame`, and typed `fEvalSafe`; plain `FHasType` executability deferred |
 | First-order function executability | Proved (execution-aware fragment) | Output-indexed `FExecHasType`, `FExecClean` plans, `fLetCleanExists`, `fExecHasTypeHasType`, `fExecHasTypeValueTyped`, `fExecHasTypeRun`, and `fExecHasTypeExecutes`; plain `FHasType` executability deferred |
 | First-order function small-step semantics | Proved (forward reflection/initial progress) | CEK-style `FCont`/`FConfig`/`FStep`/`FSteps`, `fEvalSteps`, `fProgressOfSteps`, and `fExecHasTypeProgress`; unqualified static cleanup preservation, static residual executability/progress, and unrestricted reverse reflection deferred |
-| First-order function determinism | Proved (output determinism) | Total `fStepF`, `fStepFComplete`, `fStepDeterministic`, `fStepsTerminalDeterministic`, and `fEvalDeterministic`; unrestricted raw computed-step soundness and structured failure reflection deferred |
+| First-order function determinism | Proved (output determinism) | Total `fStepF`, `fStepFComplete`, `fStepDeterministic`, `fStepsTerminalDeterministic`, and `fEvalDeterministic`; Rust failure correspondence deferred |
 | First-order function residual typing | Proved (execution-aware preservation/progress) | `FKontExec`/`FConfigExec`, `fExecHasTypeConfigExec`, `fExecHasTypeDoneConfigExec`, `fStepPreservesConfigExec`, `fStepsPreserveConfigExec`, and `fConfigExecProgress`; unqualified static cleanup preservation, static executability/progress, and unrestricted reverse reflection deferred |
 | First-order function typed reverse reflection | Proved (closed typed adequacy) | `fEvalOutputRespect` and `fConfigExecStepsEval` reconstruct output-exact `FEval` from `FConfigExec` plus a terminal run; unrestricted reverse reflection remains false |
 | First-order function static residual typing | Proved (projection/inhabitation) | Value-indexed `FContStackHasType`/`FConfigHasType`, `fKontExecContStackHasType`, `fConfigExecHasType`, `fHasTypeConfigHasType`, and `fValueHasTypeDoneConfigHasType`; static executability/progress deferred |
 | First-order function static preservation | Proved (non-cleanup step / execution-aware run) | `fStepPreservesConfigHasType` with `FStepNonCleanup`, plus `fStepPreservesConfigExecHasType` and `fStepsPreserveConfigExecHasType`; unqualified static cleanup preservation deferred |
 | First-order function cleanup readiness | Proved (ready step / ready run) | `FConfigCleanupReady`, `fConfigExecCleanupReady`, `fStepPreservesConfigHasTypeReady`, `FStepsCleanupReady`, and `fStepsPreserveConfigHasTypeReady`; deriving readiness from static typing alone deferred |
-| First-order function computed-step soundness | Proved (typed/ready scope) | `fStepFSoundExec`, `FComputedSteps`, `fStepsComputed`, `fComputedStepsToStepsExec`, `fStepFConfigExecStuckTerminal`, and `fConfigExecComputedStepsEval`; structured failure reflection deferred |
-| First-order function raw computed-step soundness | Proved (repaired interpreter) | `fFunctionSlotF`, raw function/cleanup-shape guards, `fStepFSound`, and `fComputedStepsToSteps`; structured failure reflection deferred |
+| First-order function computed-step soundness | Proved (typed/ready scope) | `fStepFSoundExec`, `FComputedSteps`, `fStepsComputed`, `fComputedStepsToStepsExec`, `fStepFConfigExecStuckTerminal`, and `fConfigExecComputedStepsEval`; raw stuck reflection proved separately in M2.40 |
+| First-order function raw computed-step soundness | Proved (repaired interpreter) | `fFunctionSlotF`, raw function/cleanup-shape guards, `fStepFSound`, and `fComputedStepsToSteps`; Rust failure correspondence deferred |
+| First-order function structured stuck reflection | Proved (raw configuration scope) | `FStepFailure`/`FStepFails`, `fStepFStuckSound`, `fStepFStuckComplete`, terminal separation, failure/step exclusion, and progress no-stuck; Rust/frontend failure correspondence deferred |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract/effect checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
@@ -130,7 +131,9 @@ readiness and full forward preservation for ready steps and ready runs. M2.38
 proves typed computed-step soundness, computed/relational run bridges,
 terminal stuck characterization, and computed-run `FEval` adequacy. M2.39
 repairs the raw interpreter and proves unrestricted successful computed-step
-and computed-run reflection. The Rust `proof_core` mirror, recorder, generator,
+and computed-run reflection. M2.40 adds structured raw stuck
+soundness/completeness, terminal separation, and failure/step exclusion. The
+Rust `proof_core` mirror, recorder, generator,
 Typed Core bridge, and module proof emitter are tested, not proved.
 M2.13 adds canonical nested resource
 correspondence, borrow-trace safety, structural borrow lowering, borrow result
