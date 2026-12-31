@@ -1,4 +1,4 @@
-# M2.45 formalization matrix
+# M2.46 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -57,6 +57,7 @@
 | Rust function run recorder | Tested (mirror) | `ProofRunRecord`, payload-free `ProofRunResult`, `run_f`, shared legacy `run` loop, independent oracle, serde controls, 1023/1024 boundaries, and 17 Rust mutations; direct Rust/AnTT correctness remains deferred |
 | Rust structured failure classifier | Tested (partial mirror) | `ProofStepResult`, `ProofStepFails`, `ProofStepFailure`, `step_f`/`step_fails`, exact guard precedence and payloads, terminal separation, legacy diagnostic parity, and 15 Rust mutations; exhaustive 26-constructor correspondence and direct Rust/AnTT correctness remain deferred |
 | F* signed integer literals | Proved (abstract F*) | Canonical `FInt = fi-pos Nat | fi-negsuc Nat`, migrated integer payloads, `fIntEqB` soundness/reflexivity, unchanged typing/eval/step/failure/recorder/adequacy behavior, and 12 proof mutations; arithmetic, Rust `proof_core` signed integers, frontend `i64` correspondence, and parser-range correctness remain deferred |
+| F* integer addition | Proved (abstract F*) | Total canonical `fNatAdd`/`fIntAddPosNeg`/`fIntAdd`, zero identities and commutativity, left-to-right `f-add` big-step/CEK semantics, structured non-int failures, unchanged residual/readiness/reflection/recorder theorems, and 15 proof mutations; associativity/order/cancellation, other operators, Rust/frontend `i64`, and parser-range correctness remain deferred |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract/effect checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |

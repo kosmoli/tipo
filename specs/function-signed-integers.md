@@ -82,6 +82,8 @@ declaration delta.
 Proved: signed literal typing/evaluation/step behavior and unchanged
 soundness/completeness/adequacy theorems over the extended payload.
 
-Deferred: arithmetic, unary negation, Rust `proof_core` signed integers,
-frontend `i64` correspondence, parser range/overflow correctness, certificates,
-and full-language signed-integer integration.
+Deferred: associativity, order, cancellation, subtraction, multiplication,
+division, unary negation, Rust/frontend `i64` correctness, parser range/overflow
+behavior, certificates, and full-language arithmetic integration. M2.46 proves
+total addition, zero identities, and commutativity; see
+`specs/function-integer-addition.md`.

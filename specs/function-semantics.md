@@ -39,7 +39,9 @@ construction.
 
 M2.45 replaces the integer payload with canonical `FInt`: `fi-pos n` denotes
 `n`, and `fi-negsuc n` denotes `-(n + 1)`. Zero is `fi-pos zero`; there is no
-negative zero. See `specs/function-signed-integers.md`.
+negative zero. M2.46 adds total canonical addition and the left-to-right
+`f-add` expression. See `specs/function-signed-integers.md` and
+`specs/function-integer-addition.md`.
 
 Calls evaluate the function before the argument. The argument is evaluated in
 the current caller context. The callee receives a singleton parameter context.
@@ -116,7 +118,7 @@ Deferred: resource safety and terminal liveness, executability, small-step
 `FStep`/`FStepF` reflection, progress, Rust mirror correctness, Typed Core/source
 translation, canonical proof emission, certificates, receipts, run recorders,
 closures, globals, modules, recursion, higher-order functions, borrows/Ref,
-effects, signed integer arithmetic/frontend `i64` correspondence, raw error
+effects, remaining integer arithmetic/frontend `i64` correspondence, raw error
 unwind, and unbounded termination.
 
 The deferred safety theorem must first repair owned-handle variable aliasing.

@@ -104,7 +104,7 @@ relational-to-computed completeness.
 Deferred: Rust/frontend failure correspondence, raw progress, termination, static
 executability/progress, reverse reflection, resource safety/accounting, Rust
 interpreter correspondence, closures, globals, modules, recursion,
-higher-order functions, borrows/Ref, effects, and signed integer arithmetic/frontend `i64` correspondence.
+higher-order functions, borrows/Ref, effects, and remaining integer arithmetic/frontend `i64` correspondence.
 
 M2.40 subsequently proves structured raw stuck reflection; see
 `specs/function-stuck-reflection.md`.

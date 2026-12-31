@@ -73,4 +73,4 @@ Deferred: unrestricted `fr-done → FEval`, adequacy for `fr-stuck`/`fr-limit`,
 structural run-to-derivation correspondence, Rust/frontend correspondence,
 unbounded termination, universal 1024-step success, static executability,
 resource accounting, closures, globals, modules, recursion, higher-order
-functions, borrows/effects, and signed integer arithmetic/frontend `i64` correspondence.
+functions, borrows/effects, and remaining integer arithmetic/frontend `i64` correspondence.

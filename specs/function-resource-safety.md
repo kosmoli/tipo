@@ -103,6 +103,6 @@ closed-run corollary.
 Deferred: plain `FHasType` executability, small-step reflection/progress, raw
 error unwind, terminal accounting/leak freedom, Rust mirror correctness, Typed
 Core/source translation, certificates, closures, globals, modules, recursion,
-higher-order functions, borrows/Ref, effects, and signed integer arithmetic/frontend `i64` correspondence. M2.30
+higher-order functions, borrows/Ref, effects, and remaining integer arithmetic/frontend `i64` correspondence. M2.30
 proves executability for the stronger execution-aware judgment; see
 `specs/function-executability.md`.

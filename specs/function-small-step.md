@@ -101,4 +101,4 @@ judgment, unrestricted reverse reflection, Rust/frontend failure correspondence,
 freedom, Rust mirror correctness, Typed Core/source translation, canonical proof
 emission,
 certificates, closures, globals, modules, recursion, higher-order functions,
-borrows/Ref, effects, and signed integer arithmetic/frontend `i64` correspondence.
+borrows/Ref, effects, and remaining integer arithmetic/frontend `i64` correspondence.

@@ -95,7 +95,7 @@ derivations, static residual executability/progress, unrestricted typed reverse
 reflection, termination, raw error unwind, terminal
 accounting/leak freedom, Rust mirror correctness, Typed Core/source translation,
 canonical proof emission, certificates, closures, globals, modules, recursion,
-higher-order functions, borrows/Ref, effects, and signed integer arithmetic/frontend `i64` correspondence.
+higher-order functions, borrows/Ref, effects, and remaining integer arithmetic/frontend `i64` correspondence.
 
 M2.38 adds typed computed-step soundness and computed-run adequacy; see
 `specs/function-computed-step-soundness.md`. Unrestricted raw soundness and
