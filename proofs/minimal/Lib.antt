@@ -25677,3 +25677,192 @@ m245LargePosEval = fe-int
 m245LargeNegEval :
   FEval nil nil (f-int m245LargeNeg) bInitial nil nil (fv-int m245LargeNeg) bInitial
 m245LargeNegEval = fe-int
+
+-- M2.46 integer addition probes.
+m246AddPosPos :
+  Id FInt (fIntAdd (fi-pos 2) (fi-pos 3)) (fi-pos 5)
+unfolding fIntAdd fNatAdd
+m246AddPosPos = Prim.refl
+
+m246AddNegNeg :
+  Id FInt (fIntAdd (fi-negsuc zero) (fi-negsuc (suc zero)))
+    (fi-negsuc (suc (suc zero)))
+unfolding fIntAdd fNatAdd
+m246AddNegNeg = Prim.refl
+
+m246AddMixedPos :
+  Id FInt (fIntAdd (fi-pos 3) (fi-negsuc zero)) (fi-pos 2)
+unfolding fIntAdd fIntAddPosNeg
+m246AddMixedPos = Prim.refl
+
+m246AddMixedNeg :
+  Id FInt (fIntAdd (fi-pos (suc zero)) (fi-negsuc (suc (suc zero))))
+    (fi-negsuc (suc zero))
+unfolding fIntAdd fIntAddPosNeg
+m246AddMixedNeg = Prim.refl
+
+m246AddCancelLeft :
+  Id FInt (fIntAdd (fi-pos 2) (fi-negsuc (suc zero))) (fi-pos zero)
+unfolding fIntAdd fIntAddPosNeg
+m246AddCancelLeft = Prim.refl
+
+m246AddCancelRight :
+  Id FInt (fIntAdd (fi-negsuc (suc zero)) (fi-pos 2)) (fi-pos zero)
+unfolding fIntAdd fIntAddPosNeg
+m246AddCancelRight = Prim.refl
+
+m246AddZeroLeftNeg :
+  Id FInt (fIntAdd (fi-pos zero) (fi-negsuc zero)) (fi-negsuc zero)
+unfolding fIntAdd fIntAddPosNeg
+m246AddZeroLeftNeg = Prim.refl
+
+m246AddZeroRightNeg :
+  Id FInt (fIntAdd (fi-negsuc zero) (fi-pos zero)) (fi-negsuc zero)
+unfolding fIntAdd fIntAddPosNeg
+m246AddZeroRightNeg = Prim.refl
+
+m246NatAddZeroRightProbe :
+  Id Nat (fNatAdd 3 zero) 3
+unfolding fNatAdd
+m246NatAddZeroRightProbe = Prim.refl
+
+m246NatAddSucRightProbe :
+  Id Nat (fNatAdd 3 (suc zero)) (suc (fNatAdd 3 zero))
+unfolding fNatAdd
+m246NatAddSucRightProbe = Prim.refl
+
+m246NatAddCommProbe :
+  Id Nat (fNatAdd 3 2) (fNatAdd 2 3)
+unfolding fNatAdd
+m246NatAddCommProbe = Prim.refl
+
+m246IntCommProbe :
+  Id FInt (fIntAdd (fi-pos 3) (fi-negsuc zero))
+    (fIntAdd (fi-negsuc zero) (fi-pos 3))
+unfolding fIntAdd fIntAddPosNeg
+m246IntCommProbe = Prim.refl
+
+abbrev m246Left : FExpr
+m246Left = f-int (fi-pos 2)
+
+abbrev m246Right : FExpr
+m246Right = f-int (fi-negsuc zero)
+
+abbrev m246AddExpr : FExpr
+m246AddExpr = f-add m246Left m246Right
+
+abbrev m246AddInitial : FConfig
+m246AddInitial = fc-eval nil nil m246AddExpr bInitial nil
+
+abbrev m246AddLeft : FConfig
+m246AddLeft =
+  fc-eval nil nil m246Left bInitial (cons (fk-add-left m246Right) nil)
+
+abbrev m246AddLeftDone : FConfig
+m246AddLeftDone =
+  fc-done nil nil (fv-int (fi-pos 2)) bInitial (cons (fk-add-left m246Right) nil)
+
+abbrev m246AddRight : FConfig
+m246AddRight =
+  fc-eval nil nil m246Right bInitial (cons (fk-add-right (fi-pos 2)) nil)
+
+abbrev m246AddRightDone : FConfig
+m246AddRightDone =
+  fc-done nil nil (fv-int (fi-negsuc zero)) bInitial
+    (cons (fk-add-right (fi-pos 2)) nil)
+
+abbrev m246AddFinal : FConfig
+m246AddFinal = fc-done nil nil (fv-int (fi-pos (suc zero))) bInitial nil
+
+abbrev m246AddRecord : FRunRecord
+m246AddRecord =
+  fr-cons m246AddInitial nil m246AddLeft
+    (fr-cons m246AddLeft nil m246AddLeftDone
+      (fr-cons m246AddLeftDone nil m246AddRight
+        (fr-cons m246AddRight nil m246AddRightDone
+          (fr-cons m246AddRightDone nil m246AddFinal
+            (fr-init m246AddFinal)))))
+
+m246AddTyped : FHasType nil m246AddExpr ft-int
+m246AddTyped = fth-add fth-int fth-int
+
+m246AddInfer :
+  Id (TOption FType) (fInfer nil m246AddExpr) (to-some ft-int)
+unfolding fInfer
+m246AddInfer = Prim.refl
+
+m246AddEval :
+  FEval nil nil m246AddExpr bInitial nil nil (fv-int (fi-pos (suc zero))) bInitial
+unfolding append
+m246AddEval = fe-add (fe-int) (fe-int)
+
+m246AddExec :
+  FExecHasType nil nil m246AddExpr bInitial nil nil (fv-int (fi-pos (suc zero))) bInitial ft-int
+unfolding append
+m246AddExec = fex-add (fex-int) (fex-int)
+
+m246AddStep :
+  FStep m246AddInitial nil m246AddLeft
+m246AddStep = f-step-add
+
+m246AddLeftStep :
+  FStep m246AddLeftDone nil m246AddRight
+m246AddLeftStep = f-step-add-left
+
+m246AddRightStep :
+  FStep m246AddRightDone nil m246AddFinal
+m246AddRightStep = f-step-add-right
+
+m246AddComputed :
+  Id FStepResult (fStepF m246AddInitial) (fs-step nil m246AddLeft)
+unfolding fStepF
+m246AddComputed = Prim.refl
+
+m246AddEqRefl :
+  Id BBool (fExprEqB m246AddExpr m246AddExpr) b-true
+unfolding fExprEqB fIntEqB tNatEqB tAndB
+m246AddEqRefl = Prim.refl
+
+abbrev m246BadLeftConfig : FConfig
+m246BadLeftConfig =
+  fc-done nil nil fv-unit bInitial (cons (fk-add-left m246Right) nil)
+
+m246BadLeftFails : FStepFails m246BadLeftConfig
+m246BadLeftFails =
+  ff-failure (ffail-add-left-non-int ff-non-int-unit)
+
+m246BadLeftStuck :
+  Id FStepResult (fStepF m246BadLeftConfig) fs-stuck
+m246BadLeftStuck = fStepFStuckComplete m246BadLeftFails
+
+abbrev m246BadRightConfig : FConfig
+m246BadRightConfig =
+  fc-done nil nil fv-unit bInitial (cons (fk-add-right (fi-pos 2)) nil)
+
+m246BadRightFails : FStepFails m246BadRightConfig
+m246BadRightFails =
+  ff-failure (ffail-add-right-non-int ff-non-int-unit)
+
+m246BadRightStuck :
+  Id FStepResult (fStepF m246BadRightConfig) fs-stuck
+m246BadRightStuck = fStepFStuckComplete m246BadRightFails
+
+m246AddFiveLimit :
+  Id FRunResult (fRunF 5 m246AddInitial) (fr-limit m246AddRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fRunCount
+m246AddFiveLimit = Prim.refl
+
+m246AddSixDone :
+  Id FRunResult (fRunF 6 m246AddInitial) (fr-done m246AddRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fRunCount
+m246AddSixDone = Prim.refl
+
+m246AddEvents :
+  Id (List BEvent) (fRunEvents m246AddRecord) nil
+unfolding fRunEvents append
+m246AddEvents = Prim.refl
+
+m246AddCount :
+  Id Nat (fRunCount m246AddRecord) 5
+unfolding fRunCount
+m246AddCount = Prim.refl
