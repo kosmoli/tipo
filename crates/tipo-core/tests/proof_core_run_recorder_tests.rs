@@ -368,6 +368,108 @@ fn stuck_on_last_permitted_iteration_is_stuck_not_limit() {
 }
 
 #[test]
+fn recorder_serde_round_trip_preserves_records_and_rejects_unknown_fields() {
+    let record = unit_record();
+    let json = serde_json::to_string(&record).expect("record must serialize");
+    assert_eq!(serde_json::from_str::<ProofRunRecord>(&json).unwrap(), record);
+
+    let result = ProofRunResult::Done(record.clone());
+    let result_json = serde_json::to_string(&result).expect("result must serialize");
+    assert_eq!(
+        serde_json::from_str::<ProofRunResult>(&result_json).unwrap(),
+        result
+    );
+
+    let unknown_record = r#"{"steps":[],"step_events":[],"extra":1}"#;
+    assert!(serde_json::from_str::<ProofRunRecord>(unknown_record).is_err());
+    let unknown_result = r#"{"Done":{"steps":[],"step_events":[],"extra":1}}"#;
+    assert!(serde_json::from_str::<ProofRunResult>(unknown_result).is_err());
+}
+
+#[test]
+fn malformed_records_are_not_well_formed() {
+    let empty = ProofRunRecord {
+        steps: Vec::new(),
+        step_events: Vec::new(),
+    };
+    assert!(!empty.is_well_formed());
+    assert_eq!(empty.initial(), None);
+    assert_eq!(empty.current(), None);
+
+    let missing_step = ProofRunRecord {
+        steps: vec![unit_initial()],
+        step_events: vec![Vec::new()],
+    };
+    assert!(!missing_step.is_well_formed());
+
+    let missing_event_group = ProofRunRecord {
+        steps: vec![unit_initial(), unit_final()],
+        step_events: Vec::new(),
+    };
+    assert!(!missing_event_group.is_well_formed());
+}
+
+#[test]
+fn result_accessors_expose_status_and_flattened_events() {
+    let done = ProofRunResult::Done(unit_record());
+    assert!(done.is_done());
+    assert!(!done.is_stuck());
+    assert!(!done.is_limit());
+    assert!(done.events().is_empty());
+
+    let stuck = ProofRunResult::Stuck(unit_record());
+    assert!(stuck.is_stuck());
+    assert!(!stuck.is_done());
+    assert!(!stuck.is_limit());
+
+    let limit = ProofRunResult::Limit(unit_record());
+    assert!(limit.is_limit());
+    assert!(!limit.is_done());
+    assert!(!limit.is_stuck());
+}
+
+#[test]
+fn fueled_differential_matrix_matches_independent_oracle() {
+    let let_drop = eval(
+        Vec::new(),
+        ProofExpr::Let {
+            ty: tipo_core::proof_core::ProofType::Handle,
+            value: Box::new(ProofExpr::NewHandle),
+            body: Box::new(ProofExpr::Unit),
+        },
+        empty_state(),
+        Vec::new(),
+    );
+    let prefixed_stuck = eval(
+        Vec::new(),
+        ProofExpr::Let {
+            ty: tipo_core::proof_core::ProofType::Handle,
+            value: Box::new(ProofExpr::NewHandle),
+            body: Box::new(ProofExpr::Var(1)),
+        },
+        empty_state(),
+        Vec::new(),
+    );
+    let fixtures = vec![
+        unit_initial(),
+        unit_final(),
+        eval(Vec::new(), ProofExpr::NewHandle, empty_state(), Vec::new()),
+        eval(Vec::new(), ProofExpr::Var(3), empty_state(), Vec::new()),
+        let_drop,
+        prefixed_stuck,
+    ];
+    for config in fixtures {
+        for fuel in 0..=8 {
+            assert_eq!(
+                run_f(fuel, config.clone()),
+                oracle_run_f(fuel, config.clone()),
+                "config={config:?}, fuel={fuel}"
+            );
+        }
+    }
+}
+
+#[test]
 fn legacy_run_keeps_exact_success_and_error_mapping() {
     assert_eq!(PROOF_CORE_RUN_FUEL, 1024);
     let success = run(unit_initial()).expect("unit must succeed");
