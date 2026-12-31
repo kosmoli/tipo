@@ -97,7 +97,7 @@ executability or progress, termination, liveness, cleanup or resource safety,
 event accounting, reverse reflection from static typing, structural
 run-to-derivation correspondence, Rust/frontend failure correspondence, Rust mirror correctness, Typed Core/source translation, canonical
 proof emission, certificates, closures, globals, modules, recursion,
-higher-order functions, borrows/Ref, effects, and negative integers.
+higher-order functions, borrows/Ref, effects, and signed integer arithmetic/frontend `i64` correspondence.
 
 M2.37 adds `FConfigCleanupReady` and proves full forward preservation for ready
 steps and ready runs; see `specs/function-cleanup-readiness.md`. Readiness for

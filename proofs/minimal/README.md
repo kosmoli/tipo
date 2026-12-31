@@ -236,5 +236,5 @@ ANTT_BIN=/path/to/antt ANTT_SOURCE=/path/to/rattle \
 Verified result:
 
 ```text
-Lib.antt: 2410 declaration(s) admitted, 0 rejected, 0 with holes
+Lib.antt: 2491 declaration(s) admitted, 0 rejected, 0 with holes
 ```

@@ -76,7 +76,7 @@ resource safety, structural run-to-derivation correspondence, unrestricted raw
 computed-step soundness and Rust/frontend failure correspondence, Rust mirror correctness, Typed
 Core/source translation, canonical proof emission, certificates, closures,
 globals, modules, recursion, higher-order functions, borrows/Ref, effects, and
-negative integers.
+signed integer arithmetic/frontend `i64` correspondence.
 
 M2.37 proves full forward preservation under explicit cleanup readiness; see
 `specs/function-cleanup-readiness.md`.

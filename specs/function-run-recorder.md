@@ -142,7 +142,7 @@ Deferred: typing/safety/liveness conclusions from `fr-done`, error semantics
 from payload-free `fr-stuck` beyond M2.40's separate `FStepFails`, unbounded
 termination, a universal 1024-step success bound, Rust/frontend correspondence,
 static executability, accounting, closures, globals, modules, recursion,
-higher-order functions, borrows/effects, and negative integers.
+higher-order functions, borrows/effects, and signed integer arithmetic/frontend `i64` correspondence.
 
 M2.42 subsequently proves typed done-run `FEval` adequacy; see
 `specs/function-run-adequacy.md`. M2.43 adds a tested Rust recorder mirror; see

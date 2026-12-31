@@ -116,7 +116,7 @@ characterization, and computed-run `FEval` adequacy.
 Deferred: Rust/frontend failure correspondence, raw progress, termination, static
 executability/progress, reverse reflection, resource safety/accounting, Rust
 interpreter correspondence, closures, globals, modules, recursion,
-higher-order functions, borrows/Ref, effects, and negative integers.
+higher-order functions, borrows/Ref, effects, and signed integer arithmetic/frontend `i64` correspondence.
 
 M2.39 repairs the raw interpreter and proves unrestricted successful
 computed-step/run reflection; see `specs/function-raw-step-soundness.md`.

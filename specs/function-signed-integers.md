@@ -66,8 +66,9 @@ Negative literals:
 - Equality soundness/reflexivity and cross-sign false controls.
 - Recorder fuel 0/1/2, exact endpoint/events/count, stuck prefix, and typed
   done-run adequacy.
-- Abstract `i64::MAX`/`i64::MIN` shape probes without claiming parser or
-  overflow correctness.
+- Large positive/negative Nat probes at 699999. Exact `i64::MAX`/`MIN` shapes
+  are not instantiated because AnTT's local unary `Nat` literal cap is 700000;
+  this does not claim parser range or overflow correctness.
 
 ## Count and digest impact
 

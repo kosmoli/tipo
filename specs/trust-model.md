@@ -1,6 +1,6 @@
-# M2.44 trust model
+# M2.45 trust model
 
-Trusted in M2.44:
+Trusted in M2.45:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -148,7 +148,9 @@ M2.40 proves structured raw stuck reflection; M2.41 proves the abstract
 fuel-indexed run recorder; M2.42 proves typed done-run `FEval` adequacy. M2.43
 adds a tested Rust recorder mirror; direct Rust correctness remains unproved.
 M2.44 adds a tested structured failure classifier for the current Rust fragment;
-legacy diagnostics remain authoritative. The Rust `proof_core` mirror is
+legacy diagnostics remain authoritative. M2.45 adds canonical signed integer
+literals to abstract `F*`; arithmetic and frontend `i64` correspondence remain
+unproved. The Rust `proof_core` mirror is
 tested against an independent oracle, not directly verified. The M2.13
 derivation,
 contract, erasure, structural program receipt-binding,
