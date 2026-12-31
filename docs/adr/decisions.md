@@ -159,3 +159,4 @@ This file summarizes the ADRs frozen before M0 implementation.
 | ADR-153 | M2.41 keeps `FRunResult` payload-free and uses a linked `FRunRecord`; done/stuck require strict `Below`, while limit uses exact count equality and has no terminal premise. |
 | ADR-154 | The run recorder is an abstract `F*` contract: it proves totality and exact done/stuck/limit reflection but does not prove Rust/frontend correspondence, unbounded termination, or a universal 1024-step success bound. |
 | ADR-155 | M2.42 keeps the endpoint equality explicit and composes recorded `FSteps` with `fConfigExecStepsEval`; it proves typed done-run adequacy without claiming unrestricted reverse reflection or structural run-to-derivation correspondence. |
+| ADR-156 | M2.43 keeps the Rust recorder payload-free and routes legacy `run` through the same detailed loop; the mirror is tested against an independent oracle and absolute boundary fixtures, while direct Rust/AnTT correctness remains deferred. |

@@ -145,4 +145,6 @@ static executability, accounting, closures, globals, modules, recursion,
 higher-order functions, borrows/effects, and negative integers.
 
 M2.42 subsequently proves typed done-run `FEval` adequacy; see
-`specs/function-run-adequacy.md`.
+`specs/function-run-adequacy.md`. M2.43 adds a tested Rust recorder mirror; see
+`specs/rust-function-run-recorder.md`. Direct Rust/AnTT correctness remains
+deferred.
