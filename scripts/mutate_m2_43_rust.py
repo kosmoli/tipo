@@ -53,22 +53,43 @@ MUTATIONS = [
     (
         "stuck_as_limit",
         PROOF_CORE,
-        "                return RecordedRunExit::Stuck { error, record };",
-        "                return RecordedRunExit::Limit(record);",
+        """                let failure = classify_step_failure(&config, &error);
+                return RecordedRunExit::Stuck {
+                    failure,
+                    error,
+                    record,
+                };""",
+        """                let failure = classify_step_failure(&config, &error);
+                let _ = failure;
+                return RecordedRunExit::Limit(record);""",
         "immediate_stuck_preserves_the_empty_successful_prefix",
     ),
     (
         "stuck_as_done",
         PROOF_CORE,
-        "                return RecordedRunExit::Stuck { error, record };",
-        "                return RecordedRunExit::Done(record);",
+        """                let failure = classify_step_failure(&config, &error);
+                return RecordedRunExit::Stuck {
+                    failure,
+                    error,
+                    record,
+                };""",
+        """                let failure = classify_step_failure(&config, &error);
+                let _ = failure;
+                return RecordedRunExit::Done(record);""",
         "immediate_stuck_preserves_the_empty_successful_prefix",
     ),
     (
         "drop_prefix_on_stuck",
         PROOF_CORE,
-        "                return RecordedRunExit::Stuck { error, record };",
-        """                return RecordedRunExit::Stuck {
+        """                let failure = classify_step_failure(&config, &error);
+                return RecordedRunExit::Stuck {
+                    failure,
+                    error,
+                    record,
+                };""",
+        """                let failure = classify_step_failure(&config, &error);
+                return RecordedRunExit::Stuck {
+                    failure,
                     error,
                     record: ProofRunRecord {
                         steps: vec![config.clone()],
