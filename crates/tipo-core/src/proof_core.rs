@@ -383,7 +383,7 @@ pub enum ProofStepFails {
 pub enum ProofStepResult {
     Step {
         events: Vec<TraceEvent>,
-        next: ProofConfig,
+        next: Box<ProofConfig>,
     },
     Stuck,
 }
@@ -1494,11 +1494,16 @@ fn classify_step_failure(config: &ProofConfig, error: &ProofStepError) -> ProofS
             },
             _ => ProofStepFailure::Legacy(error.clone()),
         },
-        (ProofConfig::Eval { ctx, expr, .. }, ProofStepError::ExpectedMove(_)) => match expr {
-            ProofExpr::Var(index) => var_slot_failure(ctx, *index)
-                .unwrap_or_else(|| ProofStepFailure::Legacy(error.clone())),
-            _ => ProofStepFailure::Legacy(error.clone()),
-        },
+        (
+            ProofConfig::Eval {
+                ctx,
+                expr: ProofExpr::Var(index),
+                ..
+            },
+            ProofStepError::ExpectedMove(_),
+        ) => {
+            var_slot_failure(ctx, *index).unwrap_or_else(|| ProofStepFailure::Legacy(error.clone()))
+        }
         (
             ProofConfig::Eval {
                 expr: ProofExpr::NewHandle,
@@ -1623,7 +1628,10 @@ fn classify_step_failure(config: &ProofConfig, error: &ProofStepError) -> ProofS
 
 pub fn step_f(config: &ProofConfig) -> ProofStepResult {
     match step(config) {
-        Ok((events, next)) => ProofStepResult::Step { events, next },
+        Ok((events, next)) => ProofStepResult::Step {
+            events,
+            next: Box::new(next),
+        },
         Err(_) => ProofStepResult::Stuck,
     }
 }

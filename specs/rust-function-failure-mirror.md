@@ -26,7 +26,7 @@ represented explicitly rather than collapsed into a fake `F*` variant.
 
 ```rust
 pub enum ProofStepResult {
-    Step { events: Vec<TraceEvent>, next: ProofConfig },
+    Step { events: Vec<TraceEvent>, next: Box<ProofConfig> },
     Stuck,
 }
 
