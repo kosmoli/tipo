@@ -26302,3 +26302,250 @@ m246AddCount :
   Id Nat (fRunCount m246AddRecord) 5
 unfolding fRunCount
 m246AddCount = Prim.refl
+
+m246AddCommReverse :
+  Id FInt (fIntAdd (fi-negsuc zero) (fi-pos 3))
+    (fIntAdd (fi-pos 3) (fi-negsuc zero))
+unfolding fIntAdd fIntAddPosNeg
+m246AddCommReverse = Prim.refl
+
+m246AddLargePos :
+  Id FInt (fIntAdd (fi-pos 699998) (fi-pos 1)) (fi-pos 699999)
+unfolding fIntAdd fNatAdd
+m246AddLargePos = Prim.refl
+
+m246AddLargeNeg :
+  Id FInt (fIntAdd (fi-negsuc 699998) (fi-pos 1)) (fi-negsuc 699997)
+unfolding fIntAdd fIntAddPosNeg
+m246AddLargeNeg = Prim.refl
+
+m246AddWrongLeftInfer :
+  Id (TOption FType) (fInfer nil (f-add f-unit m246Right)) to-none
+unfolding fInfer tOptionBind tBBoolElim fTypeEqB
+m246AddWrongLeftInfer = Prim.refl
+
+m246AddWrongRightInfer :
+  Id (TOption FType) (fInfer nil (f-add m246Left f-unit)) to-none
+unfolding fInfer tOptionBind tBBoolElim fTypeEqB
+m246AddWrongRightInfer = Prim.refl
+
+m246AddWrongLeftRejected : FHasType nil (f-add f-unit m246Right) ft-int → ⊥
+m246AddWrongLeftRejected typed = fInferNoneRejects typed m246AddWrongLeftInfer
+
+m246AddWrongRightRejected : FHasType nil (f-add m246Left f-unit) ft-int → ⊥
+m246AddWrongRightRejected typed = fInferNoneRejects typed m246AddWrongRightInfer
+
+m246AddEqFalseLeft :
+  Id BBool (fExprEqB (f-add f-unit m246Right) m246AddExpr) b-false
+unfolding fExprEqB tAndB
+m246AddEqFalseLeft = Prim.refl
+
+m246AddEqFalseRight :
+  Id BBool (fExprEqB (f-add m246Left f-unit) m246AddExpr) b-false
+unfolding fExprEqB tAndB fIntEqB tNatEqB
+m246AddEqFalseRight = Prim.refl
+
+abbrev m246LetAddExpr : FExpr
+m246LetAddExpr = f-let ft-int m246AddExpr (f-var zero)
+
+m246LetAddTyped : FHasType nil m246LetAddExpr ft-int
+unfolding fBaseBinding fBindingType
+m246LetAddTyped =
+  fth-let m246AddTyped f-let-binding-int (fth-var t-at-zero f-readable-int)
+
+m246LetAddEval :
+  FEval nil nil m246LetAddExpr bInitial nil nil (fv-int (fi-pos (suc zero))) bInitial
+unfolding fBaseBinding append
+m246LetAddEval =
+  fe-let {out = ft-int}
+    m246AddEval
+    f-let-binding-int
+    fvs-int
+    (fe-var-copy f-at-zero fsv-int fcopy-int)
+    flc-int
+
+abbrev m246IdentityAddExpr : FExpr
+m246IdentityAddExpr = f-apply m228Identity m246AddExpr
+
+m246IdentityAddTyped : FHasType nil m246IdentityAddExpr ft-int
+unfolding fBaseBinding
+m246IdentityAddTyped =
+  fth-apply
+    (fth-lambda fb-int fb-int m228IdentityBodyTyped)
+    m246AddTyped
+    f-argument-int
+
+m246IdentityAddEval :
+  FEval nil nil m246IdentityAddExpr bInitial nil nil (fv-int (fi-pos (suc zero))) bInitial
+unfolding fBaseBinding append
+m246IdentityAddEval =
+  fe-apply
+    fb-int
+    (fe-lambda)
+    m246AddEval
+    m228IdentityBodyTyped
+    Prim.refl
+    (fth-lambda fb-int fb-int m228IdentityBodyTyped)
+    fvht-int
+    f-let-binding-int
+    fvs-int
+    (fe-var-copy f-at-zero fsv-int fcopy-int)
+    flc-int
+
+abbrev m246BranchAddExpr : FExpr
+m246BranchAddExpr =
+  f-if (f-bool b-true) m246AddExpr (f-int (fi-pos zero))
+
+m246BranchAddTyped : FHasType nil m246BranchAddExpr ft-int
+m246BranchAddTyped = fth-if (fth-bool) m246AddTyped fth-int
+
+m246BranchAddEval :
+  FEval nil nil m246BranchAddExpr bInitial nil nil (fv-int (fi-pos (suc zero))) bInitial
+unfolding append
+m246BranchAddEval = fe-if-true (fe-bool) m246AddEval
+
+m246BranchAddExec :
+  FExecHasType nil nil m246BranchAddExpr bInitial nil nil
+    (fv-int (fi-pos (suc zero))) bInitial ft-int
+unfolding append
+m246BranchAddExec = fex-if-true (fex-bool) fth-int m246AddExec
+
+abbrev m246BadLeftBoolConfig : FConfig
+m246BadLeftBoolConfig =
+  fc-done nil nil (fv-bool b-true) bInitial (cons (fk-add-left m246Right) nil)
+
+m246BadLeftBoolFails : FStepFails m246BadLeftBoolConfig
+m246BadLeftBoolFails =
+  ff-failure (ffail-add-left-non-int ff-non-int-bool)
+
+m246BadLeftBoolStuck :
+  Id FStepResult (fStepF m246BadLeftBoolConfig) fs-stuck
+m246BadLeftBoolStuck = fStepFStuckComplete m246BadLeftBoolFails
+
+abbrev m246BadRightHandleConfig : FConfig
+m246BadRightHandleConfig =
+  fc-done nil nil (fv-handle zero) bInitial
+    (cons (fk-add-right (fi-pos 2)) nil)
+
+m246BadRightHandleFails : FStepFails m246BadRightHandleConfig
+m246BadRightHandleFails =
+  ff-failure (ffail-add-right-non-int ff-non-int-handle)
+
+m246BadRightHandleStuck :
+  Id FStepResult (fStepF m246BadRightHandleConfig) fs-stuck
+m246BadRightHandleStuck = fStepFStuckComplete m246BadRightHandleFails
+
+m246AddHasType : FConfigHasType m246AddInitial ft-int
+m246AddHasType = fch-eval-nil m246AddTyped fcm-nil
+
+m246AddConfigExec : FConfigExec m246AddInitial ft-int
+m246AddConfigExec = fExecHasTypeConfigExec m246AddExec m230InitialContext
+
+m246AddReady : FConfigCleanupReady m246AddInitial ft-int
+m246AddReady = fConfigExecCleanupReady m246AddConfigExec
+
+m246AddStaticEntry : FConfigHasType m246AddLeft ft-int
+unfolding fStepCleanupB
+m246AddStaticEntry =
+  fStepPreservesConfigHasType f-step-add m246AddHasType
+    (record { not-cleanup = Prim.refl })
+
+m246AddLeftDoneHasType : FConfigHasType m246AddLeftDone ft-int
+m246AddLeftDoneHasType =
+  fch-done (fcs-add-left fcm-nil fvht-int fth-int fcts-nil)
+
+m246AddStaticLeft : FConfigHasType m246AddRight ft-int
+unfolding fStepCleanupB
+m246AddStaticLeft =
+  fStepPreservesConfigHasType f-step-add-left m246AddLeftDoneHasType
+    (record { not-cleanup = Prim.refl })
+
+m246AddRightDoneHasType : FConfigHasType m246AddRightDone ft-int
+m246AddRightDoneHasType = fch-done (fcs-add-right fcm-nil fvht-int fcts-nil)
+
+m246AddStaticRight : FConfigHasType m246AddFinal ft-int
+unfolding fStepCleanupB fIntAdd fIntAddPosNeg
+m246AddStaticRight =
+  fStepPreservesConfigHasType f-step-add-right m246AddRightDoneHasType
+    (record { not-cleanup = Prim.refl })
+
+m246AddExecEntry : FConfigExec m246AddLeft ft-int
+m246AddExecEntry = fStepPreservesConfigExec m246AddConfigExec f-step-add
+
+m246AddExecLeftDone : FConfigExec m246AddLeftDone ft-int
+m246AddExecLeftDone = fStepPreservesConfigExec m246AddExecEntry f-step-int
+
+m246AddExecLeft : FConfigExec m246AddRight ft-int
+m246AddExecLeft = fStepPreservesConfigExec m246AddExecLeftDone f-step-add-left
+
+m246AddExecRightDone : FConfigExec m246AddRightDone ft-int
+m246AddExecRightDone = fStepPreservesConfigExec m246AddExecLeft f-step-int
+
+m246AddExecRight : FConfigExec m246AddFinal ft-int
+unfolding fIntAdd fIntAddPosNeg
+m246AddExecRight = fStepPreservesConfigExec m246AddExecRightDone f-step-add-right
+
+m246AddProgress : FProgress m246AddInitial
+m246AddProgress = fConfigExecProgress m246AddConfigExec
+
+m246AddCurrent :
+  Id FConfig (fRunCurrent m246AddRecord) m246AddFinal
+unfolding fRunCurrent
+m246AddCurrent = Prim.refl
+
+m246AddDoneEval :
+  FEval nil nil m246AddExpr bInitial (fRunEvents m246AddRecord) nil
+    (fv-int (fi-pos (suc zero))) bInitial
+m246AddDoneEval =
+  fConfigExecRunFDoneEval m246AddConfigExec m246AddSixDone m246AddCurrent
+
+abbrev m246EffectfulBody : FExpr
+m246EffectfulBody = f-add (f-int (fi-pos 1)) (f-int (fi-pos 2))
+
+abbrev m246EffectfulLeftExpr : FExpr
+m246EffectfulLeftExpr =
+  f-apply (f-lambda ft-handle ft-int m246EffectfulBody) f-new
+
+m246EffectfulBodyTyped :
+  FHasType (cons fbind-owned nil) m246EffectfulBody ft-int
+m246EffectfulBodyTyped = fth-add fth-int fth-int
+
+m246EffectfulBodyEval :
+  FEval (cons fbind-owned nil) (cons (fs-owned zero) nil) m246EffectfulBody btState1
+    nil (cons (fs-owned zero) nil) (fv-int (fi-pos 3)) btState1
+unfolding append fIntAdd fNatAdd
+m246EffectfulBodyEval = fe-add (fe-int) (fe-int)
+
+m246EffectfulLeftEval :
+  FEval nil nil m246EffectfulLeftExpr bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
+    nil (fv-int (fi-pos 3)) btState2
+unfolding fBaseBinding fSetAt append fIntAdd fNatAdd
+m246EffectfulLeftEval =
+  fe-apply
+    fb-handle
+    (fe-lambda)
+    (fe-new notMemZeroNil notMemZeroNil)
+    m246EffectfulBodyTyped
+    Prim.refl
+    (fth-lambda fb-handle fb-int m246EffectfulBodyTyped)
+    fvht-handle
+    f-let-binding-handle
+    fvs-handle
+    m246EffectfulBodyEval
+    (flc-drop
+      (f-different-int {value = fi-pos 3})
+      (mem-head, notMemZeroNil)
+      no-active-loan-nil)
+
+abbrev m246EffectfulAddExpr : FExpr
+m246EffectfulAddExpr = f-add m246EffectfulLeftExpr (f-int (fi-pos 4))
+
+m246EffectfulAddEval :
+  FEval nil nil m246EffectfulAddExpr bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
+    nil (fv-int (fi-pos 7)) btState2
+unfolding append fIntAdd fNatAdd
+m246EffectfulAddEval = fe-add m246EffectfulLeftEval (fe-int)
