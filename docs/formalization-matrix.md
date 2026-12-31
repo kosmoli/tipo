@@ -1,4 +1,4 @@
-# M2.43 formalization matrix
+# M2.44 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -55,6 +55,7 @@
 | First-order function fuel-indexed run recorder | Proved (abstract recorder) | `FRunRecord`, payload-free `FRunResult`, total `fRunF`, `FRunFRel`, `fRunFSound`, done/stuck/limit completeness, recorded `FSteps`, stuck `FStepFails`, exact limit count, and 1023/1024 boundary probes; Rust run-recorder correspondence deferred |
 | First-order function run-recorder adequacy | Proved (typed done runs) | `fStepsEndRespect`, `fConfigExecRunFDoneEval`, and `fConfigExecRunFDoneRelEval` preserve recorded events and endpoint context/value/state under initial `FConfigExec`; unrestricted `fr-done → FEval`, stuck/limit adequacy, structural derivation correspondence, and Rust/frontend correspondence deferred |
 | Rust function run recorder | Tested (mirror) | `ProofRunRecord`, payload-free `ProofRunResult`, `run_f`, shared legacy `run` loop, independent oracle, serde controls, 1023/1024 boundaries, and 17 Rust mutations; direct Rust/AnTT correctness remains deferred |
+| Rust structured failure classifier | Tested (partial mirror) | `ProofStepResult`, `ProofStepFails`, `ProofStepFailure`, `step_f`/`step_fails`, exact guard precedence and payloads, terminal separation, legacy diagnostic parity, and 15 Rust mutations; exhaustive 26-constructor correspondence and direct Rust/AnTT correctness remain deferred |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract/effect checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |

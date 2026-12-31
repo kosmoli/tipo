@@ -109,4 +109,7 @@ progress, reverse reflection, resource accounting, closures, globals, modules,
 recursion, higher-order functions, borrows/Ref, effects, and negative integers.
 
 M2.41 subsequently proves the abstract fuel-indexed run recorder; see
-`specs/function-run-recorder.md`.
+`specs/function-run-recorder.md`. M2.43 adds the tested Rust recorder mirror;
+M2.44 adds the tested partial structured failure mirror described in
+`specs/rust-function-failure-mirror.md`. Direct Rust/AnTT correctness remains
+deferred.

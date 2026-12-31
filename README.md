@@ -1,6 +1,6 @@
 # tipo
 
-M2.43 prototype for the tipo language: a minimal Scheme reader, Typed Core,
+M2.44 prototype for the tipo language: a minimal Scheme reader, Typed Core,
 explicit Ownership IR, cleanup coverage, untrusted certificate generation,
 independent derivation checking, closed-expression contracts, finite quantified
 function contracts, total ordered module contracts and module certificates,
@@ -39,7 +39,9 @@ adds structured raw stuck reflection. M2.41 adds a total fuel-indexed run
 recorder with exact done/stuck/limit reflection and linked event records.
 M2.42 proves done-run `FEval` adequacy under initial execution-aware typing.
 M2.43 adds the tested Rust `proof_core` run-recorder mirror with payload-free
-done/stuck/limit outcomes and exact boundary coverage.
+done/stuck/limit outcomes and exact boundary coverage. M2.44 adds a tested
+structured failure classifier while preserving legacy `ProofStepError`
+diagnostics byte-for-byte.
 
 See `specs/`, `docs/adr/decisions.md`, and `docs/toolchain.md` for the frozen
 contract and reproducible verification setup.
@@ -47,5 +49,5 @@ contract and reproducible verification setup.
 Run the full verification with:
 
 ```sh
-ANTT_BIN=/path/to/antt ./scripts/verify_m2_43.sh
+ANTT_BIN=/path/to/antt ./scripts/verify_m2_44.sh
 ```
