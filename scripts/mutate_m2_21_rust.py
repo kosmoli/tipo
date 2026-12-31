@@ -61,12 +61,18 @@ MUTATIONS = [
         "old": """        let (events, next) = match step(&config) {
             Ok(step) => step,
             Err(error) => {
-                return RecordedRunExit::Stuck { error, record };
+                let failure = classify_step_failure(&config, &error);
+                return RecordedRunExit::Stuck {
+                    failure,
+                    error,
+                    record,
+                };
             }
         };""",
         "new": """        let (events, next) = match step(&config) {
             Ok(step) => step,
             Err(error) => {
+                let _ = classify_step_failure(&config, &error);
                 return RecordedRunExit::Limit(record);
             }
         };""",
