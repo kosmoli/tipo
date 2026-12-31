@@ -138,7 +138,7 @@ MUTATIONS = [
     (
         "step_f_stuck_as_step",
         "        Err(_) => ProofStepResult::Stuck,",
-        "        Err(_) => ProofStepResult::Step { events: Vec::new(), next: config.clone() },",
+        "        Err(_) => ProofStepResult::Step { events: Vec::new(), next: Box::new(config.clone()) },",
         "unbound_variable_preserves_the_requested_index",
     ),
     (
