@@ -79,7 +79,7 @@ MUTATIONS = [
         """m242UnitCurrent :
   Id FConfig (fRunCurrent m241UnitRecord) m241UnitFinal""",
         """m242UnitCurrent :
-  Id FConfig (fRunCurrent m241UnitRecord) (fc-done nil nil (fv-int 42) bInitial nil)""",
+  Id FConfig (fRunCurrent m241UnitRecord) (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil)""",
         "m242UnitCurrent",
     ),
     (
@@ -98,7 +98,7 @@ MUTATIONS = [
     (
         "ill_typed_done_record_break",
         "m242IllTypedBody7 = fc-done nil nil fv-unit bInitial nil",
-        "m242IllTypedBody7 = fc-done nil nil (fv-int 42) bInitial nil",
+        "m242IllTypedBody7 = fc-done nil nil (fv-int (fi-pos 42)) bInitial nil",
         "m242IllTypedBodyDone",
     ),
     (

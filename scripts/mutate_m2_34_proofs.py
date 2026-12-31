@@ -82,11 +82,11 @@ MUTATIONS = [
     (
         "if_false_value",
         """m234IfFalseReverse :
-  FEval nil nil (f-if (f-bool b-false) (f-int 1) (f-int 2)) bInitial
-    nil nil (fv-int 2) bInitial""",
+  FEval nil nil (f-if (f-bool b-false) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial
+    nil nil (fv-int (fi-pos 2)) bInitial""",
         """m234IfFalseReverse :
-  FEval nil nil (f-if (f-bool b-false) (f-int 1) (f-int 2)) bInitial
-    nil nil (fv-int 1) bInitial""",
+  FEval nil nil (f-if (f-bool b-false) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial
+    nil nil (fv-int (fi-pos 1)) bInitial""",
         "m234IfFalseReverse",
     ),
     (
