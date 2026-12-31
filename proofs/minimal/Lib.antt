@@ -13676,6 +13676,25 @@ data FInt : Type 0 where
   fi-pos : Nat → FInt
   fi-negsuc : Nat → FInt
 
+fNatAdd : Nat → Nat → Nat
+fNatAdd zero second = second
+fNatAdd (suc first) second = suc (fNatAdd first second)
+
+fIntAddPosNeg : Nat → Nat → FInt
+fIntAddPosNeg zero negativePayload = fi-negsuc negativePayload
+fIntAddPosNeg (suc positive) zero = fi-pos positive
+fIntAddPosNeg (suc positive) (suc negativePayload) =
+  fIntAddPosNeg positive negativePayload
+
+fIntAdd : FInt → FInt → FInt
+fIntAdd (fi-pos first) (fi-pos second) = fi-pos (fNatAdd first second)
+fIntAdd (fi-pos positive) (fi-negsuc negativePayload) =
+  fIntAddPosNeg positive negativePayload
+fIntAdd (fi-negsuc negativePayload) (fi-pos positive) =
+  fIntAddPosNeg positive negativePayload
+fIntAdd (fi-negsuc first) (fi-negsuc second) =
+  fi-negsuc (suc (fNatAdd first second))
+
 data FExpr : Type 0 where
   f-unit : FExpr
   f-bool : BBool → FExpr
@@ -13688,6 +13707,7 @@ data FExpr : Type 0 where
   f-delete : Nat → FExpr
   f-lambda : FType → FType → FExpr → FExpr
   f-apply : FExpr → FExpr → FExpr
+  f-add : FExpr → FExpr → FExpr
 
 data FValue : Type 0 where
   fv-unit : FValue
@@ -13853,6 +13873,9 @@ data FHasType : List FBinding → FExpr → FType → Type 0 where
     {func argument : FExpr} →
     FHasType ctx func (ft-arrow arg res) → FHasType ctx argument arg →
     FArgumentUse arg argument → FHasType ctx (f-apply func argument) res
+  fth-add : {ctx : List FBinding} {left right : FExpr} →
+    FHasType ctx left ft-int → FHasType ctx right ft-int →
+    FHasType ctx (f-add left right) ft-int
 
 data FValueHasType : FValue → FType → Type 0 where
   fvht-unit : FValueHasType fv-unit ft-unit
@@ -13993,6 +14016,13 @@ fInfer ctx (f-apply func argument) =
     (λ funcType. tOptionBind (fInfer ctx argument)
       (λ found. tBBoolElim (fApplyArgumentUseB funcType argument)
         (fApplyResult funcType found) to-none))
+fInfer ctx (f-add left right) =
+  tOptionBind (fInfer ctx left)
+    (λ leftType. tBBoolElim (fTypeEqB leftType ft-int)
+      (tOptionBind (fInfer ctx right)
+        (λ rightType. tBBoolElim (fTypeEqB rightType ft-int)
+          (to-some ft-int) to-none))
+      to-none)
 
 fSetAt : (A : Type 0) → Nat → A → List A → List A
 fSetAt A zero value (cons _ rest) = cons value rest
@@ -14138,6 +14168,13 @@ data FEval :
     FEval bindings ctx (f-apply func argument) state
       (append BEvent first (append BEvent second (append BEvent third cleanup)))
       ctx2 result final
+  fe-add : {bindings : List FBinding} {ctx ctx1 ctx2 : List FSlot}
+    {left right : FExpr} {state mid final : BState}
+    {first second : List BEvent} {x y : FInt} →
+    FEval bindings ctx left state first ctx1 (fv-int x) mid →
+    FEval bindings ctx1 right mid second ctx2 (fv-int y) final →
+    FEval bindings ctx (f-add left right) state
+      (append BEvent first second) ctx2 (fv-int (fIntAdd x y)) final
 
 data FCtxMatches : List FBinding → List FSlot → Type 0 where
   fcm-nil : FCtxMatches nil nil
@@ -14456,6 +14493,8 @@ fEvalPreservesMatches matches
   (fe-apply baseArg funcEval argumentEval bodyTyped resultEq evalFuncTyped argumentType
     letBinding valueSlot bodyEval clean) =
   fEvalPreservesMatches (fEvalPreservesMatches matches funcEval) argumentEval
+fEvalPreservesMatches matches (fe-add leftEval rightEval) =
+  fEvalPreservesMatches (fEvalPreservesMatches matches leftEval) rightEval
 
 fAtBindings :
   {index : Nat} {ctx : List FSlot} {slot : FSlot} →
@@ -14519,6 +14558,51 @@ fIdCong :
   Id A first second → Id B (f first) (f second)
 fIdCong Prim.refl = Prim.refl
 
+fNatAddZeroRight : (value : Nat) → Id Nat (fNatAdd value zero) value
+unfolding fNatAdd
+fNatAddZeroRight zero = Prim.refl
+fNatAddZeroRight (suc value) = fIdCong {f = suc} (fNatAddZeroRight value)
+
+fNatAddSucRight :
+  (first second : Nat) → Id Nat (fNatAdd first (suc second)) (suc (fNatAdd first second))
+unfolding fNatAdd
+fNatAddSucRight zero second = Prim.refl
+fNatAddSucRight (suc first) second =
+  fIdCong {f = suc} (fNatAddSucRight first second)
+
+fNatAddComm :
+  {first second : Nat} → Id Nat (fNatAdd first second) (fNatAdd second first)
+unfolding fNatAdd
+fNatAddComm {first = zero} {second = second} = idSym (fNatAddZeroRight second)
+fNatAddComm {first = suc first} {second = second} =
+  idTrans
+    (fIdCong {f = suc} (fNatAddComm {first = first} {second = second}))
+    (idSym (fNatAddSucRight second first))
+
+fIntAddZeroLeft : {value : FInt} → Id FInt (fIntAdd (fi-pos zero) value) value
+unfolding fIntAdd fIntAddPosNeg fNatAdd
+fIntAddZeroLeft {value = fi-pos value} = Prim.refl
+fIntAddZeroLeft {value = fi-negsuc value} = Prim.refl
+
+fIntAddZeroRight : {value : FInt} → Id FInt (fIntAdd value (fi-pos zero)) value
+unfolding fIntAdd fIntAddPosNeg
+fIntAddZeroRight {value = fi-pos value} =
+  fIdCong {f = fi-pos} (fNatAddZeroRight value)
+fIntAddZeroRight {value = fi-negsuc value} = Prim.refl
+
+fIntAddComm :
+  {first second : FInt} → Id FInt (fIntAdd first second) (fIntAdd second first)
+unfolding fIntAdd
+fIntAddComm {first = fi-pos first} {second = fi-pos second} =
+  fIdCong {f = fi-pos} (fNatAddComm {first = first} {second = second})
+fIntAddComm {first = fi-pos positive} {second = fi-negsuc negativePayload} =
+  Prim.refl
+fIntAddComm {first = fi-negsuc negativePayload} {second = fi-pos positive} =
+  Prim.refl
+fIntAddComm {first = fi-negsuc first} {second = fi-negsuc second} =
+  fIdCong {f = λ value. fi-negsuc (suc value)}
+    (fNatAddComm {first = first} {second = second})
+
 fIdCong2 :
   {A B C : Type 0} {f : A → B → C} {first1 second1 : A}
   {first2 second2 : B} →
@@ -14577,6 +14661,7 @@ fHasTypeUnique (fth-lambda baseArg1 baseRes1 body1)
   (fth-lambda baseArg2 baseRes2 body2) = Prim.refl
 fHasTypeUnique (fth-apply func1 arg1 use1) (fth-apply func2 arg2 use2) =
   (fArrowInj (fHasTypeUnique func1 func2)).1
+fHasTypeUnique (fth-add left1 right1) (fth-add left2 right2) = Prim.refl
 
 fEvalTypeSound :
   {bindings : List FBinding} {ctx : List FSlot} {expr : FExpr} {ty : FType}
@@ -14635,6 +14720,8 @@ fEvalTypeSound {ty = res} (fth-apply funcTyped argumentTyped argumentUse) matche
     (fIdCong2 {f = cons} bindingEq Prim.refl) consMatches in
   fHasTypeValueRespect bodyResultEq
     (fEvalTypeSound bodyTyped bodyMatches bodyEval)
+fEvalTypeSound (fth-add leftTyped rightTyped) matches (fe-add leftEval rightEval) =
+  fvht-int
 
 fNoOwnedTail :
   {id : Nat} {slot : FSlot} {ctx : List FSlot} →
@@ -15156,6 +15243,8 @@ fEvalActive (fe-apply baseArg funcEval argumentEval bodyTyped resultEq
   evalFuncTyped argumentType letBinding valueSlot bodyEval clean) =
   idTrans (idTrans (idTrans (fEvalActive funcEval) (fEvalActive argumentEval))
     (fEvalActive bodyEval)) (fLetCleanActive clean)
+fEvalActive (fe-add leftEval rightEval) =
+  idTrans (fEvalActive leftEval) (fEvalActive rightEval)
 
 fEvalNoLoans :
   {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
@@ -15670,6 +15759,13 @@ data FExecHasType :
       (append BEvent first
         (append BEvent second (append BEvent third (fExecCleanEvents clean))))
       ctx2 result (fExecCleanFinal clean bodyState) res
+  fex-add : {bindings : List FBinding} {ctx ctx1 ctx2 : List FSlot}
+    {left right : FExpr} {state mid final : BState}
+    {first second : List BEvent} {x y : FInt} →
+    FExecHasType bindings ctx left state first ctx1 (fv-int x) mid ft-int →
+    FExecHasType bindings ctx1 right mid second ctx2 (fv-int y) final ft-int →
+    FExecHasType bindings ctx (f-add left right) state
+      (append BEvent first second) ctx2 (fv-int (fIntAdd x y)) final ft-int
 
 fExecHasTypeHasType :
   {bindings : List FBinding} {ctx : List FSlot} {expr : FExpr}
@@ -15701,6 +15797,8 @@ fExecHasTypeHasType (fex-apply baseArg funcTyped argumentTyped argumentUse bodyT
   letBinding valueSlot bodyExec clean) =
   fth-apply (fExecHasTypeHasType funcTyped) (fExecHasTypeHasType argumentTyped)
     argumentUse
+fExecHasTypeHasType (fex-add leftTyped rightTyped) =
+  fth-add (fExecHasTypeHasType leftTyped) (fExecHasTypeHasType rightTyped)
 
 fExecHasTypeValueTyped :
   {bindings : List FBinding} {ctx : List FSlot} {expr : FExpr}
@@ -15725,6 +15823,7 @@ fExecHasTypeValueTyped (fex-move atBinding atSlot live) = fvht-handle
 fExecHasTypeValueTyped (fex-delete atBinding atSlot live noLoan) = fvht-unit
 fExecHasTypeValueTyped (fex-lambda baseArg baseRes bodyTyped) =
   fvht-function baseArg baseRes bodyTyped
+fExecHasTypeValueTyped (fex-add leftTyped rightTyped) = fvht-int
 fExecHasTypeValueTyped (fex-apply baseArg funcTyped argumentTyped argumentUse bodyTyped
   letBinding valueSlot bodyExec clean) =
   fExecHasTypeValueTyped bodyExec
@@ -15920,6 +16019,25 @@ fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
     unalias = elseSafe.unalias;
     outerUnalias = elseSafe.outerUnalias;
     noLoans = elseSafe.noLoans;
+  }
+fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
+  (fe-add leftEval rightEval) =
+  let leftSafe = fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear
+    wf noLoans leftEval in
+  let rightSafe = fEvalSafeFrame leftSafe.consistent leftSafe.outerConsistent
+    leftSafe.disjoint leftSafe.linear outerLinear leftSafe.wellFormed leftSafe.noLoans
+    rightEval in
+  record {
+    trace = borrowTraceSafeAppend leftSafe.trace rightSafe.trace;
+    wellFormed = rightSafe.wellFormed;
+    consistent = rightSafe.consistent;
+    outerConsistent = rightSafe.outerConsistent;
+    disjoint = rightSafe.disjoint;
+    linear = rightSafe.linear;
+    live = flv-int;
+    unalias = fvu-int;
+    outerUnalias = fvu-int;
+    noLoans = rightSafe.noLoans;
   }
 fEvalSafeFrame ctxCons outerCons disjoint linear outerLinear wf noLoans
   (fe-move at live) =
@@ -16144,13 +16262,19 @@ fExecHasTypeRun (fex-apply baseArg funcTyped argumentTyped argumentUse bodyTyped
   let calleeContext = fExecContextSingleton baseArg argRun.report.wellFormed
     argRun.report.noLoans argRun.report.live letBinding valueSlot in
   let bodyRun = fExecHasTypeRun bodyExec calleeContext in
-  let cleanResult = fLetCleanExists clean bodyRun.report.consistent bodyRun.linear
+  let cleanResult = fLetCleanExists clean bodyRun.report.consistent bodyRun.report.linear
     bodyRun.report.live bodyRun.report.wellFormed bodyRun.report.noLoans in
   let evaluated = fe-apply baseArg funcRun.evaluated argRun.evaluated
     bodyTyped Prim.refl (fExecHasTypeHasType funcTyped)
     (fExecHasTypeValueTyped argumentTyped) letBinding valueSlot bodyRun.evaluated
     cleanResult.clean in
   fExecRunSimple input evaluated argRun.matches argRun.linear
+fExecHasTypeRun (fex-add leftTyped rightTyped) input =
+  let leftRun = fExecHasTypeRun leftTyped input in
+  let leftContext = fExecRunContext leftRun in
+  let rightRun = fExecHasTypeRun rightTyped leftContext in
+  let evaluated = fe-add leftRun.evaluated rightRun.evaluated in
+  fExecRunSimple input evaluated rightRun.matches rightRun.linear
 
 fExecHasTypeExecutes :
   {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
@@ -16167,6 +16291,8 @@ data FCont : Type 0 where
   fk-apply-func : FExpr → FCont
   fk-apply-arg : FValue → FCont
   fk-apply-return : List FBinding → List FSlot → FCont
+  fk-add-left : FExpr → FCont
+  fk-add-right : FInt → FCont
 
 data FConfig : Type 0 where
   fc-eval : List FBinding → List FSlot → FExpr → BState → List FCont → FConfig
@@ -16266,6 +16392,19 @@ data FKontExec :
     FKontExec bindings ctx result (fExecCleanFinal clean bodyState) rest out →
     FKontExec bindings ctx argumentValue state
       (cons (fk-apply-arg (fv-function arg res body)) rest) out
+  fke-add-left : {bindings : List FBinding} {ctx : List FSlot}
+    {state : BState} {right : FExpr} {x y : FInt} {rest : List FCont}
+    {out : FType} {events : List BEvent} {ctx' : List FSlot}
+    {final : BState} →
+    FExecContext bindings ctx state →
+    FExecHasType bindings ctx right state events ctx' (fv-int y) final ft-int →
+    FKontExec bindings ctx' (fv-int (fIntAdd x y)) final rest out →
+    FKontExec bindings ctx (fv-int x) state (cons (fk-add-left right) rest) out
+  fke-add-right : {bindings : List FBinding} {ctx : List FSlot}
+    {state : BState} {left right : FInt} {rest : List FCont} {out : FType} →
+    FExecContext bindings ctx state →
+    FKontExec bindings ctx (fv-int (fIntAdd left right)) state rest out →
+    FKontExec bindings ctx (fv-int right) state (cons (fk-add-right left) rest) out
   fke-apply-return : {outerBindings : List FBinding} {caller : List FSlot}
     {arg : FType} {baseArg : FBaseType arg} {slot : FSlot}
     {value : FValue} {state : BState} {rest : List FCont} {out : FType} →
@@ -16373,6 +16512,16 @@ data FConfigCleanupReady : FConfig → FType → Type 0 where
     FConfigCleanupReady
       (fc-done (cons (fBaseBinding baseArg) nil) ctx value state
         (cons (fk-apply-return outerBindings caller) rest)) out
+  fcr-done-add-left : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} {right : FExpr}
+    {rest : List FCont} {out : FType} →
+    FConfigCleanupReady
+      (fc-done bindings ctx value state (cons (fk-add-left right) rest)) out
+  fcr-done-add-right : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {state : BState} {left : FInt}
+    {rest : List FCont} {out : FType} →
+    FConfigCleanupReady
+      (fc-done bindings ctx value state (cons (fk-add-right left) rest)) out
 
 fConfigExecCleanupReady :
   {config : FConfig} {out : FType} → FConfigExec config out →
@@ -16395,6 +16544,10 @@ fConfigExecCleanupReady (fcx-done (fke-apply-arg input live unalias baseArg body
   argumentTyped letBinding valueSlot bodyExec clean tail)) = fcr-done-apply-arg
 fConfigExecCleanupReady (fcx-done (fke-apply-return input live clean tail)) =
   fcr-done-apply-return (fcx-done (fke-apply-return input live clean tail))
+fConfigExecCleanupReady (fcx-done (fke-add-left input rightTyped tail)) =
+  fcr-done-add-left
+fConfigExecCleanupReady (fcx-done (fke-add-right input tail)) =
+  fcr-done-add-right
 
 fConfigCleanupReadyExec :
   {config : FConfig} {out : FType} →
@@ -16409,6 +16562,8 @@ fConfigCleanupReadyExec fcr-done-if cleanupEq = elim cleanupEq [ ]
 fConfigCleanupReadyExec fcr-done-apply-func cleanupEq = elim cleanupEq [ ]
 fConfigCleanupReadyExec fcr-done-apply-arg cleanupEq = elim cleanupEq [ ]
 fConfigCleanupReadyExec (fcr-done-apply-return exec) cleanupEq = exec
+fConfigCleanupReadyExec fcr-done-add-left cleanupEq = elim cleanupEq [ ]
+fConfigCleanupReadyExec fcr-done-add-right cleanupEq = elim cleanupEq [ ]
 
 fConfigCleanupReadyLetBodyInv :
   {outerBindings : List FBinding} {outerCtx ctx : List FSlot}
@@ -16477,6 +16632,15 @@ data FContTypeStackHasType :
     FContTypeStackHasType outerBindings rest input out →
     FContTypeStackHasType (cons (fBaseBinding baseArg) nil)
       (cons (fk-apply-return outerBindings caller) rest) input out
+  fcts-add-left : {bindings : List FBinding} {right : FExpr}
+    {rest : List FCont} {out : FType} →
+    FHasType bindings right ft-int →
+    FContTypeStackHasType bindings rest ft-int out →
+    FContTypeStackHasType bindings (cons (fk-add-left right) rest) ft-int out
+  fcts-add-right : {bindings : List FBinding} {left : FInt}
+    {rest : List FCont} {out : FType} →
+    FContTypeStackHasType bindings rest ft-int out →
+    FContTypeStackHasType bindings (cons (fk-add-right left) rest) ft-int out
 
 data FContStackHasType :
   List FBinding → List FSlot → FValue → List FCont → FType → Type 0 where
@@ -16534,6 +16698,17 @@ data FContStackHasType :
     FContTypeStackHasType outerBindings rest input out →
     FContStackHasType (cons (fBaseBinding baseArg) nil) ctx value
       (cons (fk-apply-return outerBindings caller) rest) out
+  fcs-add-left : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {right : FExpr} {rest : List FCont} {out : FType} →
+    FCtxMatches bindings ctx → FValueHasType value ft-int →
+    FHasType bindings right ft-int →
+    FContTypeStackHasType bindings rest ft-int out →
+    FContStackHasType bindings ctx value (cons (fk-add-left right) rest) out
+  fcs-add-right : {bindings : List FBinding} {ctx : List FSlot}
+    {value : FValue} {left : FInt} {rest : List FCont} {out : FType} →
+    FCtxMatches bindings ctx → FValueHasType value ft-int →
+    FContTypeStackHasType bindings rest ft-int out →
+    FContStackHasType bindings ctx value (cons (fk-add-right left) rest) out
 
 data FConfigHasType : FConfig → FType → Type 0 where
   fch-eval-nil : {bindings : List FBinding} {ctx : List FSlot}
@@ -16591,6 +16766,8 @@ fKontExecMatches (fke-apply-func input argumentUse argumentTyped baseArg
 fKontExecMatches (fke-apply-arg input live unalias baseArg bodyTyped
   argumentTyped letBinding valueSlot bodyExec clean tail) = input.matches
 fKontExecMatches (fke-apply-return input live clean tail) = input.matches
+fKontExecMatches (fke-add-left input rightTyped tail) = input.matches
+fKontExecMatches (fke-add-right input tail) = input.matches
 
 fContStackHasTypeTypeStack :
   {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
@@ -16639,6 +16816,20 @@ fContStackHasTypeTypeStack {value = value} {input = input} {out = out} valueType
   let inputEq = idTrans {x = input'} {y = fValueType value} {z = input}
     (idSym (fValueHasTypeTypeEq passTyped)) (fValueHasTypeTypeEq valueTyped) in
   fcts-apply-return savedMatches (fContTypeStackHasTypeRespect {out = out} inputEq tail)
+fContStackHasTypeTypeStack {bindings = bindings} {value = value} {input = input} {out = out} valueTyped
+  (fcs-add-left {right = right} {rest = rest} matches valueTyped' rightTyped tail) =
+  let inputEq = idTrans (idSym (fValueHasTypeTypeEq valueTyped))
+    (fValueHasTypeTypeEq valueTyped') in
+  fIdSubst
+    {P = λ ty. FContTypeStackHasType bindings (cons (fk-add-left right) rest) ty out}
+    (idSym inputEq) (fcts-add-left rightTyped tail)
+fContStackHasTypeTypeStack {bindings = bindings} {value = value} {input = input} {out = out} valueTyped
+  (fcs-add-right {left = left} {rest = rest} matches valueTyped' tail) =
+  let inputEq = idTrans (idSym (fValueHasTypeTypeEq valueTyped))
+    (fValueHasTypeTypeEq valueTyped') in
+  fIdSubst
+    {P = λ ty. FContTypeStackHasType bindings (cons (fk-add-right left) rest) ty out}
+    (idSym inputEq) (fcts-add-right {left = left} tail)
 
 fKontExecContTypeStackHasType :
   {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
@@ -16646,6 +16837,7 @@ fKontExecContTypeStackHasType :
   FValueHasType value input →
   FKontExec bindings ctx value state kont out →
   FContTypeStackHasType bindings kont input out
+unfolding fValueType
 fKontExecContTypeStackHasType {bindings = bindings} {value = value} {input = input} {out = out} valueTyped
   (fke-nil inputContext live unalias nilValueTyped) =
   fIdSubst {P = λ ty. FContTypeStackHasType bindings nil ty out}
@@ -16692,6 +16884,19 @@ fKontExecContTypeStackHasType {value = value} {input = input} {out = out} valueT
 fKontExecContTypeStackHasType valueTyped (fke-apply-return inputContext live clean tail) =
   fcts-apply-return (fKontExecMatches tail)
     (fKontExecContTypeStackHasType valueTyped tail)
+fKontExecContTypeStackHasType {bindings = bindings} {value = value} {input = input} {out = out} valueTyped
+  (fke-add-left {right = right} {rest = rest} inputContext rightTyped tail) =
+  fIdSubst
+    {P = λ ty. FContTypeStackHasType bindings (cons (fk-add-left right) rest) ty out}
+    (fValueHasTypeTypeEq valueTyped)
+    (fcts-add-left (fExecHasTypeHasType rightTyped)
+      (fKontExecContTypeStackHasType fvht-int tail))
+fKontExecContTypeStackHasType {bindings = bindings} {value = value} {input = input} {out = out} valueTyped
+  (fke-add-right {left = left} {rest = rest} inputContext tail) =
+  fIdSubst
+    {P = λ ty. FContTypeStackHasType bindings (cons (fk-add-right left) rest) ty out}
+    (fValueHasTypeTypeEq valueTyped)
+    (fcts-add-right {left = left} (fKontExecContTypeStackHasType fvht-int tail))
 
 record FKontExecValueEvidence (value : FValue) : Type 0 where
   input-type : FType
@@ -16730,6 +16935,14 @@ fKontExecValueEvidence (fke-apply-arg {arg = arg} input live unalias baseArg bod
   input-type = arg;
   value-typed = argumentTyped;
 }
+fKontExecValueEvidence (fke-add-left input rightTyped tail) = record {
+  input-type = ft-int;
+  value-typed = fvht-int;
+}
+fKontExecValueEvidence (fke-add-right input tail) = record {
+  input-type = ft-int;
+  value-typed = fvht-int;
+}
 fKontExecValueEvidence (fke-apply-return input live clean tail) =
   fKontExecValueEvidence tail
 
@@ -16767,6 +16980,12 @@ fKontExecContStackHasType (fke-apply-return input live clean tail) =
   let evidence = fKontExecValueEvidence (fke-apply-return input live clean tail) in
   fcs-apply-return input.matches evidence.value-typed (fKontExecMatches tail)
     (fKontExecContTypeStackHasType evidence.value-typed tail)
+fKontExecContStackHasType (fke-add-left input rightTyped tail) =
+  fcs-add-left input.matches fvht-int (fExecHasTypeHasType rightTyped)
+    (fKontExecContTypeStackHasType fvht-int tail)
+fKontExecContStackHasType (fke-add-right {left = left} input tail) =
+  fcs-add-right {left = left} input.matches fvht-int
+    (fKontExecContTypeStackHasType fvht-int tail)
 
 fConfigHasTypeEvalNilRespect :
   {bindings : List FBinding} {ctx : List FSlot} {expr : FExpr}
@@ -16819,6 +17038,12 @@ fKontExecEvalConfigHasType input typed (fke-apply-arg finalInput live unalias
 fKontExecEvalConfigHasType input typed (fke-apply-return finalInput live clean tail) =
   fch-eval-kont (fExecHasTypeHasType typed) input.matches
     (fKontExecContTypeStackHasType (fExecHasTypeValueTyped typed) (fke-apply-return finalInput live clean tail))
+fKontExecEvalConfigHasType input typed (fke-add-left finalInput rightTyped tail) =
+  fch-eval-kont (fExecHasTypeHasType typed) input.matches
+    (fKontExecContTypeStackHasType (fExecHasTypeValueTyped typed) (fke-add-left finalInput rightTyped tail))
+fKontExecEvalConfigHasType input typed (fke-add-right finalInput tail) =
+  fch-eval-kont (fExecHasTypeHasType typed) input.matches
+    (fKontExecContTypeStackHasType (fExecHasTypeValueTyped typed) (fke-add-right finalInput tail))
 
 fConfigExecHasType :
   {config : FConfig} {out : FType} → FConfigExec config out → FConfigHasType config out
@@ -16901,6 +17126,10 @@ fContTypeStackHasValueStack matches valueTyped (fcts-apply-arg baseArg bodyTyped
   fcs-apply-arg matches valueTyped baseArg bodyTyped tail
 fContTypeStackHasValueStack matches valueTyped (fcts-apply-return savedMatches tail) =
   fcs-apply-return matches valueTyped savedMatches tail
+fContTypeStackHasValueStack matches valueTyped (fcts-add-left rightTyped tail) =
+  fcs-add-left matches valueTyped rightTyped tail
+fContTypeStackHasValueStack matches valueTyped (fcts-add-right {left = left} tail) =
+  fcs-add-right {left = left} matches valueTyped tail
 
 fConfigHasTypeRespect :
   {config config' : FConfig} {out : FType} →
@@ -16920,6 +17149,18 @@ data FStep : FConfig → List BEvent → FConfig → Type 0 where
     {value : FInt} {kont : List FCont} →
     FStep (fc-eval bindings ctx (f-int value) state kont) nil
       (fc-done bindings ctx (fv-int value) state kont)
+  f-step-add : {bindings : List FBinding} {ctx : List FSlot}
+    {left right : FExpr} {state : BState} {kont : List FCont} →
+    FStep (fc-eval bindings ctx (f-add left right) state kont) nil
+      (fc-eval bindings ctx left state (cons (fk-add-left right) kont))
+  f-step-add-left : {bindings : List FBinding} {ctx : List FSlot}
+    {right : FExpr} {value : FInt} {state : BState} {kont : List FCont} →
+    FStep (fc-done bindings ctx (fv-int value) state (cons (fk-add-left right) kont)) nil
+      (fc-eval bindings ctx right state (cons (fk-add-right value) kont))
+  f-step-add-right : {bindings : List FBinding} {ctx : List FSlot}
+    {left right : FInt} {state : BState} {kont : List FCont} →
+    FStep (fc-done bindings ctx (fv-int right) state (cons (fk-add-right left) kont)) nil
+      (fc-done bindings ctx (fv-int (fIntAdd left right)) state kont)
   f-step-new : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
     {kont : List FCont} →
     NotMem state.nextId state.allocated → NotMem state.nextId state.deleted →
@@ -17311,6 +17552,21 @@ fEvalStepsKont (fe-apply {body = body} {res = res} {binding = binding}
           (f-step-apply-arg baseArg argumentType letBinding valueSlot)
           bodySteps)
         cleanSteps))
+fEvalStepsKont {kont = kont}
+  (fe-add {bindings = bindings} {ctx = ctx} {ctx1 = ctx1} {ctx2 = ctx2}
+    {left = left} {right = right} {state = state} {mid = mid} {final = final}
+    {first = first} {second = second} {x = x} {y = y} leftEval rightEval) =
+  let leftSteps = fEvalStepsKont {kont = cons (fk-add-left right) kont} leftEval in
+  let rightSteps = fEvalStepsKont {kont = cons (fk-add-right x) kont} rightEval in
+  let steps = fStepsAppend
+    (fStepsPrepend f-step-add leftSteps)
+    (fStepsPrepend f-step-add-left
+      (fStepsAppend rightSteps (fStepsSingle f-step-add-right))) in
+  fIdSubst
+    {P = λ events. FSteps (fc-eval bindings ctx (f-add left right) state kont) events
+      (fc-done bindings ctx2 (fv-int (fIntAdd x y)) final kont)}
+    (fIdCong {f = λ rest. append BEvent first rest} (fAppendNilRight {events = second}))
+    steps
 
 fEvalSteps :
   {bindings : List FBinding} {ctx ctx' : List FSlot} {expr : FExpr}
@@ -17867,6 +18123,21 @@ fInferSound {ctx} {expr = f-apply func argument} {ty} h =
           (fHasTypeRespect foundEq argTyped)
           argumentUse))
     (λ falseEq noneEq. elim noneEq [ ])
+fInferSound {ctx} {expr = f-add left right} {ty} h =
+  let leftInv = fOptionBindSomeInv h in
+  let leftTyped = fInferSound leftInv.1 in
+  fBBoolCaseInvElim leftInv.2
+    (λ leftEq rightNext.
+      let leftTypedInt = fHasTypeRespect (fTypeEqBTrue leftEq) leftTyped in
+      let rightInv = fOptionBindSomeInv rightNext in
+      let rightTyped = fInferSound rightInv.1 in
+      fBBoolCaseInvElim rightInv.2
+        (λ rightEq typeEq.
+          fHasTypeRespect (toSomeInj typeEq)
+            (fth-add leftTypedInt
+              (fHasTypeRespect (fTypeEqBTrue rightEq) rightTyped)))
+        (λ falseEq noneEq. elim noneEq [ ]))
+    (λ falseEq noneEq. elim noneEq [ ])
 
 fInferComplete :
   {ctx : List FBinding} {expr : FExpr} {ty : FType} →
@@ -17891,6 +18162,12 @@ fInferComplete (fth-if condTyped thenTyped elseTyped) =
       (fOptionBindSomeRespect (fInferComplete thenTyped)
         (fOptionBindSomeRespect (fInferComplete elseTyped)
           (fBBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl)))
+      Prim.refl)
+fInferComplete (fth-add leftTyped rightTyped) =
+  fOptionBindSomeRespect (fInferComplete leftTyped)
+    (fBBoolCaseRespect fTypeEqBRefl
+      (fOptionBindSomeRespect (fInferComplete rightTyped)
+        (fBBoolCaseRespect fTypeEqBRefl Prim.refl Prim.refl))
       Prim.refl)
 fInferComplete (fth-move at) =
   fOptionBindSomeRespect (fBindingAtComplete at)
@@ -18274,6 +18551,8 @@ fExprEqB (f-lambda arg1 res1 body1) (f-lambda arg2 res2 body2) =
     (tAndB (fTypeEqB res1 res2) (fExprEqB body1 body2))
 fExprEqB (f-apply func1 arg1) (f-apply func2 arg2) =
   tAndB (fExprEqB func1 func2) (fExprEqB arg1 arg2)
+fExprEqB (f-add left1 right1) (f-add left2 right2) =
+  tAndB (fExprEqB left1 left2) (fExprEqB right1 right2)
 fExprEqB first second = b-false
 
 fExprEqBSound :
@@ -18313,6 +18592,9 @@ fExprEqBSound {first = f-lambda arg1 res1 body1} {second = f-lambda arg2 res2 bo
 fExprEqBSound {first = f-apply func1 arg1} {second = f-apply func2 arg2} h =
   let parts = tAndBTrue h in
   fIdCong2 {f = f-apply} (fExprEqBSound parts.0) (fExprEqBSound parts.1)
+fExprEqBSound {first = f-add left1 right1} {second = f-add left2 right2} h =
+  let parts = tAndBTrue h in
+  fIdCong2 {f = f-add} (fExprEqBSound parts.0) (fExprEqBSound parts.1)
 fExprEqBSound h = elim h [ ]
 
 fExprEqBRefl : {expr : FExpr} → Id BBool (fExprEqB expr expr) b-true
@@ -18335,6 +18617,8 @@ fExprEqBRefl {expr = f-lambda arg res body} =
     (tAndBRespect fTypeEqBRefl (fExprEqBRefl {expr = body}))
 fExprEqBRefl {expr = f-apply func argument} =
   tAndBRespect (fExprEqBRefl {expr = func}) (fExprEqBRefl {expr = argument})
+fExprEqBRefl {expr = f-add left right} =
+  tAndBRespect (fExprEqBRefl {expr = left}) (fExprEqBRefl {expr = right})
 
 fBindingEqB : FBinding → FBinding → BBool
 fBindingEqB fbind-unit fbind-unit = b-true
@@ -18626,8 +18910,19 @@ fApplyReturnCtxFComplete {baseArg = fb-bool} clean = fApplyReturnSlotFComplete c
 fApplyReturnCtxFComplete {baseArg = fb-int} clean = fApplyReturnSlotFComplete clean
 fApplyReturnCtxFComplete {baseArg = fb-handle} clean = fApplyReturnSlotFComplete clean
 
-fContReturnF :
-  List FBinding → List FSlot → FValue → BState → FCont →
+fAddLeftF :
+  List FBinding → List FSlot → FValue → BState → FExpr → List FCont → FStepResult
+fAddLeftF bindings ctx (fv-int value) state right rest =
+  fs-step nil (fc-eval bindings ctx right state (cons (fk-add-right value) rest))
+fAddLeftF bindings ctx value state right rest = fs-stuck
+
+fAddRightF :
+  List FBinding → List FSlot → FValue → BState → FInt → List FCont → FStepResult
+fAddRightF bindings ctx (fv-int right) state left rest =
+  fs-step nil (fc-done bindings ctx (fv-int (fIntAdd left right)) state rest)
+fAddRightF bindings ctx value state left rest = fs-stuck
+
+fContReturnF : List FBinding → List FSlot → FValue → BState → FCont →
     List FCont → FStepResult
 fContReturnF bindings ctx value state (fk-let ty body) rest =
   fLetReturnF bindings ctx value state ty body rest
@@ -18641,6 +18936,10 @@ fContReturnF bindings ctx value state (fk-apply-arg functionValue) rest =
   fApplyArgF bindings ctx value state functionValue rest
 fContReturnF bindings ctx value state (fk-apply-return outerBindings caller) rest =
   fApplyReturnCtxF bindings ctx value state outerBindings caller rest
+fContReturnF bindings ctx value state (fk-add-left right) rest =
+  fAddLeftF bindings ctx value state right rest
+fContReturnF bindings ctx value state (fk-add-right left) rest =
+  fAddRightF bindings ctx value state left rest
 
 fStepF : FConfig → FStepResult
 fStepF (fc-eval bindings ctx f-unit state kont) =
@@ -18649,6 +18948,8 @@ fStepF (fc-eval bindings ctx (f-bool value) state kont) =
   fs-step nil (fc-done bindings ctx (fv-bool value) state kont)
 fStepF (fc-eval bindings ctx (f-int value) state kont) =
   fs-step nil (fc-done bindings ctx (fv-int value) state kont)
+fStepF (fc-eval bindings ctx (f-add left right) state kont) =
+  fs-step nil (fc-eval bindings ctx left state (cons (fk-add-left right) kont))
 fStepF (fc-eval bindings ctx f-new state kont) =
   fStepBoolCase (tDuplicateAllocB state.nextId state)
     fs-stuck
@@ -18683,10 +18984,13 @@ fStepFComplete :
   {config : FConfig} {events : List BEvent} {next : FConfig} →
   FStep config events next →
   Id FStepResult (fStepF config) (fs-step events next)
-unfolding fStepF fStepBoolCase fContReturnF fReturnIfF fApplyFuncF
+unfolding fStepF fStepBoolCase fContReturnF fReturnIfF fApplyFuncF fAddLeftF fAddRightF
 fStepFComplete f-step-unit = Prim.refl
 fStepFComplete f-step-bool = Prim.refl
 fStepFComplete f-step-int = Prim.refl
+fStepFComplete f-step-add = Prim.refl
+fStepFComplete f-step-add-left = Prim.refl
+fStepFComplete f-step-add-right = Prim.refl
 fStepFComplete (f-step-new notAllocated notDeleted) =
   fStepBoolCaseRespectTo
     (tDuplicateAllocBFalseOfNotMem notAllocated notDeleted) Prim.refl Prim.refl
@@ -18728,6 +19032,30 @@ fStepRespect {config = config} {firstEvents = firstEvents} {secondEvents = secon
   {firstNext = firstNext} {secondNext = secondNext} eventsEq nextEq step =
   fIdSubst {P = λ events. FStep config events secondNext} eventsEq
     (fIdSubst {P = λ next. FStep config firstEvents next} nextEq step)
+
+fAddLeftFStepSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {right : FExpr} {rest : List FCont}
+    {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fAddLeftF bindings ctx value state right rest) (fs-step events next) →
+  FStep (fc-done bindings ctx value state (cons (fk-add-left right) rest)) events next
+unfolding fAddLeftF
+fAddLeftFStepSound {value = fv-int value} computed =
+  let output = fStepPairInj computed in
+  fStepRespect output.0 output.1 f-step-add-left
+fAddLeftFStepSound computed = elim computed [ ]
+
+fAddRightFStepSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {left : FInt} {rest : List FCont}
+    {events : List BEvent} {next : FConfig} →
+  Id FStepResult (fAddRightF bindings ctx value state left rest) (fs-step events next) →
+  FStep (fc-done bindings ctx value state (cons (fk-add-right left) rest)) events next
+unfolding fAddRightF
+fAddRightFStepSound {value = fv-int right} computed =
+  let output = fStepPairInj computed in
+  fStepRespect output.0 output.1 f-step-add-right
+fAddRightFStepSound computed = elim computed [ ]
 
 fStepFCanonicalSound :
   {config : FConfig} {events canonicalEvents : List BEvent}
@@ -18786,6 +19114,8 @@ fStepFSoundExec computed (fcx-eval input fex-bool kont) =
   fStepFCanonicalSound f-step-bool computed
 fStepFSoundExec computed (fcx-eval input fex-int kont) =
   fStepFCanonicalSound f-step-int computed
+fStepFSoundExec computed (fcx-eval input (fex-add leftTyped rightTyped) kont) =
+  fStepFCanonicalSound f-step-add computed
 fStepFSoundExec computed (fcx-eval input (fex-new notAllocated notDeleted) kont) =
   fStepFCanonicalSound (f-step-new notAllocated notDeleted) computed
 fStepFSoundExec computed (fcx-eval input (fex-var-copy atBinding atSlot slotValue copyable) kont) =
@@ -18831,6 +19161,10 @@ fStepFSoundExec computed (fcx-done (fke-apply-return input live clean tail)) =
   fStepFCanonicalSound
     (f-step-apply-return {res = ft-unit} {body = f-unit} {binding = fbind-unit}
       cleanResult.clean) computed
+fStepFSoundExec computed (fcx-done (fke-add-left input rightTyped tail)) =
+  fStepFCanonicalSound f-step-add-left computed
+fStepFSoundExec computed (fcx-done (fke-add-right input tail)) =
+  fStepFCanonicalSound f-step-add-right computed
 fStepFSoundExec computed (fcx-done (fke-nil input live unalias valueTyped)) =
   elim computed [ ]
 
@@ -19428,6 +19762,8 @@ fStepFSound {config = fc-eval bindings ctx (f-bool value) state kont} computed =
   fStepFCanonicalSound f-step-bool computed
 fStepFSound {config = fc-eval bindings ctx (f-int value) state kont} computed =
   fStepFCanonicalSound f-step-int computed
+fStepFSound {config = fc-eval bindings ctx (f-add left right) state kont} computed =
+  fStepFCanonicalSound f-step-add computed
 fStepFSound {config = fc-eval bindings ctx f-new state kont} computed =
   fStepBoolCaseInvElim computed
     (λ duplicateEq stuckEq. elim stuckEq [ ])
@@ -19463,6 +19799,12 @@ fStepFSound {config = fc-done bindings ctx value state
 fStepFSound {config = fc-done bindings ctx value state
   (cons (fk-apply-arg functionValue) rest)} computed =
   fApplyArgFStepSound computed
+fStepFSound {config = fc-done bindings ctx value state
+  (cons (fk-add-left right) rest)} computed =
+  fAddLeftFStepSound computed
+fStepFSound {config = fc-done bindings ctx value state
+  (cons (fk-add-right left) rest)} computed =
+  fAddRightFStepSound computed
 fStepFSound {config = fc-done bindings ctx value state
   (cons (fk-apply-return outerBindings caller) rest)} computed =
   fApplyReturnCtxFStepSound computed
@@ -19508,6 +19850,37 @@ data FNonFunctionValue : FValue → Type 0 where
   ff-non-function-bool : {value : BBool} → FNonFunctionValue (fv-bool value)
   ff-non-function-int : {value : FInt} → FNonFunctionValue (fv-int value)
   ff-non-function-handle : {id : Nat} → FNonFunctionValue (fv-handle id)
+
+data FNonIntValue : FValue → Type 0 where
+  ff-non-int-unit : FNonIntValue fv-unit
+  ff-non-int-bool : {value : BBool} → FNonIntValue (fv-bool value)
+  ff-non-int-handle : {id : Nat} → FNonIntValue (fv-handle id)
+  ff-non-int-function : {arg res : FType} {body : FExpr} →
+    FNonIntValue (fv-function arg res body)
+
+fAddLeftFStuckSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {right : FExpr} {rest : List FCont} →
+  Id FStepResult (fAddLeftF bindings ctx value state right rest) fs-stuck →
+  FNonIntValue value
+unfolding fAddLeftF
+fAddLeftFStuckSound {value = fv-int value} stuck = elim stuck [ ]
+fAddLeftFStuckSound {value = fv-unit} stuck = ff-non-int-unit
+fAddLeftFStuckSound {value = fv-bool value} stuck = ff-non-int-bool
+fAddLeftFStuckSound {value = fv-handle id} stuck = ff-non-int-handle
+fAddLeftFStuckSound {value = fv-function arg res body} stuck = ff-non-int-function
+
+fAddRightFStuckSound :
+  {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {left : FInt} {rest : List FCont} →
+  Id FStepResult (fAddRightF bindings ctx value state left rest) fs-stuck →
+  FNonIntValue value
+unfolding fAddRightF
+fAddRightFStuckSound {value = fv-int right} stuck = elim stuck [ ]
+fAddRightFStuckSound {value = fv-unit} stuck = ff-non-int-unit
+fAddRightFStuckSound {value = fv-bool value} stuck = ff-non-int-bool
+fAddRightFStuckSound {value = fv-handle id} stuck = ff-non-int-handle
+fAddRightFStuckSound {value = fv-function arg res body} stuck = ff-non-int-function
 
 data FNonBaseBinding : FBinding → Type 0 where
   ff-nonbase-binding-moved : FNonBaseBinding fbind-moved
@@ -19710,6 +20083,16 @@ data FStepFailure : FConfig → Type 0 where
     FApplyReturnBinding binding → FCleanupFailure slot value state →
     FStepFailure (fc-done (cons binding nil) (cons slot nil) value state
       (cons (fk-apply-return outerBindings caller) rest))
+  ffail-add-left-non-int :
+    {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {right : FExpr} {rest : List FCont} →
+    FNonIntValue value →
+    FStepFailure (fc-done bindings ctx value state (cons (fk-add-left right) rest))
+  ffail-add-right-non-int :
+    {bindings : List FBinding} {ctx : List FSlot} {value : FValue}
+    {state : BState} {left : FInt} {rest : List FCont} →
+    FNonIntValue value →
+    FStepFailure (fc-done bindings ctx value state (cons (fk-add-right left) rest))
 
 data FStepFails : FConfig → Type 0 where
   ff-already-done :
@@ -20825,7 +21208,7 @@ tDuplicateResourceOfAllocBTrue h =
 fStepFFailureStuckComplete :
   {config : FConfig} → FStepFailure config →
   Id FStepResult (fStepF config) fs-stuck
-unfolding fStepF fContReturnF fReturnIfF fApplyFuncF fStepBoolCase
+unfolding fStepF fContReturnF fReturnIfF fApplyFuncF fStepBoolCase fAddLeftF fAddRightF
 fStepFFailureStuckComplete (ffail-new-duplicate-resource duplicate) =
   fStepBoolCaseRespectTo (tDuplicateAllocBTrueOfDuplicateResource duplicate)
     Prim.refl Prim.refl
@@ -20871,13 +21254,22 @@ fStepFFailureStuckComplete (ffail-apply-return-invalid-context invalid) =
   fApplyReturnFailureStuckComplete (ffail-apply-return-invalid-context invalid)
 fStepFFailureStuckComplete (ffail-apply-return-cleanup-failure binding clean) =
   fApplyReturnFailureStuckComplete (ffail-apply-return-cleanup-failure binding clean)
+fStepFFailureStuckComplete (ffail-add-left-non-int ff-non-int-unit) = Prim.refl
+fStepFFailureStuckComplete (ffail-add-left-non-int ff-non-int-bool) = Prim.refl
+fStepFFailureStuckComplete (ffail-add-left-non-int ff-non-int-handle) = Prim.refl
+fStepFFailureStuckComplete (ffail-add-left-non-int ff-non-int-function) = Prim.refl
+fStepFFailureStuckComplete (ffail-add-right-non-int ff-non-int-unit) = Prim.refl
+fStepFFailureStuckComplete (ffail-add-right-non-int ff-non-int-bool) = Prim.refl
+fStepFFailureStuckComplete (ffail-add-right-non-int ff-non-int-handle) = Prim.refl
+fStepFFailureStuckComplete (ffail-add-right-non-int ff-non-int-function) = Prim.refl
 
 fStepFStuckSound :
   {config : FConfig} → Id FStepResult (fStepF config) fs-stuck → FStepFails config
-unfolding fStepF fContReturnF fReturnIfF fApplyFuncF
+unfolding fStepF fContReturnF fReturnIfF fApplyFuncF fAddLeftF fAddRightF
 fStepFStuckSound {config = fc-eval bindings ctx f-unit state kont} stuck = elim stuck [ ]
 fStepFStuckSound {config = fc-eval bindings ctx (f-bool value) state kont} stuck = elim stuck [ ]
 fStepFStuckSound {config = fc-eval bindings ctx (f-int value) state kont} stuck = elim stuck [ ]
+fStepFStuckSound {config = fc-eval bindings ctx (f-add left right) state kont} stuck = elim stuck [ ]
 fStepFStuckSound {config = fc-eval bindings ctx f-new state kont} stuck =
   fStepBoolCaseStuckInvElim stuck
     (λ duplicateEq stepEq.
@@ -20913,6 +21305,12 @@ fStepFStuckSound {config = fc-done bindings ctx value state
 fStepFStuckSound {config = fc-done bindings ctx value state
   (cons (fk-apply-arg functionValue) rest)} stuck =
   ff-failure (fApplyArgFStuckSound stuck)
+fStepFStuckSound {config = fc-done bindings ctx value state
+  (cons (fk-add-left right) rest)} stuck =
+  ff-failure (ffail-add-left-non-int (fAddLeftFStuckSound stuck))
+fStepFStuckSound {config = fc-done bindings ctx value state
+  (cons (fk-add-right left) rest)} stuck =
+  ff-failure (ffail-add-right-non-int (fAddRightFStuckSound stuck))
 fStepFStuckSound {config = fc-done bindings ctx value state
   (cons (fk-apply-return outerBindings caller) rest)} stuck =
   ff-failure (fApplyReturnCtxFStuckSound stuck)
@@ -21503,6 +21901,9 @@ fStepCleanupB :
 fStepCleanupB f-step-unit = b-false
 fStepCleanupB f-step-bool = b-false
 fStepCleanupB f-step-int = b-false
+fStepCleanupB f-step-add = b-false
+fStepCleanupB f-step-add-left = b-false
+fStepCleanupB f-step-add-right = b-false
 fStepCleanupB (f-step-new notAllocated notDeleted) = b-false
 fStepCleanupB (f-step-var-copy at slotValue copyable) = b-false
 fStepCleanupB (f-step-var-move at live) = b-false
@@ -21529,6 +21930,9 @@ unfolding fStepCleanupB fConfigCleanupHeadB
 fStepCleanupHeadBTrue f-step-unit cleanupEq = elim cleanupEq [ ]
 fStepCleanupHeadBTrue f-step-bool cleanupEq = elim cleanupEq [ ]
 fStepCleanupHeadBTrue f-step-int cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue f-step-add cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue f-step-add-left cleanupEq = elim cleanupEq [ ]
+fStepCleanupHeadBTrue f-step-add-right cleanupEq = elim cleanupEq [ ]
 fStepCleanupHeadBTrue (f-step-new notAllocated notDeleted) cleanupEq = elim cleanupEq [ ]
 fStepCleanupHeadBTrue (f-step-var-copy at slotValue copyable) cleanupEq = elim cleanupEq [ ]
 fStepCleanupHeadBTrue (f-step-var-move at live) cleanupEq = elim cleanupEq [ ]
@@ -21568,6 +21972,18 @@ fStepPreservesConfigHasType f-step-int (fch-eval-nil (fth-int {value = value}) m
   fch-done (fcs-nil matches fvht-int)
 fStepPreservesConfigHasType f-step-int (fch-eval-kont (fth-int {value = value}) matches stack) noncleanup =
   fch-done (fContTypeStackHasValueStack matches fvht-int stack)
+fStepPreservesConfigHasType f-step-add
+  (fch-eval-nil (fth-add leftTyped rightTyped) matches) noncleanup =
+  fch-eval-kont leftTyped matches (fcts-add-left rightTyped fcts-nil)
+fStepPreservesConfigHasType f-step-add
+  (fch-eval-kont (fth-add leftTyped rightTyped) matches stack) noncleanup =
+  fch-eval-kont leftTyped matches (fcts-add-left rightTyped stack)
+fStepPreservesConfigHasType (f-step-add-left {value = left})
+  (fch-done (fcs-add-left matches valueTyped rightTyped tail)) noncleanup =
+  fch-eval-kont rightTyped matches (fcts-add-right {left = left} tail)
+fStepPreservesConfigHasType (f-step-add-right {left = left})
+  (fch-done (fcs-add-right matches valueTyped tail)) noncleanup =
+  fch-done (fContTypeStackHasValueStack matches fvht-int tail)
 fStepPreservesConfigHasType (f-step-new notAllocated notDeleted) (fch-eval-nil fth-new matches) noncleanup =
   fch-done (fcs-nil matches fvht-handle)
 fStepPreservesConfigHasType (f-step-new notAllocated notDeleted) (fch-eval-kont fth-new matches stack) noncleanup =
@@ -21758,6 +22174,19 @@ fStepPreservesConfigExec (fcx-eval input
   fcx-eval input funcTyped
     (fke-apply-func (fExecRunContext funcRun) argumentUse argumentTyped baseArg
       (fExecHasTypeValueTyped funcTyped) bodyTyped letBinding valueSlot bodyExec clean kont)
+fStepPreservesConfigExec (fcx-eval input (fex-add leftTyped rightTyped) kont)
+  f-step-add =
+  let leftRun = fExecHasTypeRun leftTyped input in
+  fcx-eval input leftTyped
+    (fke-add-left (fExecRunContext leftRun) rightTyped kont)
+fStepPreservesConfigExec
+  (fcx-done (fke-add-left input rightTyped tail)) f-step-add-left =
+  let rightRun = fExecHasTypeRun rightTyped input in
+  fcx-eval input rightTyped
+    (fke-add-right (fExecRunContext rightRun) tail)
+fStepPreservesConfigExec
+  (fcx-done (fke-add-right input tail)) f-step-add-right =
+  fcx-done tail
 fStepPreservesConfigExec
   (fcx-done (fke-let input live unalias valueTyped letBinding valueSlot
     bodyTyped clean tail))
@@ -21952,6 +22381,12 @@ fConfigExecProgress :
 fConfigExecProgress (fcx-eval input fex-unit kont) = f-progress-step f-step-unit
 fConfigExecProgress (fcx-eval input fex-bool kont) = f-progress-step f-step-bool
 fConfigExecProgress (fcx-eval input fex-int kont) = f-progress-step f-step-int
+fConfigExecProgress (fcx-eval input (fex-add leftTyped rightTyped) kont) =
+  f-progress-step f-step-add
+fConfigExecProgress (fcx-done (fke-add-left input rightTyped tail)) =
+  f-progress-step f-step-add-left
+fConfigExecProgress (fcx-done (fke-add-right input tail)) =
+  f-progress-step f-step-add-right
 fConfigExecProgress (fcx-eval input (fex-new notAllocated notDeleted) kont) =
   f-progress-step (f-step-new notAllocated notDeleted)
 fConfigExecProgress (fcx-eval input (fex-var-copy atBinding atSlot slotValue copyable) kont) =
@@ -25788,17 +26223,17 @@ m246AddTyped = fth-add fth-int fth-int
 
 m246AddInfer :
   Id (TOption FType) (fInfer nil m246AddExpr) (to-some ft-int)
-unfolding fInfer
+unfolding fInfer tOptionBind tBBoolElim fTypeEqB
 m246AddInfer = Prim.refl
 
 m246AddEval :
   FEval nil nil m246AddExpr bInitial nil nil (fv-int (fi-pos (suc zero))) bInitial
-unfolding append
+unfolding append fIntAdd fIntAddPosNeg
 m246AddEval = fe-add (fe-int) (fe-int)
 
 m246AddExec :
   FExecHasType nil nil m246AddExpr bInitial nil nil (fv-int (fi-pos (suc zero))) bInitial ft-int
-unfolding append
+unfolding append fIntAdd fIntAddPosNeg
 m246AddExec = fex-add (fex-int) (fex-int)
 
 m246AddStep :
@@ -25811,6 +26246,7 @@ m246AddLeftStep = f-step-add-left
 
 m246AddRightStep :
   FStep m246AddRightDone nil m246AddFinal
+unfolding fIntAdd fIntAddPosNeg
 m246AddRightStep = f-step-add-right
 
 m246AddComputed :
@@ -25849,12 +26285,12 @@ m246BadRightStuck = fStepFStuckComplete m246BadRightFails
 
 m246AddFiveLimit :
   Id FRunResult (fRunF 5 m246AddInitial) (fr-limit m246AddRecord)
-unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fRunCount
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fRunCount fAddLeftF fAddRightF fIntAdd fIntAddPosNeg
 m246AddFiveLimit = Prim.refl
 
 m246AddSixDone :
   Id FRunResult (fRunF 6 m246AddInitial) (fr-done m246AddRecord)
-unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fRunCount
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fRunCount fAddLeftF fAddRightF fIntAdd fIntAddPosNeg
 m246AddSixDone = Prim.refl
 
 m246AddEvents :
