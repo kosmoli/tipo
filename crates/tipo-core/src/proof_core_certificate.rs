@@ -6,6 +6,7 @@ use crate::proof_core::{
     has_type, step, ProofConfig, ProofCont, ProofExpr, ProofRun, ProofSlot, ProofState, ProofType,
     ProofTypeError, ProofValue,
 };
+pub use crate::proof_core::ProofRunRecord;
 use crate::proof_core_correspondence::{
     render_events, render_expr, render_state, render_type, render_value, ProofCoreError,
 };
@@ -21,12 +22,6 @@ pub struct ProofCoreCommitment {
     pub events: Vec<TraceEvent>,
     pub value: ProofValue,
     pub final_state: ProofState,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProofRunRecord {
-    pub steps: Vec<ProofConfig>,
-    pub step_events: Vec<Vec<TraceEvent>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

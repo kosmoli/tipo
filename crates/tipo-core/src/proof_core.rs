@@ -147,6 +147,12 @@ pub enum ProofConfig {
     },
 }
 
+impl ProofConfig {
+    pub fn is_terminal(&self) -> bool {
+        matches!(self, Self::Done { kont, .. } if kont.is_empty())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProofTypeError {
     UnboundVariable(usize),
@@ -227,6 +233,117 @@ pub struct ProofRun {
     pub step_events: Vec<Vec<TraceEvent>>,
     pub steps: Vec<ProofConfig>,
     pub config: ProofConfig,
+}
+
+pub const PROOF_CORE_RUN_FUEL: usize = 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProofRunRecord {
+    pub steps: Vec<ProofConfig>,
+    pub step_events: Vec<Vec<TraceEvent>>,
+}
+
+impl ProofRunRecord {
+    pub fn initial(&self) -> Option<&ProofConfig> {
+        self.steps.first()
+    }
+
+    pub fn current(&self) -> Option<&ProofConfig> {
+        self.steps.last()
+    }
+
+    pub fn count(&self) -> usize {
+        self.step_events.len()
+    }
+
+    pub fn configs(&self) -> &[ProofConfig] {
+        &self.steps
+    }
+
+    pub fn step_events(&self) -> &[Vec<TraceEvent>] {
+        &self.step_events
+    }
+
+    pub fn events(&self) -> Vec<TraceEvent> {
+        self.step_events.iter().flatten().cloned().collect()
+    }
+
+    pub fn is_well_formed(&self) -> bool {
+        !self.steps.is_empty() && self.steps.len() == self.step_events.len() + 1
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ProofRunResult {
+    Done(ProofRunRecord),
+    Stuck(ProofRunRecord),
+    Limit(ProofRunRecord),
+}
+
+impl ProofRunResult {
+    pub fn record(&self) -> &ProofRunRecord {
+        match self {
+            Self::Done(record) | Self::Stuck(record) | Self::Limit(record) => record,
+        }
+    }
+
+    pub fn events(&self) -> Vec<TraceEvent> {
+        self.record().events()
+    }
+
+    pub fn is_done(&self) -> bool {
+        matches!(self, Self::Done(_))
+    }
+
+    pub fn is_stuck(&self) -> bool {
+        matches!(self, Self::Stuck(_))
+    }
+
+    pub fn is_limit(&self) -> bool {
+        matches!(self, Self::Limit(_))
+    }
+}
+
+enum RecordedRunExit {
+    Done(ProofRunRecord),
+    Stuck {
+        error: ProofStepError,
+        record: ProofRunRecord,
+    },
+    Limit(ProofRunRecord),
+}
+
+fn record_run(fuel: usize, config: ProofConfig) -> RecordedRunExit {
+    let mut config = config;
+    let mut record = ProofRunRecord {
+        steps: vec![config.clone()],
+        step_events: Vec::new(),
+    };
+    for _ in 0..fuel {
+        if config.is_terminal() {
+            return RecordedRunExit::Done(record);
+        }
+        let (events, next) = match step(&config) {
+            Ok(step) => step,
+            Err(error) => {
+                return RecordedRunExit::Stuck { error, record };
+            }
+        };
+        record.step_events.push(events);
+        config = next;
+        record.steps.push(config.clone());
+    }
+    RecordedRunExit::Limit(record)
+}
+
+pub fn run_f(fuel: usize, config: ProofConfig) -> ProofRunResult {
+    match record_run(fuel, config) {
+        RecordedRunExit::Done(record) => ProofRunResult::Done(record),
+        RecordedRunExit::Stuck { record, .. } => ProofRunResult::Stuck(record),
+        RecordedRunExit::Limit(record) => ProofRunResult::Limit(record),
+    }
 }
 
 fn binding_at(bindings: &[ProofBinding], index: usize) -> Result<ProofBinding, ProofTypeError> {
@@ -1062,26 +1179,22 @@ pub fn step(config: &ProofConfig) -> Result<(Vec<TraceEvent>, ProofConfig), Proo
 }
 
 pub fn run(config: ProofConfig) -> Result<ProofRun, ProofStepError> {
-    let mut config = config;
-    let mut events = Vec::new();
-    let mut step_events = Vec::new();
-    let mut steps = vec![config.clone()];
-    for _ in 0..1024 {
-        if matches!(&config, ProofConfig::Done { kont, .. } if kont.is_empty()) {
-            return Ok(ProofRun {
-                events,
-                step_events,
-                steps,
+    match record_run(PROOF_CORE_RUN_FUEL, config) {
+        RecordedRunExit::Done(record) => {
+            let config = record
+                .current()
+                .cloned()
+                .expect("a completed proof-core record always has a current configuration");
+            Ok(ProofRun {
+                events: record.events(),
+                step_events: record.step_events,
+                steps: record.steps,
                 config,
-            });
+            })
         }
-        let (step_events_for_step, next) = step(&config)?;
-        events.extend(step_events_for_step.iter().cloned());
-        step_events.push(step_events_for_step);
-        config = next;
-        steps.push(config.clone());
+        RecordedRunExit::Stuck { error, .. } => Err(error),
+        RecordedRunExit::Limit(_) => Err(ProofStepError::StepLimit),
     }
-    Err(ProofStepError::StepLimit)
 }
 
 pub fn resource_safe(events: &[TraceEvent]) -> bool {

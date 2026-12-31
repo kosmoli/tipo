@@ -645,6 +645,7 @@ pub fn oracle_run(config: ProofConfig) -> Result<ProofRun, ProofStepError> {
     Err(ProofStepError::StepLimit)
 }
 
+#[allow(dead_code)]
 pub fn oracle_run_f(fuel: usize, config: ProofConfig) -> ProofRunResult {
     let mut config = config;
     let mut record = ProofRunRecord {

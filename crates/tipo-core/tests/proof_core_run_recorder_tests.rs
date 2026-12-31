@@ -1,3 +1,4 @@
+#[allow(dead_code)]
 #[path = "support/proof_core_oracle.rs"]
 mod proof_core_oracle;
 
@@ -22,6 +23,7 @@ fn empty_state() -> ProofState {
 fn state_after_new() -> ProofState {
     ProofState {
         next_id: 1,
+        allocated: vec![ResourceId(0)],
         ..empty_state()
     }
 }
@@ -154,7 +156,7 @@ fn immediate_stuck_preserves_the_empty_successful_prefix() {
         steps: vec![initial.clone()],
         step_events: Vec::new(),
     };
-    assert_eq!(run_f(1, initial.clone()), ProofRunResult::Stuck(expected));
+    assert_eq!(run_f(1, initial.clone()), ProofRunResult::Stuck(expected.clone()));
     assert_eq!(oracle_run_f(1, initial), ProofRunResult::Stuck(expected));
 }
 
@@ -340,7 +342,7 @@ fn exact_1024_transitions_limit_without_post_exhaustion_terminal_check() {
     assert!(matches!(done, ProofRunResult::Done(_)));
     assert_outcome_shape(&done, 1025, &initial);
     assert_eq!(done.record().count(), 1024);
-    assert_eq!(oracle_run_f(1025, initial), done);
+    assert_eq!(oracle_run_f(1025, initial.clone()), done);
     assert_eq!(run(initial), Err(ProofStepError::StepLimit));
 }
 
