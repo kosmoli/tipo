@@ -25420,6 +25420,21 @@ m245SlotCrossSign :
 unfolding fSlotEqB fIntEqB
 m245SlotCrossSign = Prim.refl
 
+m245ExprCrossSignReverse :
+  Id BBool (fExprEqB (f-int m245PosOne) (f-int m245NegOne)) b-false
+unfolding fExprEqB fIntEqB
+m245ExprCrossSignReverse = Prim.refl
+
+m245SlotCrossSignReverse :
+  Id BBool (fSlotEqB (fs-int m245PosOne) (fs-int m245NegOne)) b-false
+unfolding fSlotEqB fIntEqB
+m245SlotCrossSignReverse = Prim.refl
+
+m245NegEqFalse :
+  Id BBool (fIntEqB m245NegOne m245NegTwo) b-false
+unfolding fIntEqB tNatEqB
+m245NegEqFalse = Prim.refl
+
 m245NegZeroLimit :
   Id FRunResult (fRunF zero m245NegInitial) (fr-limit (fr-init m245NegInitial))
 unfolding fRunF
@@ -25467,3 +25482,198 @@ m245NegMoveFails = ff-failure (ffail-move-not-owned f-at-zero ff-not-owned-int)
 m245NegMoveStuck :
   Id FStepResult (fStepF m245NegMoveConfig) fs-stuck
 m245NegMoveStuck = fStepFStuckComplete m245NegMoveFails
+
+m245NegMoveSound : FStepFails m245NegMoveConfig
+m245NegMoveSound = fStepFStuckSound m245NegMoveStuck
+
+abbrev m245Zero : FInt
+m245Zero = fi-pos zero
+
+m245ZeroTyped : FHasType nil (f-int m245Zero) ft-int
+m245ZeroTyped = fth-int
+
+m245ZeroEval :
+  FEval nil nil (f-int m245Zero) bInitial nil nil (fv-int m245Zero) bInitial
+m245ZeroEval = fe-int
+
+m245PosOneTyped : FHasType nil (f-int m245PosOne) ft-int
+m245PosOneTyped = fth-int
+
+m245PosOneEval :
+  FEval nil nil (f-int m245PosOne) bInitial nil nil (fv-int m245PosOne) bInitial
+m245PosOneEval = fe-int
+
+m245NegExec :
+  FExecHasType nil nil m245NegExpr bInitial nil nil (fv-int m245NegOne) bInitial ft-int
+m245NegExec = fex-int
+
+m245NegConfigExec : FConfigExec m245NegInitial ft-int
+m245NegConfigExec = fExecHasTypeConfigExec m245NegExec m230InitialContext
+
+m245NegCurrent :
+  Id FConfig (fRunCurrent m245NegRecord) m245NegFinal
+unfolding fRunCurrent
+m245NegCurrent = Prim.refl
+
+m245NegDoneEval :
+  FEval nil nil m245NegExpr bInitial (fRunEvents m245NegRecord) nil (fv-int m245NegOne) bInitial
+m245NegDoneEval =
+  fConfigExecRunFDoneEval m245NegConfigExec m245NegTwoDone m245NegCurrent
+
+abbrev m245LetNegExpr : FExpr
+m245LetNegExpr = f-let ft-int (f-int m245NegOne) (f-var zero)
+
+m245LetNegTyped : FHasType nil m245LetNegExpr ft-int
+unfolding fBaseBinding fBindingType
+m245LetNegTyped =
+  fth-let fth-int f-let-binding-int (fth-var t-at-zero f-readable-int)
+
+m245LetNegEval :
+  FEval nil nil m245LetNegExpr bInitial nil nil (fv-int m245NegOne) bInitial
+unfolding fBaseBinding append
+m245LetNegEval =
+  fe-let {out = ft-int}
+    (fe-int)
+    f-let-binding-int
+    (fvs-int)
+    (fe-var-copy f-at-zero fsv-int fcopy-int)
+    (flc-int)
+
+abbrev m245IdentityNegExpr : FExpr
+m245IdentityNegExpr = f-apply m228Identity (f-int m245NegOne)
+
+m245IdentityNegTyped : FHasType nil m245IdentityNegExpr ft-int
+unfolding fBaseBinding
+m245IdentityNegTyped =
+  fth-apply
+    (fth-lambda fb-int fb-int m228IdentityBodyTyped)
+    fth-int
+    f-argument-int
+
+m245IdentityNegEval :
+  FEval nil nil m245IdentityNegExpr bInitial nil nil (fv-int m245NegOne) bInitial
+unfolding fBaseBinding append
+m245IdentityNegEval =
+  fe-apply
+    fb-int
+    (fe-lambda)
+    (fe-int)
+    m228IdentityBodyTyped
+    Prim.refl
+    (fth-lambda fb-int fb-int m228IdentityBodyTyped)
+    fvht-int
+    f-let-binding-int
+    fvs-int
+    (fe-var-copy f-at-zero fsv-int fcopy-int)
+    (flc-int)
+
+abbrev m245BranchExpr : FExpr
+m245BranchExpr = f-if (f-bool b-true) (f-int m245NegOne) (f-int m245PosOne)
+
+m245BranchTyped : FHasType nil m245BranchExpr ft-int
+m245BranchTyped = fth-if (fth-bool) fth-int fth-int
+
+m245BranchEval :
+  FEval nil nil m245BranchExpr bInitial nil nil (fv-int m245NegOne) bInitial
+unfolding append
+m245BranchEval = fe-if-true (fe-bool) (fe-int)
+
+m245BranchExec :
+  FExecHasType nil nil m245BranchExpr bInitial nil nil (fv-int m245NegOne) bInitial ft-int
+unfolding append
+m245BranchExec = fex-if-true (fex-bool) fth-int (fex-int)
+
+abbrev m245NegDeleteConfig : FConfig
+m245NegDeleteConfig =
+  fc-eval (cons fbind-int nil) (cons (fs-int m245NegOne) nil) (f-delete zero) bInitial nil
+
+m245NegDeleteFails : FStepFails m245NegDeleteConfig
+m245NegDeleteFails = ff-failure (ffail-delete-not-owned f-at-zero ff-not-owned-int)
+
+m245NegDeleteStuck :
+  Id FStepResult (fStepF m245NegDeleteConfig) fs-stuck
+m245NegDeleteStuck = fStepFStuckComplete m245NegDeleteFails
+
+m245NegDeleteSound : FStepFails m245NegDeleteConfig
+m245NegDeleteSound = fStepFStuckSound m245NegDeleteStuck
+
+abbrev m245NegApplyConfig : FConfig
+m245NegApplyConfig =
+  fc-done nil nil (fv-int m245NegOne) bInitial
+    (cons (fk-apply-func (f-int m245PosOne)) nil)
+
+m245NegApplyFails : FStepFails m245NegApplyConfig
+m245NegApplyFails =
+  ff-failure (ffail-apply-func-non-function ff-non-function-int)
+
+m245NegApplyStuck :
+  Id FStepResult (fStepF m245NegApplyConfig) fs-stuck
+m245NegApplyStuck = fStepFStuckComplete m245NegApplyFails
+
+m245NegApplySound : FStepFails m245NegApplyConfig
+m245NegApplySound = fStepFStuckSound m245NegApplyStuck
+
+abbrev m245StuckInitial : FConfig
+m245StuckInitial =
+  fc-eval nil nil (f-let ft-int (f-int m245NegOne) (f-var 1)) bInitial nil
+
+abbrev m245StuckLiteral : FConfig
+m245StuckLiteral =
+  fc-eval nil nil (f-int m245NegOne) bInitial
+    (cons (fk-let ft-int (f-var 1)) nil)
+
+abbrev m245StuckValue : FConfig
+m245StuckValue =
+  fc-done nil nil (fv-int m245NegOne) bInitial
+    (cons (fk-let ft-int (f-var 1)) nil)
+
+abbrev m245StuckBody : FConfig
+m245StuckBody =
+  fc-eval (cons fbind-int nil) (cons (fs-int m245NegOne) nil) (f-var 1) bInitial
+    (cons (fk-let-body nil nil) nil)
+
+abbrev m245StuckRecord : FRunRecord
+m245StuckRecord =
+  fr-cons m245StuckInitial nil m245StuckLiteral
+    (fr-cons m245StuckLiteral nil m245StuckValue
+      (fr-cons m245StuckValue nil m245StuckBody
+        (fr-init m245StuckBody)))
+
+m245StuckThreeLimit :
+  Id FRunResult (fRunF (suc (suc (suc zero))) m245StuckInitial)
+    (fr-limit m245StuckRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fLetReturnF fLetBindingF
+  fValueSlotF fRunCount fStepOptionBind
+m245StuckThreeLimit = Prim.refl
+
+m245StuckFourStuck :
+  Id FRunResult (fRunF (suc (suc (suc (suc zero)))) m245StuckInitial)
+    (fr-stuck m245StuckRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fLetReturnF fLetBindingF
+  fValueSlotF fVarF fSlotAt fStepOptionBind fRunCount
+m245StuckFourStuck = Prim.refl
+
+m245StuckEvents :
+  Id (List BEvent) (fRunEvents m245StuckRecord) nil
+unfolding fRunEvents append
+m245StuckEvents = Prim.refl
+
+abbrev m245LargePos : FInt
+m245LargePos = fi-pos 699999
+
+abbrev m245LargeNeg : FInt
+m245LargeNeg = fi-negsuc 699999
+
+m245LargePosTyped : FHasType nil (f-int m245LargePos) ft-int
+m245LargePosTyped = fth-int
+
+m245LargeNegTyped : FHasType nil (f-int m245LargeNeg) ft-int
+m245LargeNegTyped = fth-int
+
+m245LargePosEval :
+  FEval nil nil (f-int m245LargePos) bInitial nil nil (fv-int m245LargePos) bInitial
+m245LargePosEval = fe-int
+
+m245LargeNegEval :
+  FEval nil nil (f-int m245LargeNeg) bInitial nil nil (fv-int m245LargeNeg) bInitial
+m245LargeNegEval = fe-int
