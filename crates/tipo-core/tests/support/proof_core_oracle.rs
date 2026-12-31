@@ -1,6 +1,6 @@
 use tipo_core::proof_core::{
-    ProofBinding, ProofConfig, ProofCont, ProofExpr, ProofLoan, ProofRun, ProofSlot, ProofState,
-    ProofStepError, ProofType, ProofTypeError, ProofValue,
+    ProofBinding, ProofConfig, ProofCont, ProofExpr, ProofLoan, ProofRun, ProofRunRecord,
+    ProofRunResult, ProofSlot, ProofState, ProofStepError, ProofType, ProofTypeError, ProofValue,
 };
 use tipo_core::{LoanId, ResourceId, TraceEvent};
 
@@ -643,4 +643,25 @@ pub fn oracle_run(config: ProofConfig) -> Result<ProofRun, ProofStepError> {
         steps.push(config.clone());
     }
     Err(ProofStepError::StepLimit)
+}
+
+pub fn oracle_run_f(fuel: usize, config: ProofConfig) -> ProofRunResult {
+    let mut config = config;
+    let mut record = ProofRunRecord {
+        steps: vec![config.clone()],
+        step_events: Vec::new(),
+    };
+    for _ in 0..fuel {
+        if matches!(&config, ProofConfig::Done { kont, .. } if kont.is_empty()) {
+            return ProofRunResult::Done(record);
+        }
+        let (events, next) = match oracle_step(&config) {
+            Ok(step) => step,
+            Err(_) => return ProofRunResult::Stuck(record),
+        };
+        record.step_events.push(events);
+        config = next;
+        record.steps.push(config.clone());
+    }
+    ProofRunResult::Limit(record)
 }
