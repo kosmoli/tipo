@@ -56,7 +56,7 @@ AnTT-aligned classifications where the Rust semantics overlap:
 - `VarUnbound { index }`
 - `MoveUnbound`, `MoveNotOwned`, `MoveDeadResource`
 - `DeleteUnbound`, `DeleteNotOwned`, `DeleteDeadResource`, `DeleteActiveLoan`
-- `LetReturnNoBinding`, `LetReturnValueMismatch`, `LetReturnBorrowedOwner`
+- `LetReturnNoBinding`, `LetReturnValueMismatch`
 - `LetBodyNoContext`, `LetBodyCleanupInvalidSlot`,
   `LetBodyCleanupDeadResource`, `LetBodyCleanupActiveLoan`
 - `IfNonBool { found }`

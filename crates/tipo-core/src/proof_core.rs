@@ -301,9 +301,6 @@ pub enum ProofStepFailure {
         expected: ProofType,
         found: ProofType,
     },
-    LetReturnBorrowedOwner {
-        resource: ResourceId,
-    },
     LetBodyNoContext,
     LetBodyCleanupInvalidSlot {
         slot: ProofSlot,
@@ -1565,16 +1562,6 @@ fn classify_step_failure(config: &ProofConfig, error: &ProofStepError) -> ProofS
                     found: *found,
                 },
                 Some(ProofCont::If { .. }) => ProofStepFailure::IfNonBool { found: *found },
-                _ => ProofStepFailure::Legacy(error.clone()),
-            }
-        }
-        (ProofConfig::Done { value, kont, .. }, ProofStepError::ExpectedMove(_)) => {
-            match (kont.first(), value) {
-                (Some(ProofCont::Let { .. }), ProofValue::Handle(resource)) => {
-                    ProofStepFailure::LetReturnBorrowedOwner {
-                        resource: *resource,
-                    }
-                }
                 _ => ProofStepFailure::Legacy(error.clone()),
             }
         }
