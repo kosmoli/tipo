@@ -228,6 +228,176 @@ impl fmt::Display for ProofStepError {
 impl std::error::Error for ProofStepError {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeadResourceReason {
+    Unallocated,
+    Deleted,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DuplicateResourceReason {
+    Allocated,
+    Deleted,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProofStepFailure {
+    NewDuplicateResource {
+        resource: ResourceId,
+        reason: DuplicateResourceReason,
+    },
+    VarUnbound {
+        index: usize,
+    },
+    VarOwned {
+        index: usize,
+        resource: ResourceId,
+    },
+    VarBorrowedOwner {
+        index: usize,
+        resource: ResourceId,
+    },
+    VarMoved {
+        index: usize,
+        resource: ResourceId,
+    },
+    VarDeleted {
+        index: usize,
+        resource: ResourceId,
+    },
+    VarBorrowed {
+        index: usize,
+        resource: ResourceId,
+        loan: LoanId,
+    },
+    MoveUnbound {
+        index: usize,
+    },
+    MoveNotOwned {
+        index: usize,
+        slot: ProofSlot,
+    },
+    MoveDeadResource {
+        resource: ResourceId,
+        reason: DeadResourceReason,
+    },
+    DeleteUnbound {
+        index: usize,
+    },
+    DeleteNotOwned {
+        index: usize,
+        slot: ProofSlot,
+    },
+    DeleteDeadResource {
+        resource: ResourceId,
+        reason: DeadResourceReason,
+    },
+    DeleteActiveLoan {
+        resource: ResourceId,
+    },
+    LetReturnNoBinding {
+        ty: ProofType,
+    },
+    LetReturnValueMismatch {
+        expected: ProofType,
+        found: ProofType,
+    },
+    LetReturnBorrowedOwner {
+        resource: ResourceId,
+    },
+    LetBodyNoContext,
+    LetBodyCleanupInvalidSlot {
+        slot: ProofSlot,
+        value: ProofValue,
+    },
+    LetBodyCleanupDeadResource {
+        resource: ResourceId,
+        reason: DeadResourceReason,
+    },
+    LetBodyCleanupActiveLoan {
+        resource: ResourceId,
+    },
+    BeginDiscardDeadResource {
+        resource: ResourceId,
+        reason: DeadResourceReason,
+    },
+    BeginDiscardActiveLoan {
+        resource: ResourceId,
+    },
+    IfNonBool {
+        found: ProofType,
+    },
+    BorrowStartUnbound {
+        index: usize,
+    },
+    BorrowStartNotOwnable {
+        index: usize,
+        slot: ProofSlot,
+    },
+    BorrowStartDeadResource {
+        resource: ResourceId,
+        reason: DeadResourceReason,
+    },
+    BorrowStartDuplicateLoan {
+        loan: LoanId,
+    },
+    ReadUnbound {
+        index: usize,
+    },
+    ReadNotBorrow {
+        index: usize,
+        slot: ProofSlot,
+    },
+    ReadDeadResource {
+        resource: ResourceId,
+        reason: DeadResourceReason,
+    },
+    ReadUnknownLoan {
+        loan: LoanId,
+    },
+    BorrowReturnNoContext,
+    BorrowReturnInvalidHead {
+        actual: ProofSlot,
+    },
+    BorrowReturnWrongResource {
+        expected: ResourceId,
+        actual: ResourceId,
+    },
+    BorrowReturnWrongLoan {
+        expected: LoanId,
+        actual: LoanId,
+    },
+    BorrowReturnWrongInnerContext {
+        expected: Vec<ProofSlot>,
+        actual: Vec<ProofSlot>,
+    },
+    BorrowReturnUnknownLoan {
+        loan: LoanId,
+    },
+    Legacy(ProofStepError),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProofStepFails {
+    AlreadyDone,
+    Failure(ProofStepFailure),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProofStepResult {
+    Step {
+        events: Vec<TraceEvent>,
+        next: ProofConfig,
+    },
+    Stuck,
+}
+
+impl ProofStepResult {
+    pub fn is_stuck(&self) -> bool {
+        matches!(self, Self::Stuck)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProofRun {
     pub events: Vec<TraceEvent>,
     pub step_events: Vec<Vec<TraceEvent>>,
@@ -309,6 +479,7 @@ impl ProofRunResult {
 enum RecordedRunExit {
     Done(ProofRunRecord),
     Stuck {
+        failure: ProofStepFails,
         error: ProofStepError,
         record: ProofRunRecord,
     },
@@ -328,7 +499,12 @@ fn record_run(fuel: usize, config: ProofConfig) -> RecordedRunExit {
         let (events, next) = match step(&config) {
             Ok(step) => step,
             Err(error) => {
-                return RecordedRunExit::Stuck { error, record };
+                let failure = classify_step_failure(&config, &error);
+                return RecordedRunExit::Stuck {
+                    failure,
+                    error,
+                    record,
+                };
             }
         };
         record.step_events.push(events);
@@ -341,7 +517,12 @@ fn record_run(fuel: usize, config: ProofConfig) -> RecordedRunExit {
 pub fn run_f(fuel: usize, config: ProofConfig) -> ProofRunResult {
     match record_run(fuel, config) {
         RecordedRunExit::Done(record) => ProofRunResult::Done(record),
-        RecordedRunExit::Stuck { record, .. } => ProofRunResult::Stuck(record),
+        RecordedRunExit::Stuck {
+            failure, record, ..
+        } => {
+            let _ = failure;
+            ProofRunResult::Stuck(record)
+        }
         RecordedRunExit::Limit(record) => ProofRunResult::Limit(record),
     }
 }
@@ -1175,6 +1356,295 @@ pub fn step(config: &ProofConfig) -> Result<(Vec<TraceEvent>, ProofConfig), Proo
                 }
             }
         }
+    }
+}
+
+fn dead_resource_reason(state: &ProofState, resource: ResourceId) -> DeadResourceReason {
+    if state.deleted.contains(&resource) {
+        DeadResourceReason::Deleted
+    } else {
+        DeadResourceReason::Unallocated
+    }
+}
+
+fn duplicate_resource_reason(state: &ProofState, resource: ResourceId) -> DuplicateResourceReason {
+    if state.allocated.contains(&resource) {
+        DuplicateResourceReason::Allocated
+    } else {
+        DuplicateResourceReason::Deleted
+    }
+}
+
+fn var_slot_failure(ctx: &[ProofSlot], index: usize) -> Option<ProofStepFailure> {
+    let slot = ctx.get(index)?;
+    match slot {
+        ProofSlot::Owned(resource) => Some(ProofStepFailure::VarOwned {
+            index,
+            resource: *resource,
+        }),
+        ProofSlot::BorrowedOwner(resource) => Some(ProofStepFailure::VarBorrowedOwner {
+            index,
+            resource: *resource,
+        }),
+        ProofSlot::Moved(resource) => Some(ProofStepFailure::VarMoved {
+            index,
+            resource: *resource,
+        }),
+        ProofSlot::Deleted(resource) => Some(ProofStepFailure::VarDeleted {
+            index,
+            resource: *resource,
+        }),
+        ProofSlot::Borrowed { resource, loan } => Some(ProofStepFailure::VarBorrowed {
+            index,
+            resource: *resource,
+            loan: *loan,
+        }),
+        _ => None,
+    }
+}
+
+fn borrow_return_shape_failure(ctx: &[ProofSlot], cont: &ProofCont) -> Option<ProofStepFailure> {
+    let ProofCont::Borrow {
+        inner_outer,
+        resource,
+        loan,
+        ..
+    } = cont
+    else {
+        return None;
+    };
+    let Some((head, actual_inner)) = ctx.split_first() else {
+        return Some(ProofStepFailure::BorrowReturnNoContext);
+    };
+    match head {
+        ProofSlot::Borrowed {
+            resource: actual_resource,
+            loan: actual_loan,
+        } => {
+            if actual_resource != resource {
+                Some(ProofStepFailure::BorrowReturnWrongResource {
+                    expected: *resource,
+                    actual: *actual_resource,
+                })
+            } else if actual_loan != loan {
+                Some(ProofStepFailure::BorrowReturnWrongLoan {
+                    expected: *loan,
+                    actual: *actual_loan,
+                })
+            } else if actual_inner != inner_outer {
+                Some(ProofStepFailure::BorrowReturnWrongInnerContext {
+                    expected: inner_outer.clone(),
+                    actual: actual_inner.to_vec(),
+                })
+            } else {
+                None
+            }
+        }
+        other => Some(ProofStepFailure::BorrowReturnInvalidHead {
+            actual: other.clone(),
+        }),
+    }
+}
+
+fn classify_step_failure(config: &ProofConfig, error: &ProofStepError) -> ProofStepFails {
+    if matches!(error, ProofStepError::AlreadyDone) {
+        return ProofStepFails::AlreadyDone;
+    }
+    let failure = match (config, error) {
+        (ProofConfig::Eval { ctx: _, expr, .. }, ProofStepError::UnboundVariable(_)) => {
+            match expr {
+                ProofExpr::Var(index) => ProofStepFailure::VarUnbound { index: *index },
+                ProofExpr::Move(index) => ProofStepFailure::MoveUnbound { index: *index },
+                ProofExpr::Delete(index) => ProofStepFailure::DeleteUnbound { index: *index },
+                ProofExpr::WithBorrow { owner, .. } => {
+                    ProofStepFailure::BorrowStartUnbound { index: *owner }
+                }
+                ProofExpr::Read(index) => ProofStepFailure::ReadUnbound { index: *index },
+                _ => ProofStepFailure::Legacy(error.clone()),
+            }
+        }
+        (ProofConfig::Eval { ctx, expr, .. }, ProofStepError::ExpectedOwned(_)) => {
+            let slot = ctx
+                .get(match expr {
+                    ProofExpr::Move(index) | ProofExpr::Delete(index) => *index,
+                    ProofExpr::WithBorrow { owner, .. } => *owner,
+                    _ => usize::MAX,
+                })
+                .cloned()
+                .unwrap_or(ProofSlot::Unit);
+            match expr {
+                ProofExpr::Move(index) => ProofStepFailure::MoveNotOwned {
+                    index: *index,
+                    slot,
+                },
+                ProofExpr::Delete(index) => ProofStepFailure::DeleteNotOwned {
+                    index: *index,
+                    slot,
+                },
+                ProofExpr::WithBorrow { owner, .. } => ProofStepFailure::BorrowStartNotOwnable {
+                    index: *owner,
+                    slot,
+                },
+                _ => ProofStepFailure::Legacy(error.clone()),
+            }
+        }
+        (ProofConfig::Eval { ctx, expr, .. }, ProofStepError::ExpectedBorrow(_)) => match expr {
+            ProofExpr::Var(index) => var_slot_failure(ctx, *index)
+                .unwrap_or_else(|| ProofStepFailure::Legacy(error.clone())),
+            ProofExpr::Read(index) => ProofStepFailure::ReadNotBorrow {
+                index: *index,
+                slot: ctx.get(*index).cloned().unwrap_or(ProofSlot::Unit),
+            },
+            _ => ProofStepFailure::Legacy(error.clone()),
+        },
+        (ProofConfig::Eval { ctx, expr, .. }, ProofStepError::ExpectedMove(_)) => match expr {
+            ProofExpr::Var(index) => var_slot_failure(ctx, *index)
+                .unwrap_or_else(|| ProofStepFailure::Legacy(error.clone())),
+            _ => ProofStepFailure::Legacy(error.clone()),
+        },
+        (
+            ProofConfig::Eval {
+                expr: ProofExpr::NewHandle,
+                state,
+                ..
+            },
+            ProofStepError::DuplicateResource(resource),
+        ) => ProofStepFailure::NewDuplicateResource {
+            resource: *resource,
+            reason: duplicate_resource_reason(state, *resource),
+        },
+        (ProofConfig::Eval { expr, state, .. }, ProofStepError::DeadResource(resource)) => {
+            let reason = dead_resource_reason(state, *resource);
+            match expr {
+                ProofExpr::Move(_) => ProofStepFailure::MoveDeadResource {
+                    resource: *resource,
+                    reason,
+                },
+                ProofExpr::Delete(_) => ProofStepFailure::DeleteDeadResource {
+                    resource: *resource,
+                    reason,
+                },
+                ProofExpr::WithBorrow { .. } => ProofStepFailure::BorrowStartDeadResource {
+                    resource: *resource,
+                    reason,
+                },
+                ProofExpr::Read(_) => ProofStepFailure::ReadDeadResource {
+                    resource: *resource,
+                    reason,
+                },
+                _ => ProofStepFailure::Legacy(error.clone()),
+            }
+        }
+        (
+            ProofConfig::Eval {
+                expr: ProofExpr::Delete(_),
+                ..
+            },
+            ProofStepError::ActiveLoan(resource),
+        ) => ProofStepFailure::DeleteActiveLoan {
+            resource: *resource,
+        },
+        (
+            ProofConfig::Eval {
+                expr: ProofExpr::WithBorrow { .. },
+                ..
+            },
+            ProofStepError::DuplicateLoan(loan),
+        ) => ProofStepFailure::BorrowStartDuplicateLoan { loan: *loan },
+        (
+            ProofConfig::Eval {
+                expr: ProofExpr::Read(_),
+                ..
+            },
+            ProofStepError::UnknownLoan(loan),
+        ) => ProofStepFailure::ReadUnknownLoan { loan: *loan },
+        (ProofConfig::Done { kont, .. }, ProofStepError::TypeMismatch { expected, found }) => {
+            match kont.first() {
+                Some(ProofCont::Let { .. }) => ProofStepFailure::LetReturnValueMismatch {
+                    expected: *expected,
+                    found: *found,
+                },
+                Some(ProofCont::If { .. }) => ProofStepFailure::IfNonBool { found: *found },
+                _ => ProofStepFailure::Legacy(error.clone()),
+            }
+        }
+        (ProofConfig::Done { value, kont, .. }, ProofStepError::ExpectedMove(_)) => {
+            match (kont.first(), value) {
+                (Some(ProofCont::Let { .. }), ProofValue::Handle(resource)) => {
+                    ProofStepFailure::LetReturnBorrowedOwner {
+                        resource: *resource,
+                    }
+                }
+                _ => ProofStepFailure::Legacy(error.clone()),
+            }
+        }
+        (ProofConfig::Done { ctx, kont, .. }, ProofStepError::InvalidContext) => match kont.first()
+        {
+            Some(ProofCont::Let { ty, .. }) => ProofStepFailure::LetReturnNoBinding { ty: *ty },
+            Some(ProofCont::LetBody { .. }) => {
+                if ctx.is_empty() {
+                    ProofStepFailure::LetBodyNoContext
+                } else {
+                    ProofStepFailure::LetBodyCleanupInvalidSlot {
+                        slot: ctx[0].clone(),
+                        value: match config {
+                            ProofConfig::Done { value, .. } => value.clone(),
+                            _ => unreachable!(),
+                        },
+                    }
+                }
+            }
+            Some(ProofCont::Borrow { .. }) => borrow_return_shape_failure(ctx, &kont[0])
+                .unwrap_or_else(|| ProofStepFailure::Legacy(error.clone())),
+            _ => ProofStepFailure::Legacy(error.clone()),
+        },
+        (ProofConfig::Done { kont, state, .. }, ProofStepError::DeadResource(resource)) => {
+            let reason = dead_resource_reason(state, *resource);
+            match kont.first() {
+                Some(ProofCont::LetBody { .. }) => ProofStepFailure::LetBodyCleanupDeadResource {
+                    resource: *resource,
+                    reason,
+                },
+                Some(ProofCont::Begin { .. }) => ProofStepFailure::BeginDiscardDeadResource {
+                    resource: *resource,
+                    reason,
+                },
+                _ => ProofStepFailure::Legacy(error.clone()),
+            }
+        }
+        (ProofConfig::Done { kont, .. }, ProofStepError::ActiveLoan(resource)) => {
+            match kont.first() {
+                Some(ProofCont::LetBody { .. }) => ProofStepFailure::LetBodyCleanupActiveLoan {
+                    resource: *resource,
+                },
+                Some(ProofCont::Begin { .. }) => ProofStepFailure::BeginDiscardActiveLoan {
+                    resource: *resource,
+                },
+                _ => ProofStepFailure::Legacy(error.clone()),
+            }
+        }
+        (ProofConfig::Done { kont, .. }, ProofStepError::UnknownLoan(loan)) => match kont.first() {
+            Some(ProofCont::Borrow { .. }) => {
+                ProofStepFailure::BorrowReturnUnknownLoan { loan: *loan }
+            }
+            _ => ProofStepFailure::Legacy(error.clone()),
+        },
+        _ => ProofStepFailure::Legacy(error.clone()),
+    };
+    ProofStepFails::Failure(failure)
+}
+
+pub fn step_f(config: &ProofConfig) -> ProofStepResult {
+    match step(config) {
+        Ok((events, next)) => ProofStepResult::Step { events, next },
+        Err(_) => ProofStepResult::Stuck,
+    }
+}
+
+pub fn step_fails(config: &ProofConfig) -> Option<ProofStepFails> {
+    match step(config) {
+        Ok(_) => None,
+        Err(error) => Some(classify_step_failure(config, &error)),
     }
 }
 

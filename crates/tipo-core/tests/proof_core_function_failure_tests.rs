@@ -8,7 +8,12 @@ fn empty_state() -> ProofState {
     ProofState::default()
 }
 
-fn eval(ctx: Vec<ProofSlot>, expr: ProofExpr, state: ProofState, kont: Vec<ProofCont>) -> ProofConfig {
+fn eval(
+    ctx: Vec<ProofSlot>,
+    expr: ProofExpr,
+    state: ProofState,
+    kont: Vec<ProofCont>,
+) -> ProofConfig {
     ProofConfig::Eval {
         ctx,
         expr,
@@ -97,11 +102,7 @@ fn variable_slot_shapes_remain_distinct_and_keep_legacy_zero_index() {
     ];
     for (slot, failure, legacy) in cases {
         let config = eval(vec![slot], ProofExpr::Var(0), empty_state(), Vec::new());
-        assert_failure(
-            &config,
-            ProofStepFails::Failure(failure),
-            legacy,
-        );
+        assert_failure(&config, ProofStepFails::Failure(failure), legacy);
     }
 }
 
@@ -202,9 +203,7 @@ fn let_return_checks_binding_before_value_shape() {
     );
     assert_failure(
         &config,
-        ProofStepFails::Failure(ProofStepFailure::LetReturnNoBinding {
-            ty: ProofType::Ref,
-        }),
+        ProofStepFails::Failure(ProofStepFailure::LetReturnNoBinding { ty: ProofType::Ref }),
         ProofStepError::InvalidContext,
     );
 
@@ -304,7 +303,7 @@ fn same_handle_keep_precedes_cleanup_failure() {
         Ok((
             Vec::new(),
             done(
-                vec![ProofSlot::Unit],
+                Vec::new(),
                 ProofValue::Handle(ResourceId(7)),
                 state,
                 Vec::new(),
