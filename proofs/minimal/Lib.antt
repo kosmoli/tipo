@@ -13672,10 +13672,14 @@ data FBaseType : FType → Type 0 where
   fb-int : FBaseType ft-int
   fb-handle : FBaseType ft-handle
 
+data FInt : Type 0 where
+  fi-pos : Nat → FInt
+  fi-negsuc : Nat → FInt
+
 data FExpr : Type 0 where
   f-unit : FExpr
   f-bool : BBool → FExpr
-  f-int : Nat → FExpr
+  f-int : FInt → FExpr
   f-new : FExpr
   f-var : Nat → FExpr
   f-let : FType → FExpr → FExpr → FExpr
@@ -13688,7 +13692,7 @@ data FExpr : Type 0 where
 data FValue : Type 0 where
   fv-unit : FValue
   fv-bool : BBool → FValue
-  fv-int : Nat → FValue
+  fv-int : FInt → FValue
   fv-handle : Nat → FValue
   fv-function : FType → FType → FExpr → FValue
 
@@ -13704,7 +13708,7 @@ data FBinding : Type 0 where
 data FSlot : Type 0 where
   fs-unit : FSlot
   fs-bool : BBool → FSlot
-  fs-int : Nat → FSlot
+  fs-int : FInt → FSlot
   fs-owned : Nat → FSlot
   fs-moved : Nat → FSlot
   fs-deleted : Nat → FSlot
@@ -13823,7 +13827,7 @@ data FHasType : List FBinding → FExpr → FType → Type 0 where
   fth-unit : {ctx : List FBinding} → FHasType ctx f-unit ft-unit
   fth-bool : {ctx : List FBinding} {value : BBool} →
     FHasType ctx (f-bool value) ft-bool
-  fth-int : {ctx : List FBinding} {value : Nat} →
+  fth-int : {ctx : List FBinding} {value : FInt} →
     FHasType ctx (f-int value) ft-int
   fth-new : {ctx : List FBinding} → FHasType ctx f-new ft-handle
   fth-var : {ctx : List FBinding} {index : Nat} {binding : FBinding} →
@@ -13853,7 +13857,7 @@ data FHasType : List FBinding → FExpr → FType → Type 0 where
 data FValueHasType : FValue → FType → Type 0 where
   fvht-unit : FValueHasType fv-unit ft-unit
   fvht-bool : {value : BBool} → FValueHasType (fv-bool value) ft-bool
-  fvht-int : {value : Nat} → FValueHasType (fv-int value) ft-int
+  fvht-int : {value : FInt} → FValueHasType (fv-int value) ft-int
   fvht-handle : {id : Nat} → FValueHasType (fv-handle id) ft-handle
   fvht-function : {arg res : FType} {body : FExpr} →
     (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
@@ -13863,7 +13867,7 @@ data FValueHasType : FValue → FType → Type 0 where
 data FValueSlot : FValue → FBinding → FSlot → Type 0 where
   fvs-unit : FValueSlot fv-unit fbind-unit fs-unit
   fvs-bool : {value : BBool} → FValueSlot (fv-bool value) fbind-bool (fs-bool value)
-  fvs-int : {value : Nat} → FValueSlot (fv-int value) fbind-int (fs-int value)
+  fvs-int : {value : FInt} → FValueSlot (fv-int value) fbind-int (fs-int value)
   fvs-handle : {id : Nat} → FValueSlot (fv-handle id) fbind-owned (fs-owned id)
   fvs-function : {arg res : FType} {body : FExpr} →
     (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
@@ -13874,7 +13878,7 @@ data FValueSlot : FValue → FBinding → FSlot → Type 0 where
 data FSlotValue : FSlot → FValue → Type 0 where
   fsv-unit : FSlotValue fs-unit fv-unit
   fsv-bool : {value : BBool} → FSlotValue (fs-bool value) (fv-bool value)
-  fsv-int : {value : Nat} → FSlotValue (fs-int value) (fv-int value)
+  fsv-int : {value : FInt} → FSlotValue (fs-int value) (fv-int value)
   fsv-handle : {id : Nat} → FSlotValue (fs-owned id) (fv-handle id)
   fsv-function : {arg res : FType} {body : FExpr} →
     (baseArg : FBaseType arg) → (baseRes : FBaseType res) →
@@ -13884,7 +13888,7 @@ data FSlotValue : FSlot → FValue → Type 0 where
 data FCopyableSlot : FSlot → Type 0 where
   fcopy-unit : FCopyableSlot fs-unit
   fcopy-bool : {value : BBool} → FCopyableSlot (fs-bool value)
-  fcopy-int : {value : Nat} → FCopyableSlot (fs-int value)
+  fcopy-int : {value : FInt} → FCopyableSlot (fs-int value)
   fcopy-function : {arg res : FType} {body : FExpr} →
     FCopyableSlot (fs-function arg res body)
 
@@ -14001,7 +14005,7 @@ data FDiscardValue : FValue → BState → List BEvent → BState → Type 0 whe
   f-discard-unit : {state : BState} → FDiscardValue fv-unit state nil state
   f-discard-bool : {value : BBool} {state : BState} →
     FDiscardValue (fv-bool value) state nil state
-  f-discard-int : {value : Nat} {state : BState} →
+  f-discard-int : {value : FInt} {state : BState} →
     FDiscardValue (fv-int value) state nil state
   f-discard-function : {arg res : FType} {body : FExpr} {state : BState} →
     FDiscardValue (fv-function arg res body) state nil state
@@ -14014,7 +14018,7 @@ data FDiscardValue : FValue → BState → List BEvent → BState → Type 0 whe
 data FDifferent : Nat → FValue → Type 0 where
   f-different-unit : {id : Nat} → FDifferent id fv-unit
   f-different-bool : {id : Nat} {value : BBool} → FDifferent id (fv-bool value)
-  f-different-int : {id : Nat} {value : Nat} → FDifferent id (fv-int value)
+  f-different-int : {id : Nat} {value : FInt} → FDifferent id (fv-int value)
   f-different-function :
     {id : Nat} {arg res : FType} {body : FExpr} →
     FDifferent id (fv-function arg res body)
@@ -14026,7 +14030,7 @@ data FLetClean : FSlot → FValue → BState → List BEvent → BState → Type
     FLetClean fs-unit value state nil state
   flc-bool : {value : FValue} {literal : BBool} {state : BState} →
     FLetClean (fs-bool literal) value state nil state
-  flc-int : {value : FValue} {literal : Nat} {state : BState} →
+  flc-int : {value : FValue} {literal : FInt} {state : BState} →
     FLetClean (fs-int literal) value state nil state
   flc-function : {arg res : FType} {body : FExpr} {value : FValue}
     {state : BState} →
@@ -14051,7 +14055,7 @@ data FEval :
   fe-bool : {bindings : List FBinding} {ctx : List FSlot} {value : BBool}
     {state : BState} →
     FEval bindings ctx (f-bool value) state nil ctx (fv-bool value) state
-  fe-int : {bindings : List FBinding} {ctx : List FSlot} {value : Nat}
+  fe-int : {bindings : List FBinding} {ctx : List FSlot} {value : FInt}
     {state : BState} →
     FEval bindings ctx (f-int value) state nil ctx (fv-int value) state
   fe-new : {bindings : List FBinding} {ctx : List FSlot} {state : BState} →
@@ -14141,7 +14145,7 @@ data FCtxMatches : List FBinding → List FSlot → Type 0 where
     FCtxMatches bindings ctx → FCtxMatches (cons fbind-unit bindings) (cons fs-unit ctx)
   fcm-bool : {value : BBool} {bindings : List FBinding} {ctx : List FSlot} →
     FCtxMatches bindings ctx → FCtxMatches (cons fbind-bool bindings) (cons (fs-bool value) ctx)
-  fcm-int : {value : Nat} {bindings : List FBinding} {ctx : List FSlot} →
+  fcm-int : {value : FInt} {bindings : List FBinding} {ctx : List FSlot} →
     FCtxMatches bindings ctx → FCtxMatches (cons fbind-int bindings) (cons (fs-int value) ctx)
   fcm-owned : {bindings : List FBinding} {ctx : List FSlot} {id : Nat} →
     FCtxMatches bindings ctx → FCtxMatches (cons fbind-owned bindings) (cons (fs-owned id) ctx)
@@ -14160,7 +14164,7 @@ data FCtxConsistent : List FSlot → BState → Type 0 where
     FCtxConsistent ctx state → FCtxConsistent (cons fs-unit ctx) state
   fcc-bool : {value : BBool} {ctx : List FSlot} {state : BState} →
     FCtxConsistent ctx state → FCtxConsistent (cons (fs-bool value) ctx) state
-  fcc-int : {value : Nat} {ctx : List FSlot} {state : BState} →
+  fcc-int : {value : FInt} {ctx : List FSlot} {state : BState} →
     FCtxConsistent ctx state → FCtxConsistent (cons (fs-int value) ctx) state
   fcc-owned : {id : Nat} {ctx : List FSlot} {state : BState} →
     BLive id state → NoActiveLoan id state.active → FCtxConsistent ctx state →
@@ -14179,7 +14183,7 @@ data FCtxConsistent : List FSlot → BState → Type 0 where
 data FValueLive : FValue → BState → Type 0 where
   flv-unit : {state : BState} → FValueLive fv-unit state
   flv-bool : {value : BBool} {state : BState} → FValueLive (fv-bool value) state
-  flv-int : {value : Nat} {state : BState} → FValueLive (fv-int value) state
+  flv-int : {value : FInt} {state : BState} → FValueLive (fv-int value) state
   flv-function : {arg res : FType} {body : FExpr} {state : BState} →
     FValueLive (fv-function arg res body) state
   flv-handle : {id : Nat} {state : BState} → BLive id state →
@@ -14191,7 +14195,7 @@ data FNoOwned : Nat → List FSlot → Type 0 where
     FNoOwned id ctx → FNoOwned id (cons fs-unit ctx)
   fno-bool : {id : Nat} {value : BBool} {ctx : List FSlot} →
     FNoOwned id ctx → FNoOwned id (cons (fs-bool value) ctx)
-  fno-int : {id : Nat} {value : Nat} {ctx : List FSlot} →
+  fno-int : {id : Nat} {value : FInt} {ctx : List FSlot} →
     FNoOwned id ctx → FNoOwned id (cons (fs-int value) ctx)
   fno-function : {id : Nat} {arg res : FType} {body : FExpr} {ctx : List FSlot} →
     FNoOwned id ctx → FNoOwned id (cons (fs-function arg res body) ctx)
@@ -14208,7 +14212,7 @@ data FCtxLinear : List FSlot → Type 0 where
   fcl-unit : {ctx : List FSlot} → FCtxLinear ctx → FCtxLinear (cons fs-unit ctx)
   fcl-bool : {value : BBool} {ctx : List FSlot} →
     FCtxLinear ctx → FCtxLinear (cons (fs-bool value) ctx)
-  fcl-int : {value : Nat} {ctx : List FSlot} →
+  fcl-int : {value : FInt} {ctx : List FSlot} →
     FCtxLinear ctx → FCtxLinear (cons (fs-int value) ctx)
   fcl-function : {arg res : FType} {body : FExpr} {ctx : List FSlot} →
     FCtxLinear ctx → FCtxLinear (cons (fs-function arg res body) ctx)
@@ -14226,7 +14230,7 @@ data FCtxDisjoint : List FSlot → List FSlot → Type 0 where
     FCtxDisjoint ctx right → FCtxDisjoint (cons fs-unit ctx) right
   fcd-bool-left : {value : BBool} {ctx right : List FSlot} →
     FCtxDisjoint ctx right → FCtxDisjoint (cons (fs-bool value) ctx) right
-  fcd-int-left : {value : Nat} {ctx right : List FSlot} →
+  fcd-int-left : {value : FInt} {ctx right : List FSlot} →
     FCtxDisjoint ctx right → FCtxDisjoint (cons (fs-int value) ctx) right
   fcd-function-left : {arg res : FType} {body : FExpr} {ctx right : List FSlot} →
     FCtxDisjoint ctx right → FCtxDisjoint (cons (fs-function arg res body) ctx) right
@@ -14241,7 +14245,7 @@ data FCtxDisjoint : List FSlot → List FSlot → Type 0 where
     FCtxDisjoint left ctx → FCtxDisjoint left (cons fs-unit ctx)
   fcd-bool-right : {value : BBool} {left ctx : List FSlot} →
     FCtxDisjoint left ctx → FCtxDisjoint left (cons (fs-bool value) ctx)
-  fcd-int-right : {value : Nat} {left ctx : List FSlot} →
+  fcd-int-right : {value : FInt} {left ctx : List FSlot} →
     FCtxDisjoint left ctx → FCtxDisjoint left (cons (fs-int value) ctx)
   fcd-function-right : {arg res : FType} {body : FExpr} {left ctx : List FSlot} →
     FCtxDisjoint left ctx → FCtxDisjoint left (cons (fs-function arg res body) ctx)
@@ -14256,7 +14260,7 @@ data FCtxDisjoint : List FSlot → List FSlot → Type 0 where
 data FValueUnalias : List FSlot → FValue → Type 0 where
   fvu-unit : {ctx : List FSlot} → FValueUnalias ctx fv-unit
   fvu-bool : {value : BBool} {ctx : List FSlot} → FValueUnalias ctx (fv-bool value)
-  fvu-int : {value : Nat} {ctx : List FSlot} → FValueUnalias ctx (fv-int value)
+  fvu-int : {value : FInt} {ctx : List FSlot} → FValueUnalias ctx (fv-int value)
   fvu-function : {arg res : FType} {body : FExpr} {ctx : List FSlot} →
     FValueUnalias ctx (fv-function arg res body)
   fvu-handle : {id : Nat} {ctx : List FSlot} →
@@ -15434,7 +15438,7 @@ fLetCleanOuterConsistent {ctx = ctx} outerCons disjoint (flc-drop {id = id} diff
 data FExecClean : FSlot → FValue → Type 0 where
   fec-unit : {value : FValue} → FExecClean fs-unit value
   fec-bool : {literal : BBool} {value : FValue} → FExecClean (fs-bool literal) value
-  fec-int : {literal : Nat} {value : FValue} → FExecClean (fs-int literal) value
+  fec-int : {literal : FInt} {value : FValue} → FExecClean (fs-int literal) value
   fec-function : {arg res : FType} {body : FExpr} {value : FValue} →
     FExecClean (fs-function arg res body) value
   fec-moved : {id : Nat} {value : FValue} → FExecClean (fs-moved id) value
@@ -15572,7 +15576,7 @@ data FExecHasType :
     {value : BBool} →
     FExecHasType bindings ctx (f-bool value) state nil ctx (fv-bool value) state ft-bool
   fex-int : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
-    {value : Nat} →
+    {value : FInt} →
     FExecHasType bindings ctx (f-int value) state nil ctx (fv-int value) state ft-int
   fex-new : {bindings : List FBinding} {ctx : List FSlot} {state : BState} →
     NotMem state.nextId state.allocated → NotMem state.nextId state.deleted →
@@ -16913,7 +16917,7 @@ data FStep : FConfig → List BEvent → FConfig → Type 0 where
     FStep (fc-eval bindings ctx (f-bool value) state kont) nil
       (fc-done bindings ctx (fv-bool value) state kont)
   f-step-int : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
-    {value : Nat} {kont : List FCont} →
+    {value : FInt} {kont : List FCont} →
     FStep (fc-eval bindings ctx (f-int value) state kont) nil
       (fc-done bindings ctx (fv-int value) state kont)
   f-step-new : {bindings : List FBinding} {ctx : List FSlot} {state : BState}
@@ -18233,10 +18237,30 @@ fLetReturnFComplete letBinding valueSlot =
   fStepOptionBindSomeRespect (fLetBindingFComplete letBinding)
     (fStepOptionBindSomeRespect (fValueSlotFComplete valueSlot) Prim.refl)
 
+fIntEqB : FInt → FInt → BBool
+fIntEqB (fi-pos first) (fi-pos second) = tNatEqB first second
+fIntEqB (fi-negsuc first) (fi-negsuc second) = tNatEqB first second
+fIntEqB first second = b-false
+
+fIntEqBTrueId :
+  {first second : FInt} → Id BBool (fIntEqB first second) b-true → Id FInt first second
+unfolding fIntEqB
+fIntEqBTrueId {first = fi-pos first} {second = fi-pos second} h =
+  fIdCong {f = fi-pos} (tNatEqBTrueId h)
+fIntEqBTrueId {first = fi-negsuc first} {second = fi-negsuc second} h =
+  fIdCong {f = fi-negsuc} (tNatEqBTrueId h)
+fIntEqBTrueId {first = fi-pos first} {second = fi-negsuc second} h = elim h [ ]
+fIntEqBTrueId {first = fi-negsuc first} {second = fi-pos second} h = elim h [ ]
+
+fIntEqBRefl : {value : FInt} → Id BBool (fIntEqB value value) b-true
+unfolding fIntEqB
+fIntEqBRefl {value = fi-pos value} = tNatEqBRefl
+fIntEqBRefl {value = fi-negsuc value} = tNatEqBRefl
+
 fExprEqB : FExpr → FExpr → BBool
 fExprEqB f-unit f-unit = b-true
 fExprEqB (f-bool first) (f-bool second) = tBoolEqB first second
-fExprEqB (f-int first) (f-int second) = tNatEqB first second
+fExprEqB (f-int first) (f-int second) = fIntEqB first second
 fExprEqB f-new f-new = b-true
 fExprEqB (f-var first) (f-var second) = tNatEqB first second
 fExprEqB (f-let ty1 value1 body1) (f-let ty2 value2 body2) =
@@ -18260,7 +18284,7 @@ fExprEqBSound {first = f-unit} {second = f-unit} h = Prim.refl
 fExprEqBSound {first = f-bool first} {second = f-bool second} h =
   fIdCong {f = f-bool} (tBoolEqBTrueId h)
 fExprEqBSound {first = f-int first} {second = f-int second} h =
-  fIdCong {f = f-int} (tNatEqBTrueId h)
+  fIdCong {f = f-int} (fIntEqBTrueId h)
 fExprEqBSound {first = f-new} {second = f-new} h = Prim.refl
 fExprEqBSound {first = f-var first} {second = f-var second} h =
   fIdCong {f = f-var} (tNatEqBTrueId h)
@@ -18295,7 +18319,7 @@ fExprEqBRefl : {expr : FExpr} → Id BBool (fExprEqB expr expr) b-true
 unfolding fExprEqB tAndB
 fExprEqBRefl {expr = f-unit} = Prim.refl
 fExprEqBRefl {expr = f-bool value} = tBoolEqBRefl
-fExprEqBRefl {expr = f-int value} = tNatEqBRefl
+fExprEqBRefl {expr = f-int value} = fIntEqBRefl
 fExprEqBRefl {expr = f-new} = Prim.refl
 fExprEqBRefl {expr = f-var value} = tNatEqBRefl
 fExprEqBRefl {expr = f-let ty value body} =
@@ -18353,7 +18377,7 @@ fBindingEqBRefl {binding = fbind-function arg res} =
 fSlotEqB : FSlot → FSlot → BBool
 fSlotEqB fs-unit fs-unit = b-true
 fSlotEqB (fs-bool first) (fs-bool second) = tBoolEqB first second
-fSlotEqB (fs-int first) (fs-int second) = tNatEqB first second
+fSlotEqB (fs-int first) (fs-int second) = fIntEqB first second
 fSlotEqB (fs-owned first) (fs-owned second) = tNatEqB first second
 fSlotEqB (fs-moved first) (fs-moved second) = tNatEqB first second
 fSlotEqB (fs-deleted first) (fs-deleted second) = tNatEqB first second
@@ -18370,7 +18394,7 @@ fSlotEqBSound {first = fs-unit} {second = fs-unit} h = Prim.refl
 fSlotEqBSound {first = fs-bool first} {second = fs-bool second} h =
   fIdCong {f = fs-bool} (tBoolEqBTrueId h)
 fSlotEqBSound {first = fs-int first} {second = fs-int second} h =
-  fIdCong {f = fs-int} (tNatEqBTrueId h)
+  fIdCong {f = fs-int} (fIntEqBTrueId h)
 fSlotEqBSound {first = fs-owned first} {second = fs-owned second} h =
   fIdCong {f = fs-owned} (tNatEqBTrueId h)
 fSlotEqBSound {first = fs-moved first} {second = fs-moved second} h =
@@ -18390,7 +18414,7 @@ fSlotEqBRefl : {slot : FSlot} → Id BBool (fSlotEqB slot slot) b-true
 unfolding fSlotEqB tAndB
 fSlotEqBRefl {slot = fs-unit} = Prim.refl
 fSlotEqBRefl {slot = fs-bool value} = tBoolEqBRefl
-fSlotEqBRefl {slot = fs-int value} = tNatEqBRefl
+fSlotEqBRefl {slot = fs-int value} = fIntEqBRefl
 fSlotEqBRefl {slot = fs-owned value} = tNatEqBRefl
 fSlotEqBRefl {slot = fs-moved value} = tNatEqBRefl
 fSlotEqBRefl {slot = fs-deleted value} = tNatEqBRefl
@@ -19466,7 +19490,7 @@ data FNonBaseType : FType → Type 0 where
 data FNotOwnedSlot : FSlot → Type 0 where
   ff-not-owned-unit : FNotOwnedSlot fs-unit
   ff-not-owned-bool : {value : BBool} → FNotOwnedSlot (fs-bool value)
-  ff-not-owned-int : {value : Nat} → FNotOwnedSlot (fs-int value)
+  ff-not-owned-int : {value : FInt} → FNotOwnedSlot (fs-int value)
   ff-not-owned-function : {arg res : FType} {body : FExpr} →
     FNotOwnedSlot (fs-function arg res body)
   ff-not-owned-moved : {id : Nat} → FNotOwnedSlot (fs-moved id)
@@ -19474,7 +19498,7 @@ data FNotOwnedSlot : FSlot → Type 0 where
 
 data FNonBoolValue : FValue → Type 0 where
   ff-non-bool-unit : FNonBoolValue fv-unit
-  ff-non-bool-int : {value : Nat} → FNonBoolValue (fv-int value)
+  ff-non-bool-int : {value : FInt} → FNonBoolValue (fv-int value)
   ff-non-bool-handle : {id : Nat} → FNonBoolValue (fv-handle id)
   ff-non-bool-function : {arg res : FType} {body : FExpr} →
     FNonBoolValue (fv-function arg res body)
@@ -19482,7 +19506,7 @@ data FNonBoolValue : FValue → Type 0 where
 data FNonFunctionValue : FValue → Type 0 where
   ff-non-function-unit : FNonFunctionValue fv-unit
   ff-non-function-bool : {value : BBool} → FNonFunctionValue (fv-bool value)
-  ff-non-function-int : {value : Nat} → FNonFunctionValue (fv-int value)
+  ff-non-function-int : {value : FInt} → FNonFunctionValue (fv-int value)
   ff-non-function-handle : {id : Nat} → FNonFunctionValue (fv-handle id)
 
 data FNonBaseBinding : FBinding → Type 0 where
@@ -22125,7 +22149,7 @@ abbrev m228Identity : FExpr
 m228Identity = f-lambda ft-int ft-int m228IdentityBody
 
 abbrev m228IdentityApply : FExpr
-m228IdentityApply = f-apply m228Identity (f-int 42)
+m228IdentityApply = f-apply m228Identity (f-int (fi-pos 42))
 
 m228IdentityTyped : FHasType nil m228IdentityApply ft-int
 unfolding fBaseBinding
@@ -22136,7 +22160,7 @@ m228IdentityTyped =
     f-argument-int
 
 m228IdentityEval :
-  FEval nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial
+  FEval nil nil m228IdentityApply bInitial nil nil (fv-int (fi-pos 42)) bInitial
 unfolding fBaseBinding append
 m228IdentityEval =
   fe-apply
@@ -22152,13 +22176,13 @@ m228IdentityEval =
     (fe-var-copy f-at-zero fsv-int fcopy-int)
     (flc-int)
 
-m228IdentityTypeSound : FValueHasType (fv-int 42) ft-int
+m228IdentityTypeSound : FValueHasType (fv-int (fi-pos 42)) ft-int
 m228IdentityTypeSound = fEvalTypeSound m228IdentityTyped fcm-nil m228IdentityEval
 
 abbrev m228LetFunction : FExpr
 m228LetFunction =
   f-let (ft-arrow ft-int ft-int) m228Identity
-    (f-apply (f-var zero) (f-int 7))
+    (f-apply (f-var zero) (f-int (fi-pos 7)))
 
 m228LetFunctionTyped : FHasType nil m228LetFunction ft-int
 unfolding fBaseBinding fBindingType
@@ -22172,7 +22196,7 @@ m228LetFunctionTyped =
       f-argument-int)
 
 m228LetFunctionEval :
-  FEval nil nil m228LetFunction bInitial nil nil (fv-int 7) bInitial
+  FEval nil nil m228LetFunction bInitial nil nil (fv-int (fi-pos 7)) bInitial
 unfolding fBaseBinding append fBindingType
 m228LetFunctionEval =
   fe-let {out = ft-int}
@@ -22473,7 +22497,7 @@ m228HigherOrderRejected :
     (ft-arrow (ft-arrow ft-int ft-int) ft-int) → ⊥
 m228HigherOrderRejected typed = fInferNoneRejects typed m228HigherOrderInferRefl
 
-m228LetFunctionTypeSound : FValueHasType (fv-int 7) ft-int
+m228LetFunctionTypeSound : FValueHasType (fv-int (fi-pos 7)) ft-int
 m228LetFunctionTypeSound =
   fEvalTypeSound m228LetFunctionTyped fcm-nil m228LetFunctionEval
 
@@ -22505,8 +22529,8 @@ unfolding fSetAt
 m229OwnedVarMove = fe-var-move f-at-zero (mem-head, notMemZeroNil)
 
 m229CopyVar :
-  FEval (cons fbind-int nil) (cons (fs-int 42) nil) (f-var zero) bInitial
-    nil (cons (fs-int 42) nil) (fv-int 42) bInitial
+  FEval (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (f-var zero) bInitial
+    nil (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial
 m229CopyVar = fe-var-copy f-at-zero fsv-int fcopy-int
 
 m229OwnedVarCopyImpossible :
@@ -22544,8 +22568,8 @@ m229HandleVarApplyTyped =
     f-argument-handle-var
 
 m229IdentitySafe :
-  FResourceReport bInitial nil nil nil (fv-int 42) bInitial ×
-    FValueHasType (fv-int 42) ft-int
+  FResourceReport bInitial nil nil nil (fv-int (fi-pos 42)) bInitial ×
+    FValueHasType (fv-int (fi-pos 42)) ft-int
 m229IdentitySafe =
   fEvalSafe m228IdentityTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
     Prim.refl m228IdentityEval
@@ -22568,8 +22592,8 @@ m229NestedCallSafe =
     Prim.refl m228NestedCallEval
 
 m229LetFunctionSafe :
-  FResourceReport bInitial nil nil nil (fv-int 7) bInitial ×
-    FValueHasType (fv-int 7) ft-int
+  FResourceReport bInitial nil nil nil (fv-int (fi-pos 7)) bInitial ×
+    FValueHasType (fv-int (fi-pos 7)) ft-int
 m229LetFunctionSafe =
   fEvalSafe m228LetFunctionTyped fcm-nil fcc-nil fcl-nil tInitialWellFormed
     Prim.refl m228LetFunctionEval
@@ -22608,7 +22632,7 @@ m230UnitExec :
 m230UnitExec = fex-unit
 
 m230IntExec :
-  FExecHasType nil nil (f-int 42) bInitial nil nil (fv-int 42) bInitial ft-int
+  FExecHasType nil nil (f-int (fi-pos 42)) bInitial nil nil (fv-int (fi-pos 42)) bInitial ft-int
 m230IntExec = fex-int
 
 m230NewExec :
@@ -22618,8 +22642,8 @@ m230NewExec :
 m230NewExec = fex-new notMemZeroNil notMemZeroNil
 
 m230CopyVarExec :
-  FExecHasType (cons fbind-int nil) (cons (fs-int 42) nil) (f-var zero)
-    bInitial nil (cons (fs-int 42) nil) (fv-int 42) bInitial ft-int
+  FExecHasType (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (f-var zero)
+    bInitial nil (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial ft-int
 unfolding fSlotBinding fBindingType
 m230CopyVarExec = fex-var-copy t-at-zero f-at-zero fsv-int fcopy-int
 
@@ -22681,14 +22705,14 @@ m230LetDeleteExec =
     fec-deleted
 
 m230IfTrueExec :
-  FExecHasType nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial
-    nil nil (fv-int 1) bInitial ft-int
+  FExecHasType nil nil (f-if (f-bool b-true) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial
+    nil nil (fv-int (fi-pos 1)) bInitial ft-int
 unfolding append
 m230IfTrueExec = fex-if-true fex-bool fth-int fex-int
 
 m230IfFalseExec :
-  FExecHasType nil nil (f-if (f-bool b-false) (f-int 1) (f-int 2)) bInitial
-    nil nil (fv-int 2) bInitial ft-int
+  FExecHasType nil nil (f-if (f-bool b-false) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial
+    nil nil (fv-int (fi-pos 2)) bInitial ft-int
 unfolding append
 m230IfFalseExec = fex-if-false fex-bool fth-int fex-int
 
@@ -22699,7 +22723,7 @@ unfolding fBaseBinding
 m230LambdaExec = fex-lambda fb-int fb-int m228IdentityBodyTyped
 
 m230IdentityExec :
-  FExecHasType nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial ft-int
+  FExecHasType nil nil m228IdentityApply bInitial nil nil (fv-int (fi-pos 42)) bInitial ft-int
 unfolding fBaseBinding fSlotBinding fBindingType append fExecCleanEvents fExecCleanFinal
 m230IdentityExec =
   fex-apply {final = bInitial}
@@ -22741,7 +22765,7 @@ m230InitialContext = record {
 }
 
 m230IdentityExecutes :
-  FEval nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial
+  FEval nil nil m228IdentityApply bInitial nil nil (fv-int (fi-pos 42)) bInitial
 m230IdentityExecutes =
   fExecHasTypeExecutes m230IdentityExec m230InitialContext
 
@@ -22823,7 +22847,7 @@ m230ReturnHandleExec =
     fec-moved
 
 abbrev m231IllTypedBody : FExpr
-m231IllTypedBody = f-apply (f-lambda ft-int ft-int f-unit) (f-int 42)
+m231IllTypedBody = f-apply (f-lambda ft-int ft-int f-unit) (f-int (fi-pos 42))
 
 m231IllTypedBodyInferRefl :
   Id (TOption FType) (fInfer nil m231IllTypedBody) to-none
@@ -22863,8 +22887,8 @@ m232UnitStepDeterministic = fStepDeterministic f-step-unit f-step-unit
 m232CopyStepDeterministic :
   Id (List BEvent) nil nil ×
     Id FConfig
-      (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial nil)
-      (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial nil)
+      (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial nil)
+      (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial nil)
 m232CopyStepDeterministic =
   fStepDeterministic
     (f-step-var-copy f-at-zero fsv-int fcopy-int)
@@ -22899,11 +22923,11 @@ m232LetValueStepDeterministic :
   Id (List BEvent) nil nil ×
     Id FConfig
       (fc-eval (cons fbind-int (cons fbind-int nil))
-        (cons (fs-int 42) (cons (fs-int 42) nil)) (f-var zero) bInitial
-        (cons (fk-let-body (cons fbind-int nil) (cons (fs-int 42) nil)) nil))
+        (cons (fs-int (fi-pos 42)) (cons (fs-int (fi-pos 42)) nil)) (f-var zero) bInitial
+        (cons (fk-let-body (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil)) nil))
       (fc-eval (cons fbind-int (cons fbind-int nil))
-        (cons (fs-int 42) (cons (fs-int 42) nil)) (f-var zero) bInitial
-        (cons (fk-let-body (cons fbind-int nil) (cons (fs-int 42) nil)) nil))
+        (cons (fs-int (fi-pos 42)) (cons (fs-int (fi-pos 42)) nil)) (f-var zero) bInitial
+        (cons (fk-let-body (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil)) nil))
 m232LetValueStepDeterministic =
   fStepDeterministic
     (f-step-let-value f-let-binding-int fvs-int)
@@ -22912,56 +22936,56 @@ m232LetValueStepDeterministic =
 m232LetBodyStepDeterministic :
   Id (List BEvent) nil nil ×
     Id FConfig
-      (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial nil)
-      (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial nil)
+      (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial nil)
+      (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial nil)
 m232LetBodyStepDeterministic =
   fStepDeterministic
-    (f-step-let-body {binding = fbind-int} (flc-int {literal = 42}))
-    (f-step-let-body {binding = fbind-int} (flc-int {literal = 42}))
+    (f-step-let-body {binding = fbind-int} (flc-int {literal = (fi-pos 42)}))
+    (f-step-let-body {binding = fbind-int} (flc-int {literal = (fi-pos 42)}))
 
 m232ApplyArgStepDeterministic :
   Id (List BEvent) nil nil ×
     Id FConfig
-      (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+      (fc-eval (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) m228IdentityBody
         bInitial (cons (fk-apply-return nil nil) nil))
-      (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+      (fc-eval (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) m228IdentityBody
         bInitial (cons (fk-apply-return nil nil) nil))
 unfolding fBaseBinding
 m232ApplyArgStepDeterministic =
   fStepDeterministic
     (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
       {body = m228IdentityBody} {state = bInitial} {kont = nil}
-      fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
+      fb-int (fvht-int {value = (fi-pos 42)}) f-let-binding-int (fvs-int {value = (fi-pos 42)}))
     (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
       {body = m228IdentityBody} {state = bInitial} {kont = nil}
-      fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
+      fb-int (fvht-int {value = (fi-pos 42)}) f-let-binding-int (fvs-int {value = (fi-pos 42)}))
 
 m232ApplyReturnStepDeterministic :
   Id (List BEvent) nil nil ×
-    Id FConfig (fc-done nil nil (fv-int 42) bInitial nil)
-      (fc-done nil nil (fv-int 42) bInitial nil)
+    Id FConfig (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil)
+      (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil)
 m232ApplyReturnStepDeterministic =
   fStepDeterministic
     (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
-      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = (fi-pos 42)}))
     (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
-      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = (fi-pos 42)}))
 
 m232IfTrueStepDeterministic :
   Id (List BEvent) nil nil ×
-    Id FConfig (fc-eval nil nil (f-int 1) bInitial nil)
-      (fc-eval nil nil (f-int 1) bInitial nil)
+    Id FConfig (fc-eval nil nil (f-int (fi-pos 1)) bInitial nil)
+      (fc-eval nil nil (f-int (fi-pos 1)) bInitial nil)
 m232IfTrueStepDeterministic =
-  fStepDeterministic (f-step-if-true {elseExpr = f-int 2})
-    (f-step-if-true {elseExpr = f-int 2})
+  fStepDeterministic (f-step-if-true {elseExpr = f-int (fi-pos 2)})
+    (f-step-if-true {elseExpr = f-int (fi-pos 2)})
 
 m232IfFalseStepDeterministic :
   Id (List BEvent) nil nil ×
-    Id FConfig (fc-eval nil nil (f-int 2) bInitial nil)
-      (fc-eval nil nil (f-int 2) bInitial nil)
+    Id FConfig (fc-eval nil nil (f-int (fi-pos 2)) bInitial nil)
+      (fc-eval nil nil (f-int (fi-pos 2)) bInitial nil)
 m232IfFalseStepDeterministic =
-  fStepDeterministic (f-step-if-false {thenExpr = f-int 1})
-    (f-step-if-false {thenExpr = f-int 1})
+  fStepDeterministic (f-step-if-false {thenExpr = f-int (fi-pos 1)})
+    (f-step-if-false {thenExpr = f-int (fi-pos 1)})
 
 m232TerminalZeroDeterministic :
   Id (List BEvent) nil nil ×
@@ -22983,7 +23007,7 @@ m232TerminalOneDeterministic =
 
 m232IdentityEvalDeterministic :
   Id (List BEvent) nil nil × Id (List FSlot) nil nil ×
-    Id FValue (fv-int 42) (fv-int 42) × Id BState bInitial bInitial
+    Id FValue (fv-int (fi-pos 42)) (fv-int (fi-pos 42)) × Id BState bInitial bInitial
 m232IdentityEvalDeterministic =
   fEvalDeterministic m228IdentityEval m228IdentityEval
 
@@ -23013,8 +23037,8 @@ m233UnitConfigExec :
 m233UnitConfigExec = fExecHasTypeConfigExec fex-unit m230InitialContext
 
 m233IntConfigExec :
-  FConfigExec (fc-eval nil nil (f-int 42) bInitial nil) ft-int
-m233IntConfigExec = fExecHasTypeConfigExec (fex-int {value = 42}) m230InitialContext
+  FConfigExec (fc-eval nil nil (f-int (fi-pos 42)) bInitial nil) ft-int
+m233IntConfigExec = fExecHasTypeConfigExec (fex-int {value = (fi-pos 42)}) m230InitialContext
 
 m233NewConfigExec :
   FConfigExec (fc-eval nil nil f-new bInitial nil) ft-handle
@@ -23115,92 +23139,92 @@ m233DeleteConfigExec :
 m233DeleteConfigExec = fExecHasTypeConfigExec m233DeleteTyped m233HandleContext
 
 m233IfTyped :
-  FExecHasType nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial
-    nil nil (fv-int 1) bInitial ft-int
+  FExecHasType nil nil (f-if (f-bool b-true) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial
+    nil nil (fv-int (fi-pos 1)) bInitial ft-int
 unfolding append
 m233IfTyped =
-  fex-if-true (fex-bool {value = b-true}) fth-int (fex-int {value = 1})
+  fex-if-true (fex-bool {value = b-true}) fth-int (fex-int {value = (fi-pos 1)})
 
 m233IfConfigExec :
   FConfigExec
-    (fc-eval nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial nil) ft-int
+    (fc-eval nil nil (f-if (f-bool b-true) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial nil) ft-int
 m233IfConfigExec = fExecHasTypeConfigExec m233IfTyped m230InitialContext
 
 m233IfCondResidual :
   FConfigExec
     (fc-eval nil nil (f-bool b-true) bInitial
-      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+      (cons (fk-if (f-int (fi-pos 1)) (f-int (fi-pos 2))) nil)) ft-int
 m233IfCondResidual = fStepPreservesConfigExec m233IfConfigExec f-step-if
 
 m233IfCondDoneResidual :
   FConfigExec
     (fc-done nil nil (fv-bool b-true) bInitial
-      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+      (cons (fk-if (f-int (fi-pos 1)) (f-int (fi-pos 2))) nil)) ft-int
 m233IfCondDoneResidual =
   fStepPreservesConfigExec m233IfCondResidual (f-step-bool {value = b-true})
 
 m233IfBranchResidual :
-  FConfigExec (fc-eval nil nil (f-int 1) bInitial nil) ft-int
+  FConfigExec (fc-eval nil nil (f-int (fi-pos 1)) bInitial nil) ft-int
 m233IfBranchResidual =
   fStepPreservesConfigExec m233IfCondDoneResidual
-    (f-step-if-true {elseExpr = f-int 2})
+    (f-step-if-true {elseExpr = f-int (fi-pos 2)})
 
 m233ApplyFuncResidual :
   FConfigExec
     (fc-eval nil nil (f-lambda ft-int ft-int m228IdentityBody) bInitial
-      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+      (cons (fk-apply-func (f-int (fi-pos 42))) nil)) ft-int
 m233ApplyFuncResidual = fStepPreservesConfigExec m233IdentityConfigExec f-step-apply
 
 m233ApplyFuncDoneResidual :
   FConfigExec
     (fc-done nil nil (fv-function ft-int ft-int m228IdentityBody) bInitial
-      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+      (cons (fk-apply-func (f-int (fi-pos 42))) nil)) ft-int
 m233ApplyFuncDoneResidual =
   fStepPreservesConfigExec m233ApplyFuncResidual
     (f-step-lambda {arg = ft-int} {res = ft-int} {body = m228IdentityBody})
 
 m233ApplyArgResidual :
   FConfigExec
-    (fc-eval nil nil (f-int 42) bInitial
+    (fc-eval nil nil (f-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
 m233ApplyArgResidual =
   fStepPreservesConfigExec m233ApplyFuncDoneResidual
-    (f-step-apply-func {argument = f-int 42} {arg = ft-int} {res = ft-int}
+    (f-step-apply-func {argument = f-int (fi-pos 42)} {arg = ft-int} {res = ft-int}
       {body = m228IdentityBody})
 
 m233ApplyArgDoneResidual :
   FConfigExec
-    (fc-done nil nil (fv-int 42) bInitial
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
 m233ApplyArgDoneResidual =
-  fStepPreservesConfigExec m233ApplyArgResidual (f-step-int {value = 42})
+  fStepPreservesConfigExec m233ApplyArgResidual (f-step-int {value = (fi-pos 42)})
 
 m233CalleeResidual :
   FConfigExec
-    (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+    (fc-eval (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) m228IdentityBody
       bInitial (cons (fk-apply-return nil nil) nil)) ft-int
 unfolding fBaseBinding
 m233CalleeResidual =
   fStepPreservesConfigExec m233ApplyArgDoneResidual
     (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
       {body = m228IdentityBody} {state = bInitial} {kont = nil}
-      fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
+      fb-int (fvht-int {value = (fi-pos 42)}) f-let-binding-int (fvs-int {value = (fi-pos 42)}))
 
 m233CalleeDoneResidual :
   FConfigExec
-    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+    (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-return nil nil) nil)) ft-int
 m233CalleeDoneResidual =
   fStepPreservesConfigExec m233CalleeResidual
-    (f-step-var-copy f-at-zero (fsv-int {value = 42}) fcopy-int)
+    (f-step-var-copy f-at-zero (fsv-int {value = (fi-pos 42)}) fcopy-int)
 
 m233CallReturnResidual :
-  FConfigExec (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+  FConfigExec (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) ft-int
 unfolding fBaseBinding
 m233CallReturnResidual =
   fStepPreservesConfigExec m233CalleeDoneResidual
     (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
-      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = (fi-pos 42)}))
 
 m233MovedVarNoExec :
   {events : List BEvent} {ctx' : List FSlot} {value : FValue} {final : BState}
@@ -23287,7 +23311,7 @@ fIllTypedBodyNoTypeBase fb-int typed = fIllTypedBodyNoType typed
 
 m233IllTypedApplyArgNoConfigExec :
   FConfigExec
-    (fc-done nil nil (fv-int 42) bInitial
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int f-unit)) nil)) ft-int → ⊥
 m233IllTypedApplyArgNoConfigExec
   (fcx-done (fke-apply-arg input live unalias baseArg bodyTyped argumentTyped
@@ -23296,7 +23320,7 @@ m233IllTypedApplyArgNoConfigExec
 
 m233IllTypedApplyArgSteps :
   FSteps (fc-eval nil nil m231IllTypedBody bInitial nil) nil
-    (fc-done nil nil (fv-int 42) bInitial
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int f-unit)) nil))
 unfolding append
 m233IllTypedApplyArgSteps =
@@ -23305,9 +23329,9 @@ m233IllTypedApplyArgSteps =
     (f-steps-cons
       (f-step-lambda {arg = ft-int} {res = ft-int} {body = f-unit})
       (f-steps-cons
-        (f-step-apply-func {argument = f-int 42} {arg = ft-int} {res = ft-int}
+        (f-step-apply-func {argument = f-int (fi-pos 42)} {arg = ft-int} {res = ft-int}
           {body = f-unit})
-        (f-steps-cons (f-step-int {value = 42}) f-steps-nil)))
+        (f-steps-cons (f-step-int {value = (fi-pos 42)}) f-steps-nil)))
 
 -- M2.34 typed reverse reflection probes.
 m234UnitReverse :
@@ -23322,11 +23346,11 @@ m234BoolReverse =
     (fEvalSteps (fe-bool {value = b-true}))
 
 m234IntReverse :
-  FEval nil nil (f-int 42) bInitial nil nil (fv-int 42) bInitial
+  FEval nil nil (f-int (fi-pos 42)) bInitial nil nil (fv-int (fi-pos 42)) bInitial
 m234IntReverse =
   fConfigExecStepsEval
-    (fExecHasTypeConfigExec (fex-int {value = 42}) m230InitialContext)
-    (fEvalSteps (fe-int {value = 42}))
+    (fExecHasTypeConfigExec (fex-int {value = (fi-pos 42)}) m230InitialContext)
+    (fEvalSteps (fe-int {value = (fi-pos 42)}))
 
 m234NewReverse :
   FEval nil nil f-new bInitial
@@ -23336,7 +23360,7 @@ m234NewReverse =
     (fEvalSteps (fe-new notMemZeroNil notMemZeroNil))
 
 m234IdentityReverse :
-  FEval nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial
+  FEval nil nil m228IdentityApply bInitial nil nil (fv-int (fi-pos 42)) bInitial
 m234IdentityReverse =
   fConfigExecStepsEval m233IdentityConfigExec (fEvalSteps m230IdentityExecutes)
 
@@ -23349,22 +23373,22 @@ m234LetDropReverse =
     (fEvalSteps (fExecHasTypeExecutes m230LetDropExec m230InitialContext))
 
 m234IfTrueReverse :
-  FEval nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial
-    nil nil (fv-int 1) bInitial
+  FEval nil nil (f-if (f-bool b-true) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial
+    nil nil (fv-int (fi-pos 1)) bInitial
 m234IfTrueReverse =
   fConfigExecStepsEval m233IfConfigExec
     (fEvalSteps (fExecHasTypeExecutes m233IfTyped m230InitialContext))
 
 m234IfFalseTyped :
-  FExecHasType nil nil (f-if (f-bool b-false) (f-int 1) (f-int 2)) bInitial
-    nil nil (fv-int 2) bInitial ft-int
+  FExecHasType nil nil (f-if (f-bool b-false) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial
+    nil nil (fv-int (fi-pos 2)) bInitial ft-int
 unfolding append
 m234IfFalseTyped =
-  fex-if-false (fex-bool {value = b-false}) fth-int (fex-int {value = 2})
+  fex-if-false (fex-bool {value = b-false}) fth-int (fex-int {value = (fi-pos 2)})
 
 m234IfFalseReverse :
-  FEval nil nil (f-if (f-bool b-false) (f-int 1) (f-int 2)) bInitial
-    nil nil (fv-int 2) bInitial
+  FEval nil nil (f-if (f-bool b-false) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial
+    nil nil (fv-int (fi-pos 2)) bInitial
 m234IfFalseReverse =
   fConfigExecStepsEval
     (fExecHasTypeConfigExec m234IfFalseTyped m230InitialContext)
@@ -23395,19 +23419,19 @@ m234IllTypedBodySteps =
     (f-steps-cons
       (f-step-lambda {arg = ft-int} {res = ft-int} {body = f-unit})
       (f-steps-cons
-        (f-step-apply-func {argument = f-int 42} {arg = ft-int} {res = ft-int}
+        (f-step-apply-func {argument = f-int (fi-pos 42)} {arg = ft-int} {res = ft-int}
           {body = f-unit})
         (f-steps-cons
-          (f-step-int {value = 42})
+          (f-step-int {value = (fi-pos 42)})
           (f-steps-cons
             (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
               {body = f-unit} {state = bInitial} {kont = nil}
-              fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
+              fb-int (fvht-int {value = (fi-pos 42)}) f-let-binding-int (fvs-int {value = (fi-pos 42)}))
             (f-steps-cons
               f-step-unit
               (f-steps-cons
                 (f-step-apply-return {res = ft-int} {body = f-unit}
-                  {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+                  {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = (fi-pos 42)}))
                 f-steps-nil))))))
 
 m234IllTypedBodyNoConfigExec :
@@ -23420,8 +23444,8 @@ abbrev m234IllTypedDeadBranch : FExpr
 m234IllTypedDeadBranch =
   f-apply
     (f-lambda ft-int ft-int
-      (f-if (f-bool b-true) (f-int 42) f-unit))
-    (f-int 42)
+      (f-if (f-bool b-true) (f-int (fi-pos 42)) f-unit))
+    (f-int (fi-pos 42))
 
 m234IllTypedDeadBranchInferRefl :
   Id (TOption FType) (fInfer nil m234IllTypedDeadBranch) to-none
@@ -23435,24 +23459,24 @@ m234IllTypedDeadBranchRejected typed =
 
 m234IllTypedDeadBranchSteps :
   FSteps (fc-eval nil nil m234IllTypedDeadBranch bInitial nil) nil
-    (fc-done nil nil (fv-int 42) bInitial nil)
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil)
 unfolding append m234IllTypedDeadBranch
 m234IllTypedDeadBranchSteps =
   f-steps-cons
     f-step-apply
     (f-steps-cons
       (f-step-lambda {arg = ft-int} {res = ft-int}
-        {body = f-if (f-bool b-true) (f-int 42) f-unit})
+        {body = f-if (f-bool b-true) (f-int (fi-pos 42)) f-unit})
       (f-steps-cons
-        (f-step-apply-func {argument = f-int 42} {arg = ft-int} {res = ft-int}
-          {body = f-if (f-bool b-true) (f-int 42) f-unit})
+        (f-step-apply-func {argument = f-int (fi-pos 42)} {arg = ft-int} {res = ft-int}
+          {body = f-if (f-bool b-true) (f-int (fi-pos 42)) f-unit})
         (f-steps-cons
-          (f-step-int {value = 42})
+          (f-step-int {value = (fi-pos 42)})
           (f-steps-cons
             (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
-              {body = f-if (f-bool b-true) (f-int 42) f-unit} {state = bInitial}
+              {body = f-if (f-bool b-true) (f-int (fi-pos 42)) f-unit} {state = bInitial}
               {kont = nil}
-              fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
+              fb-int (fvht-int {value = (fi-pos 42)}) f-let-binding-int (fvs-int {value = (fi-pos 42)}))
             (f-steps-cons
               f-step-if
               (f-steps-cons
@@ -23460,18 +23484,18 @@ m234IllTypedDeadBranchSteps =
                 (f-steps-cons
                   (f-step-if-true {elseExpr = f-unit})
                   (f-steps-cons
-                    (f-step-int {value = 42})
+                    (f-step-int {value = (fi-pos 42)})
                     (f-steps-cons
                       (f-step-apply-return {res = ft-int}
-                        {body = f-if (f-bool b-true) (f-int 42) f-unit}
+                        {body = f-if (f-bool b-true) (f-int (fi-pos 42)) f-unit}
                         {binding = fbind-int} {baseArg = fb-int}
-                        (flc-int {literal = 42}))
+                        (flc-int {literal = (fi-pos 42)}))
                       f-steps-nil)))))))))
 
 m234IllTypedDeadBranchTerminalTyped :
-  FConfigExec (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+  FConfigExec (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) ft-int
 m234IllTypedDeadBranchTerminalTyped =
-  fExecHasTypeDoneConfigExec (fex-int {value = 42}) m230InitialContext
+  fExecHasTypeDoneConfigExec (fex-int {value = (fi-pos 42)}) m230InitialContext
 
 m234IllTypedDeadBranchNoConfigExec :
   {out : FType} →
@@ -23485,7 +23509,7 @@ m235UnitHasType :
 m235UnitHasType = fConfigExecHasType m233UnitConfigExec
 
 m235IntHasType :
-  FConfigHasType (fc-eval nil nil (f-int 42) bInitial nil) ft-int
+  FConfigHasType (fc-eval nil nil (f-int (fi-pos 42)) bInitial nil) ft-int
 m235IntHasType = fConfigExecHasType m233IntConfigExec
 
 m235NewHasType :
@@ -23548,63 +23572,63 @@ m235LetReturnHasType = fConfigExecHasType m233LetReturnResidual
 m235IfCondHasType :
   FConfigHasType
     (fc-eval nil nil (f-bool b-true) bInitial
-      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+      (cons (fk-if (f-int (fi-pos 1)) (f-int (fi-pos 2))) nil)) ft-int
 m235IfCondHasType = fConfigExecHasType m233IfCondResidual
 
 m235IfCondDoneHasType :
   FConfigHasType
     (fc-done nil nil (fv-bool b-true) bInitial
-      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+      (cons (fk-if (f-int (fi-pos 1)) (f-int (fi-pos 2))) nil)) ft-int
 m235IfCondDoneHasType = fConfigExecHasType m233IfCondDoneResidual
 
 m235IfBranchHasType :
-  FConfigHasType (fc-eval nil nil (f-int 1) bInitial nil) ft-int
+  FConfigHasType (fc-eval nil nil (f-int (fi-pos 1)) bInitial nil) ft-int
 m235IfBranchHasType = fConfigExecHasType m233IfBranchResidual
 
 m235IfFalseHasType :
   FConfigHasType
-    (fc-eval nil nil (f-if (f-bool b-false) (f-int 1) (f-int 2)) bInitial nil) ft-int
+    (fc-eval nil nil (f-if (f-bool b-false) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial nil) ft-int
 m235IfFalseHasType =
   fConfigExecHasType (fExecHasTypeConfigExec m234IfFalseTyped m230InitialContext)
 
 m235ApplyFuncHasType :
   FConfigHasType
     (fc-eval nil nil (f-lambda ft-int ft-int m228IdentityBody) bInitial
-      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+      (cons (fk-apply-func (f-int (fi-pos 42))) nil)) ft-int
 m235ApplyFuncHasType = fConfigExecHasType m233ApplyFuncResidual
 
 m235ApplyFuncDoneHasType :
   FConfigHasType
     (fc-done nil nil (fv-function ft-int ft-int m228IdentityBody) bInitial
-      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+      (cons (fk-apply-func (f-int (fi-pos 42))) nil)) ft-int
 m235ApplyFuncDoneHasType = fConfigExecHasType m233ApplyFuncDoneResidual
 
 m235ApplyArgHasType :
   FConfigHasType
-    (fc-eval nil nil (f-int 42) bInitial
+    (fc-eval nil nil (f-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
 m235ApplyArgHasType = fConfigExecHasType m233ApplyArgResidual
 
 m235ApplyArgDoneHasType :
   FConfigHasType
-    (fc-done nil nil (fv-int 42) bInitial
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
 m235ApplyArgDoneHasType = fConfigExecHasType m233ApplyArgDoneResidual
 
 m235CalleeHasType :
   FConfigHasType
-    (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+    (fc-eval (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) m228IdentityBody
       bInitial (cons (fk-apply-return nil nil) nil)) ft-int
 m235CalleeHasType = fConfigExecHasType m233CalleeResidual
 
 m235CalleeDoneHasType :
   FConfigHasType
-    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+    (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-return nil nil) nil)) ft-int
 m235CalleeDoneHasType = fConfigExecHasType m233CalleeDoneResidual
 
 m235CallReturnHasType :
-  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+  FConfigHasType (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) ft-int
 m235CallReturnHasType = fConfigExecHasType m233CallReturnResidual
 
 m235DeleteHasType :
@@ -23614,11 +23638,11 @@ m235DeleteHasType :
 m235DeleteHasType = fConfigExecHasType m233DeleteConfigExec
 
 m235StaticInitial :
-  FConfigHasType (fc-eval nil nil (f-int 42) bInitial nil) ft-int
+  FConfigHasType (fc-eval nil nil (f-int (fi-pos 42)) bInitial nil) ft-int
 m235StaticInitial = fHasTypeConfigHasType fth-int fcm-nil
 
 m235StaticDone :
-  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+  FConfigHasType (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) ft-int
 m235StaticDone = fValueHasTypeDoneConfigHasType fvht-int fcm-nil
 
 m235MovedVarStatic :
@@ -23644,7 +23668,7 @@ m235DeadHandleStatic = fch-done (fcs-nil fcm-nil fvht-handle)
 m235LetBodyRestoresOuter :
   FConfigHasType
     (fc-done (cons fbind-int (cons fbind-bool nil))
-      (cons (fs-int 42) (cons (fs-bool b-true) nil)) (fv-int 42) bInitial
+      (cons (fs-int (fi-pos 42)) (cons (fs-bool b-true) nil)) (fv-int (fi-pos 42)) bInitial
       (cons
         (fk-let-body (cons fbind-bool nil) (cons (fs-bool b-true) nil))
         (cons (fk-let ft-int (f-var (suc zero))) nil))) ft-bool
@@ -23660,7 +23684,7 @@ m235LetBodyRestoresOuter =
 
 m235ApplyReturnRestoresOuter :
   FConfigHasType
-    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+    (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial
       (cons
         (fk-apply-return (cons fbind-bool nil) (cons (fs-bool b-true) nil))
         (cons (fk-let ft-int (f-var (suc zero))) nil))) ft-bool
@@ -23692,7 +23716,7 @@ m235IllTypedFunctionDoneNoStatic (fch-done (fcs-nil matches valueTyped)) =
 
 m235IllTypedApplyArgNoStatic :
   FConfigHasType
-    (fc-done nil nil (fv-int 42) bInitial
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int f-unit)) nil)) ft-int → ⊥
 m235IllTypedApplyArgNoStatic
   (fch-done (fcs-apply-arg matches argumentTyped baseArg bodyTyped tail)) =
@@ -23701,7 +23725,7 @@ m235IllTypedApplyArgNoStatic
 m235IfUnselectedNoStatic :
   FConfigHasType
     (fc-done nil nil (fv-bool b-true) bInitial
-      (cons (fk-if (f-int 1) f-unit) nil)) ft-unit → ⊥
+      (cons (fk-if (f-int (fi-pos 1)) f-unit) nil)) ft-unit → ⊥
 m235IfUnselectedNoStatic
   (fch-done (fcs-if matches conditionTyped thenTyped fth-unit tail)) =
   elim thenTyped [ ]
@@ -23721,7 +23745,7 @@ fIllTypedUnitBodyNoType baseArg bodyTyped =
 m236IllTypedApplyFuncNoStatic :
   FConfigHasType
     (fc-done nil nil (fv-function ft-int ft-int f-unit) bInitial
-      (cons (fk-apply-func (f-int 42)) nil)) ft-int → ⊥
+      (cons (fk-apply-func (f-int (fi-pos 42))) nil)) ft-int → ⊥
 unfolding fFunctionBody fFunctionValueHasTypeInv
 m236IllTypedApplyFuncNoStatic
   (fch-done (fcs-apply-func matches argumentTyped argumentUse functionTyped functionValueEq
@@ -23746,10 +23770,10 @@ m236BoolPreserve =
   fStepPreservesConfigHasType (f-step-bool {value = b-true}) (fHasTypeConfigHasType (fth-bool {value = b-true}) fcm-nil) (record { not-cleanup = Prim.refl })
 
 m236IntPreserve :
-  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+  FConfigHasType (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236IntPreserve =
-  fStepPreservesConfigHasType (f-step-int {value = 42}) (fHasTypeConfigHasType (fth-int {value = 42}) fcm-nil) (record { not-cleanup = Prim.refl })
+  fStepPreservesConfigHasType (f-step-int {value = (fi-pos 42)}) (fHasTypeConfigHasType (fth-int {value = (fi-pos 42)}) fcm-nil) (record { not-cleanup = Prim.refl })
 
 m236NewPreserve :
   FConfigHasType (fc-done nil nil (fv-handle zero) btState1 nil) ft-handle
@@ -23768,11 +23792,11 @@ m236LambdaPreserve =
 
 m236CopyVarPreserve :
   FConfigHasType
-    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial nil)
+    (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial nil)
     ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236CopyVarPreserve =
-  fStepPreservesConfigHasType (f-step-var-copy f-at-zero (fsv-int {value = 42}) fcopy-int) (fHasTypeConfigHasType (fth-var t-at-zero f-readable-int) (fcm-int fcm-nil)) (record { not-cleanup = Prim.refl })
+  fStepPreservesConfigHasType (f-step-var-copy f-at-zero (fsv-int {value = (fi-pos 42)}) fcopy-int) (fHasTypeConfigHasType (fth-var t-at-zero f-readable-int) (fcm-int fcm-nil)) (record { not-cleanup = Prim.refl })
 
 m236MoveVarPreserve :
   FConfigHasType
@@ -23800,7 +23824,7 @@ m236DeletePreserve =
 
 m236LetEntryPreserve :
   FConfigHasType
-    (fc-eval nil nil (f-int 42) bInitial (cons (fk-let ft-int (f-var zero)) nil))
+    (fc-eval nil nil (f-int (fi-pos 42)) bInitial (cons (fk-let ft-int (f-var zero)) nil))
     ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236LetEntryPreserve =
@@ -23826,36 +23850,36 @@ m236LetBodyPreserve =
 m236IfEntryPreserve :
   FConfigHasType
     (fc-eval nil nil (f-bool b-true) bInitial
-      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+      (cons (fk-if (f-int (fi-pos 1)) (f-int (fi-pos 2))) nil)) ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236IfEntryPreserve =
   fStepPreservesConfigHasType f-step-if (fHasTypeConfigHasType (fth-if fth-bool fth-int fth-int) fcm-nil) (record { not-cleanup = Prim.refl })
 
 m236IfTruePreserve :
-  FConfigHasType (fc-eval nil nil (f-int 1) bInitial nil) ft-int
+  FConfigHasType (fc-eval nil nil (f-int (fi-pos 1)) bInitial nil) ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236IfTruePreserve =
-  fStepPreservesConfigHasType (f-step-if-true {elseExpr = f-int 2}) m235IfCondDoneHasType (record { not-cleanup = Prim.refl })
+  fStepPreservesConfigHasType (f-step-if-true {elseExpr = f-int (fi-pos 2)}) m235IfCondDoneHasType (record { not-cleanup = Prim.refl })
 
 m236IfFalsePreserve :
-  FConfigHasType (fc-eval nil nil (f-int 2) bInitial nil) ft-int
+  FConfigHasType (fc-eval nil nil (f-int (fi-pos 2)) bInitial nil) ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236IfFalsePreserve =
-  fStepPreservesConfigHasType (f-step-if-false {thenExpr = f-int 1})
+  fStepPreservesConfigHasType (f-step-if-false {thenExpr = f-int (fi-pos 1)})
     (fch-done (fcs-if fcm-nil fvht-bool fth-int fth-int fcts-nil))
     (record { not-cleanup = Prim.refl })
 
 m236ApplyEntryPreserve :
   FConfigHasType
     (fc-eval nil nil (f-lambda ft-int ft-int m228IdentityBody) bInitial
-      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+      (cons (fk-apply-func (f-int (fi-pos 42))) nil)) ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236ApplyEntryPreserve =
   fStepPreservesConfigHasType f-step-apply (fHasTypeConfigHasType m228IdentityTyped fcm-nil) (record { not-cleanup = Prim.refl })
 
 m236ApplyFuncPreserve :
   FConfigHasType
-    (fc-eval nil nil (f-int 42) bInitial
+    (fc-eval nil nil (f-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236ApplyFuncPreserve =
@@ -23863,24 +23887,24 @@ m236ApplyFuncPreserve =
 
 m236ApplyArgPreserve :
   FConfigHasType
-    (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+    (fc-eval (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) m228IdentityBody
       bInitial (cons (fk-apply-return nil nil) nil)) ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236ApplyArgPreserve =
   fStepPreservesConfigHasType (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
       {body = m228IdentityBody} {state = bInitial} {kont = nil}
-      fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42})) m235ApplyArgDoneHasType (record { not-cleanup = Prim.refl })
+      fb-int (fvht-int {value = (fi-pos 42)}) f-let-binding-int (fvs-int {value = (fi-pos 42)})) m235ApplyArgDoneHasType (record { not-cleanup = Prim.refl })
 
 m236ApplyReturnPreserve :
-  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+  FConfigHasType (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236ApplyReturnPreserve =
   fStepPreservesConfigExecHasType m233CalleeDoneResidual
     (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
-      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = (fi-pos 42)}))
 
 m236IdentityRunPreserve :
-  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+  FConfigHasType (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236IdentityRunPreserve =
   fStepsPreserveConfigExecHasType m233IdentityConfigExec
@@ -23897,13 +23921,13 @@ m236LetDropRunPreserve =
 m236RestoredLetValuePreserve :
   FConfigHasType
     (fc-eval (cons fbind-int (cons fbind-bool nil))
-      (cons (fs-int 42) (cons (fs-bool b-true) nil)) (f-var (suc zero)) bInitial
+      (cons (fs-int (fi-pos 42)) (cons (fs-bool b-true) nil)) (f-var (suc zero)) bInitial
       (cons (fk-let-body (cons fbind-bool nil) (cons (fs-bool b-true) nil)) nil))
       ft-bool
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236RestoredLetValuePreserve =
   fStepPreservesConfigHasType
-    (f-step-let-value f-let-binding-int (fvs-int {value = 42}))
+    (f-step-let-value f-let-binding-int (fvs-int {value = (fi-pos 42)}))
     (fch-done
       (fcs-let {bindings = cons fbind-bool nil} (fcm-bool fcm-nil) fvht-int
         f-let-binding-int (fth-var (t-at-suc t-at-zero) f-readable-bool)
@@ -23911,14 +23935,14 @@ m236RestoredLetValuePreserve =
     (record { not-cleanup = Prim.refl })
 
 m236ExecRunPreserve :
-  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+  FConfigHasType (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) ft-int
 unfolding fStepCleanupB fBindingType fSetAt fBaseBinding
 m236ExecRunPreserve =
   fStepsPreserveConfigExecHasType m233IdentityConfigExec
     (fEvalSteps m230IdentityExecutes)
 
 m236TerminalValueTyped :
-  FValueHasType (fv-int 42) ft-int
+  FValueHasType (fv-int (fi-pos 42)) ft-int
 m236TerminalValueTyped =
   fDoneConfigHasTypeValue m236IdentityRunPreserve
 
@@ -23940,18 +23964,18 @@ m237LetReady = fcr-done-let
 m237IfReady :
   FConfigCleanupReady
     (fc-done nil nil (fv-bool b-true) bInitial
-      (cons (fk-if (f-int 1) (f-int 2)) nil)) ft-int
+      (cons (fk-if (f-int (fi-pos 1)) (f-int (fi-pos 2))) nil)) ft-int
 m237IfReady = fcr-done-if
 
 m237ApplyFuncReady :
   FConfigCleanupReady
     (fc-done nil nil (fv-function ft-int ft-int m228IdentityBody) bInitial
-      (cons (fk-apply-func (f-int 42)) nil)) ft-int
+      (cons (fk-apply-func (f-int (fi-pos 42))) nil)) ft-int
 m237ApplyFuncReady = fcr-done-apply-func
 
 m237ApplyArgReady :
   FConfigCleanupReady
-    (fc-done nil nil (fv-int 42) bInitial
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) ft-int
 m237ApplyArgReady = fcr-done-apply-arg
 
@@ -23963,7 +23987,7 @@ m237LetBodyReady = fConfigExecCleanupReady m233LetBodyDoneResidual
 
 m237ApplyReturnReady :
   FConfigCleanupReady
-    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+    (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-return nil nil) nil)) ft-int
 m237ApplyReturnReady = fConfigExecCleanupReady m233CalleeDoneResidual
 
@@ -23975,7 +23999,7 @@ m237LetBodyReadyExec = fConfigCleanupReadyLetBodyInv m237LetBodyReady
 
 m237ApplyReturnReadyExec :
   FConfigExec
-    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+    (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-return nil nil) nil)) ft-int
 unfolding fBaseBinding
 m237ApplyReturnReadyExec =
@@ -23994,16 +24018,16 @@ m237LetBodyReadyPreserve =
     (fConfigExecHasType m233LetBodyDoneResidual) m237LetBodyReady
 
 m237ApplyReturnReadyPreserve :
-  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+  FConfigHasType (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) ft-int
 unfolding fBaseBinding
 m237ApplyReturnReadyPreserve =
   fStepPreservesConfigHasTypeReady
     (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
-      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+      {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = (fi-pos 42)}))
     (fConfigExecHasType m233CalleeDoneResidual) m237ApplyReturnReady
 
 m237IdentityReadyRun :
-  FConfigHasType (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+  FConfigHasType (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) ft-int
 m237IdentityReadyRun =
   fStepsPreserveConfigHasTypeReady (fConfigExecHasType m233IdentityConfigExec)
     (fStepsCleanupReadyOfExec m233IdentityConfigExec (fEvalSteps m230IdentityExecutes))
@@ -24059,9 +24083,9 @@ m238BoolComputed :
 m238BoolComputed = fStepFComplete (f-step-bool {value = b-true})
 
 m238IntComputed :
-  Id FStepResult (fStepF (fc-eval nil nil (f-int 42) bInitial nil))
-    (fs-step nil (fc-done nil nil (fv-int 42) bInitial nil))
-m238IntComputed = fStepFComplete (f-step-int {value = 42})
+  Id FStepResult (fStepF (fc-eval nil nil (f-int (fi-pos 42)) bInitial nil))
+    (fs-step nil (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil))
+m238IntComputed = fStepFComplete (f-step-int {value = (fi-pos 42)})
 
 m238NewComputed :
   Id FStepResult (fStepF (fc-eval nil nil f-new bInitial nil))
@@ -24095,59 +24119,59 @@ m238LetBodyComputed = fStepFComplete (f-step-let-body m233LetClean)
 
 m238IfComputed :
   Id FStepResult
-    (fStepF (fc-eval nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial nil))
+    (fStepF (fc-eval nil nil (f-if (f-bool b-true) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial nil))
     (fs-step nil
       (fc-eval nil nil (f-bool b-true) bInitial
-        (cons (fk-if (f-int 1) (f-int 2)) nil)))
+        (cons (fk-if (f-int (fi-pos 1)) (f-int (fi-pos 2))) nil)))
 m238IfComputed = fStepFComplete f-step-if
 
 m238IfTrueComputed :
   Id FStepResult
     (fStepF (fc-done nil nil (fv-bool b-true) bInitial
-      (cons (fk-if (f-int 1) (f-int 2)) nil)))
-    (fs-step nil (fc-eval nil nil (f-int 1) bInitial nil))
-m238IfTrueComputed = fStepFComplete (f-step-if-true {elseExpr = f-int 2})
+      (cons (fk-if (f-int (fi-pos 1)) (f-int (fi-pos 2))) nil)))
+    (fs-step nil (fc-eval nil nil (f-int (fi-pos 1)) bInitial nil))
+m238IfTrueComputed = fStepFComplete (f-step-if-true {elseExpr = f-int (fi-pos 2)})
 
 m238ApplyComputed :
   Id FStepResult (fStepF (fc-eval nil nil m228IdentityApply bInitial nil))
     (fs-step nil
       (fc-eval nil nil (f-lambda ft-int ft-int m228IdentityBody) bInitial
-        (cons (fk-apply-func (f-int 42)) nil)))
+        (cons (fk-apply-func (f-int (fi-pos 42))) nil)))
 m238ApplyComputed = fStepFComplete f-step-apply
 
 m238ApplyFuncComputed :
   Id FStepResult
     (fStepF (fc-done nil nil (fv-function ft-int ft-int m228IdentityBody) bInitial
-      (cons (fk-apply-func (f-int 42)) nil)))
+      (cons (fk-apply-func (f-int (fi-pos 42))) nil)))
     (fs-step nil
-      (fc-eval nil nil (f-int 42) bInitial
+      (fc-eval nil nil (f-int (fi-pos 42)) bInitial
         (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)))
 m238ApplyFuncComputed =
-  fStepFComplete (f-step-apply-func {argument = f-int 42} {arg = ft-int}
+  fStepFComplete (f-step-apply-func {argument = f-int (fi-pos 42)} {arg = ft-int}
     {res = ft-int} {body = m228IdentityBody})
 
 m238ApplyArgComputed :
   Id FStepResult
-    (fStepF (fc-done nil nil (fv-int 42) bInitial
+    (fStepF (fc-done nil nil (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)))
     (fs-step nil
-      (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+      (fc-eval (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) m228IdentityBody
         bInitial (cons (fk-apply-return nil nil) nil)))
 unfolding fBaseBinding
 m238ApplyArgComputed =
   fStepFComplete (f-step-apply-arg {bindings = nil} {ctx = nil} {res = ft-int}
     {body = m228IdentityBody} {state = bInitial} {kont = nil}
-    fb-int (fvht-int {value = 42}) f-let-binding-int (fvs-int {value = 42}))
+    fb-int (fvht-int {value = (fi-pos 42)}) f-let-binding-int (fvs-int {value = (fi-pos 42)}))
 
 m238ApplyReturnComputed :
   Id FStepResult
-    (fStepF (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+    (fStepF (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-return nil nil) nil)))
-    (fs-step nil (fc-done nil nil (fv-int 42) bInitial nil))
+    (fs-step nil (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil))
 unfolding fBaseBinding
 m238ApplyReturnComputed =
   fStepFComplete (f-step-apply-return {res = ft-int} {body = m228IdentityBody}
-    {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = 42}))
+    {binding = fbind-int} {baseArg = fb-int} (flc-int {literal = (fi-pos 42)}))
 
 m238UnitStuck :
   Id FStepResult (fStepF (fc-done nil nil fv-unit bInitial nil)) fs-stuck
@@ -24166,11 +24190,11 @@ m238BoolSound =
     (fExecHasTypeConfigExec (fex-bool {value = b-true}) m230InitialContext)
 
 m238IntSound :
-  FStep (fc-eval nil nil (f-int 42) bInitial nil) nil
-    (fc-done nil nil (fv-int 42) bInitial nil)
+  FStep (fc-eval nil nil (f-int (fi-pos 42)) bInitial nil) nil
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil)
 m238IntSound =
   fStepFSoundExec m238IntComputed
-    (fExecHasTypeConfigExec (fex-int {value = 42}) m230InitialContext)
+    (fExecHasTypeConfigExec (fex-int {value = (fi-pos 42)}) m230InitialContext)
 
 m238NewSound :
   FStep (fc-eval nil nil f-new bInitial nil)
@@ -24202,60 +24226,60 @@ m238LetBodySound :
 m238LetBodySound = fStepFSoundExec m238LetBodyComputed m233LetBodyDoneResidual
 
 m238IfSound :
-  FStep (fc-eval nil nil (f-if (f-bool b-true) (f-int 1) (f-int 2)) bInitial nil) nil
+  FStep (fc-eval nil nil (f-if (f-bool b-true) (f-int (fi-pos 1)) (f-int (fi-pos 2))) bInitial nil) nil
     (fc-eval nil nil (f-bool b-true) bInitial
-      (cons (fk-if (f-int 1) (f-int 2)) nil))
+      (cons (fk-if (f-int (fi-pos 1)) (f-int (fi-pos 2))) nil))
 m238IfSound = fStepFSoundExec m238IfComputed m233IfConfigExec
 
 m238IfTrueSound :
   FStep
     (fc-done nil nil (fv-bool b-true) bInitial
-      (cons (fk-if (f-int 1) (f-int 2)) nil)) nil
-    (fc-eval nil nil (f-int 1) bInitial nil)
+      (cons (fk-if (f-int (fi-pos 1)) (f-int (fi-pos 2))) nil)) nil
+    (fc-eval nil nil (f-int (fi-pos 1)) bInitial nil)
 m238IfTrueSound = fStepFSoundExec m238IfTrueComputed m233IfCondDoneResidual
 
 m238ApplySound :
   FStep (fc-eval nil nil m228IdentityApply bInitial nil) nil
     (fc-eval nil nil (f-lambda ft-int ft-int m228IdentityBody) bInitial
-      (cons (fk-apply-func (f-int 42)) nil))
+      (cons (fk-apply-func (f-int (fi-pos 42))) nil))
 m238ApplySound = fStepFSoundExec m238ApplyComputed m233IdentityConfigExec
 
 m238ApplyFuncSound :
   FStep
     (fc-done nil nil (fv-function ft-int ft-int m228IdentityBody) bInitial
-      (cons (fk-apply-func (f-int 42)) nil)) nil
-    (fc-eval nil nil (f-int 42) bInitial
+      (cons (fk-apply-func (f-int (fi-pos 42))) nil)) nil
+    (fc-eval nil nil (f-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil))
 m238ApplyFuncSound = fStepFSoundExec m238ApplyFuncComputed m233ApplyFuncDoneResidual
 
 m238ApplyArgSound :
   FStep
-    (fc-done nil nil (fv-int 42) bInitial
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-arg (fv-function ft-int ft-int m228IdentityBody)) nil)) nil
-    (fc-eval (cons fbind-int nil) (cons (fs-int 42) nil) m228IdentityBody
+    (fc-eval (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) m228IdentityBody
       bInitial (cons (fk-apply-return nil nil) nil))
 m238ApplyArgSound = fStepFSoundExec m238ApplyArgComputed m233ApplyArgDoneResidual
 
 m238ApplyReturnSound :
   FStep
-    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+    (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-return nil nil) nil)) nil
-    (fc-done nil nil (fv-int 42) bInitial nil)
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil)
 m238ApplyReturnSound = fStepFSoundExec m238ApplyReturnComputed m233CalleeDoneResidual
 
 m238IdentityComputedRun :
   FComputedSteps (fc-eval nil nil m228IdentityApply bInitial nil) nil
-    (fc-done nil nil (fv-int 42) bInitial nil)
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil)
 m238IdentityComputedRun = fStepsComputed (fEvalSteps m230IdentityExecutes)
 
 m238IdentityComputedToSteps :
   FSteps (fc-eval nil nil m228IdentityApply bInitial nil) nil
-    (fc-done nil nil (fv-int 42) bInitial nil)
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil)
 m238IdentityComputedToSteps =
   fComputedStepsToStepsExec m233IdentityConfigExec m238IdentityComputedRun
 
 m238IdentityComputedPreserve :
-  FConfigExec (fc-done nil nil (fv-int 42) bInitial nil) ft-int
+  FConfigExec (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) ft-int
 m238IdentityComputedPreserve =
   fComputedStepsPreserveConfigExec m233IdentityConfigExec m238IdentityComputedRun
 
@@ -24288,12 +24312,12 @@ m238WrongUnitEvents computed = elim computed [ ]
 
 m238WrongUnitSuccessor :
   Id FStepResult (fStepF (fc-eval nil nil f-unit bInitial nil))
-    (fs-step nil (fc-done nil nil (fv-int 42) bInitial nil)) → ⊥
+    (fs-step nil (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil)) → ⊥
 unfolding fStepF
 m238WrongUnitSuccessor computed = elim computed [ ]
 
 m238IdentityComputedEval :
-  FEval nil nil m228IdentityApply bInitial nil nil (fv-int 42) bInitial
+  FEval nil nil m228IdentityApply bInitial nil nil (fv-int (fi-pos 42)) bInitial
 m238IdentityComputedEval =
   fConfigExecComputedStepsEval m233IdentityConfigExec m238IdentityComputedRun
 
@@ -24433,9 +24457,9 @@ m239LetBodyRawSound = fStepFSound m238LetBodyComputed
 
 m239ApplyReturnRawSound :
   FStep
-    (fc-done (cons fbind-int nil) (cons (fs-int 42) nil) (fv-int 42) bInitial
+    (fc-done (cons fbind-int nil) (cons (fs-int (fi-pos 42)) nil) (fv-int (fi-pos 42)) bInitial
       (cons (fk-apply-return nil nil) nil)) nil
-    (fc-done nil nil (fv-int 42) bInitial nil)
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil)
 m239ApplyReturnRawSound = fStepFSound m238ApplyReturnComputed
 
 m239LambdaRawSound :
@@ -24447,7 +24471,7 @@ m239LambdaRawSound =
 
 m239IdentityRawRun :
   FSteps (fc-eval nil nil m228IdentityApply bInitial nil) nil
-    (fc-done nil nil (fv-int 42) bInitial nil)
+    (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil)
 m239IdentityRawRun = fComputedStepsToSteps m238IdentityComputedRun
 
 m239LetDropRawRun :
@@ -25250,7 +25274,7 @@ m242LetDropDoneEval =
   fConfigExecRunFDoneEval m233LetDropConfigExec m241LetDropSixDone m242LetDropCurrent
 
 m242UnitWrongEndpoint :
-  Id FConfig (fRunCurrent m241UnitRecord) (fc-done nil nil (fv-int 42) bInitial nil) → ⊥
+  Id FConfig (fRunCurrent m241UnitRecord) (fc-done nil nil (fv-int (fi-pos 42)) bInitial nil) → ⊥
 unfolding fRunCurrent fConfigValue
 m242UnitWrongEndpoint endpointEq =
   elim (fIdCong {f = fConfigValue} endpointEq) [ ]
@@ -25266,31 +25290,31 @@ m242IllTypedBody0 = fc-eval nil nil m231IllTypedBody bInitial nil
 abbrev m242IllTypedBody1 : FConfig
 m242IllTypedBody1 =
   fc-eval nil nil (f-lambda ft-int ft-int f-unit) bInitial
-    (cons (fk-apply-func (f-int 42)) nil)
+    (cons (fk-apply-func (f-int (fi-pos 42))) nil)
 
 abbrev m242IllTypedBody2 : FConfig
 m242IllTypedBody2 =
   fc-done nil nil (fv-function ft-int ft-int f-unit) bInitial
-    (cons (fk-apply-func (f-int 42)) nil)
+    (cons (fk-apply-func (f-int (fi-pos 42))) nil)
 
 abbrev m242IllTypedBody3 : FConfig
 m242IllTypedBody3 =
-  fc-eval nil nil (f-int 42) bInitial
+  fc-eval nil nil (f-int (fi-pos 42)) bInitial
     (cons (fk-apply-arg (fv-function ft-int ft-int f-unit)) nil)
 
 abbrev m242IllTypedBody4 : FConfig
 m242IllTypedBody4 =
-  fc-done nil nil (fv-int 42) bInitial
+  fc-done nil nil (fv-int (fi-pos 42)) bInitial
     (cons (fk-apply-arg (fv-function ft-int ft-int f-unit)) nil)
 
 abbrev m242IllTypedBody5 : FConfig
 m242IllTypedBody5 =
-  fc-eval (cons (fBaseBinding fb-int) nil) (cons (fs-int 42) nil)
+  fc-eval (cons (fBaseBinding fb-int) nil) (cons (fs-int (fi-pos 42)) nil)
     f-unit bInitial (cons (fk-apply-return nil nil) nil)
 
 abbrev m242IllTypedBody6 : FConfig
 m242IllTypedBody6 =
-  fc-done (cons (fBaseBinding fb-int) nil) (cons (fs-int 42) nil)
+  fc-done (cons (fBaseBinding fb-int) nil) (cons (fs-int (fi-pos 42)) nil)
     fv-unit bInitial (cons (fk-apply-return nil nil) nil)
 
 abbrev m242IllTypedBody7 : FConfig
@@ -25376,7 +25400,7 @@ m245NegValueTyped = fvht-int
 m245NegValueSlot : FValueSlot (fv-int m245NegOne) fbind-int (fs-int m245NegOne)
 m245NegValueSlot = fvs-int
 
-m245NegSlotValue : FSlotValue (fs-int m245NegOne) fbind-int (fv-int m245NegOne)
+m245NegSlotValue : FSlotValue (fs-int m245NegOne) (fv-int m245NegOne)
 m245NegSlotValue = fsv-int
 
 m245NegCopyable : FCopyableSlot (fs-int m245NegOne)
