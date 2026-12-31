@@ -18,8 +18,8 @@ MUTATIONS = [
         "name": "production_step_limit",
         "file": PRODUCTION,
         "test": BOUNDARY_TEST,
-        "old": "    for _ in 0..1024 {",
-        "new": "    for _ in 0..1025 {",
+        "old": "    match record_run(PROOF_CORE_RUN_FUEL, config) {",
+        "new": "    match record_run(PROOF_CORE_RUN_FUEL + 1, config) {",
     },
     {
         "name": "oracle_step_limit",
@@ -32,23 +32,44 @@ MUTATIONS = [
         "name": "production_terminal_check",
         "file": PRODUCTION,
         "test": PRECEDENCE_TEST,
-        "old": "        if matches!(&config, ProofConfig::Done { kont, .. } if kont.is_empty()) {",
+        "old": "        if config.is_terminal() {",
         "new": "        if false {",
     },
     {
         "name": "oracle_terminal_check",
         "file": ORACLE,
         "test": PRECEDENCE_TEST,
-        "old": "        if matches!(&config, ProofConfig::Done { kont, .. } if kont.is_empty()) {",
-        "new": "        if false {",
+        "old": """pub fn oracle_run(config: ProofConfig) -> Result<ProofRun, ProofStepError> {
+    let mut config = config;
+    let mut events = Vec::new();
+    let mut step_events = Vec::new();
+    let mut steps = vec![config.clone()];
+    for _ in 0..1024 {
+        if matches!(&config, ProofConfig::Done { kont, .. } if kont.is_empty()) {""",
+        "new": """pub fn oracle_run(config: ProofConfig) -> Result<ProofRun, ProofStepError> {
+    let mut config = config;
+    let mut events = Vec::new();
+    let mut step_events = Vec::new();
+    let mut steps = vec![config.clone()];
+    for _ in 0..1024 {
+        if false {""",
     },
     {
         "name": "production_stuck_as_limit",
         "file": PRODUCTION,
         "test": PRECEDENCE_TEST,
-        "old": "        let (step_events_for_step, next) = step(&config)?;",
-        "new": "        let (step_events_for_step, next) = step(&config)\n"
-        "            .map_err(|_| ProofStepError::StepLimit)?;",
+        "old": """        let (events, next) = match step(&config) {
+            Ok(step) => step,
+            Err(error) => {
+                return RecordedRunExit::Stuck { error, record };
+            }
+        };""",
+        "new": """        let (events, next) = match step(&config) {
+            Ok(step) => step,
+            Err(error) => {
+                return RecordedRunExit::Limit(record);
+            }
+        };""",
     },
     {
         "name": "oracle_stuck_as_limit",
