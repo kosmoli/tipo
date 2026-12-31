@@ -28,7 +28,12 @@ fn state_after_new() -> ProofState {
     }
 }
 
-fn eval(ctx: Vec<ProofSlot>, expr: ProofExpr, state: ProofState, kont: Vec<ProofCont>) -> ProofConfig {
+fn eval(
+    ctx: Vec<ProofSlot>,
+    expr: ProofExpr,
+    state: ProofState,
+    kont: Vec<ProofCont>,
+) -> ProofConfig {
     ProofConfig::Eval {
         ctx,
         expr,
@@ -145,7 +150,10 @@ fn unit_and_new_handle_pin_one_step_limit_and_two_step_done() {
         steps: vec![new_initial.clone(), new_final],
         step_events: vec![vec![TraceEvent::Allocate(ResourceId(0))]],
     };
-    assert_eq!(run_f(1, new_initial.clone()), ProofRunResult::Limit(new_record.clone()));
+    assert_eq!(
+        run_f(1, new_initial.clone()),
+        ProofRunResult::Limit(new_record.clone())
+    );
     assert_eq!(run_f(2, new_initial), ProofRunResult::Done(new_record));
 }
 
@@ -156,7 +164,10 @@ fn immediate_stuck_preserves_the_empty_successful_prefix() {
         steps: vec![initial.clone()],
         step_events: Vec::new(),
     };
-    assert_eq!(run_f(1, initial.clone()), ProofRunResult::Stuck(expected.clone()));
+    assert_eq!(
+        run_f(1, initial.clone()),
+        ProofRunResult::Stuck(expected.clone())
+    );
     assert_eq!(oracle_run_f(1, initial), ProofRunResult::Stuck(expected));
 }
 
@@ -210,8 +221,14 @@ fn prefixed_stuck_preserves_three_successful_transitions() {
             Vec::new(),
         ],
     };
-    assert_eq!(run_f(3, initial.clone()), ProofRunResult::Limit(record.clone()));
-    assert_eq!(run_f(4, initial.clone()), ProofRunResult::Stuck(record.clone()));
+    assert_eq!(
+        run_f(3, initial.clone()),
+        ProofRunResult::Limit(record.clone())
+    );
+    assert_eq!(
+        run_f(4, initial.clone()),
+        ProofRunResult::Stuck(record.clone())
+    );
     assert_eq!(oracle_run_f(4, initial), ProofRunResult::Stuck(record));
 }
 
@@ -282,8 +299,14 @@ fn let_drop_preserves_exact_step_events_and_terminal_state() {
             vec![TraceEvent::Drop(ResourceId(0))],
         ],
     };
-    assert_eq!(run_f(5, initial.clone()), ProofRunResult::Limit(record.clone()));
-    assert_eq!(run_f(6, initial.clone()), ProofRunResult::Done(record.clone()));
+    assert_eq!(
+        run_f(5, initial.clone()),
+        ProofRunResult::Limit(record.clone())
+    );
+    assert_eq!(
+        run_f(6, initial.clone()),
+        ProofRunResult::Done(record.clone())
+    );
     assert_eq!(oracle_run_f(6, initial), ProofRunResult::Done(record));
 }
 
@@ -371,7 +394,10 @@ fn stuck_on_last_permitted_iteration_is_stuck_not_limit() {
 fn recorder_serde_round_trip_preserves_records_and_rejects_unknown_fields() {
     let record = unit_record();
     let json = serde_json::to_string(&record).expect("record must serialize");
-    assert_eq!(serde_json::from_str::<ProofRunRecord>(&json).unwrap(), record);
+    assert_eq!(
+        serde_json::from_str::<ProofRunRecord>(&json).unwrap(),
+        record
+    );
 
     let result = ProofRunResult::Done(record.clone());
     let result_json = serde_json::to_string(&result).expect("result must serialize");
