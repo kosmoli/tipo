@@ -1,4 +1,4 @@
-# M2.46 formalization matrix
+# M2.47 formalization matrix
 
 | Property | Status | Evidence |
 |---|---|---|
@@ -56,8 +56,9 @@
 | First-order function run-recorder adequacy | Proved (typed done runs) | `fStepsEndRespect`, `fConfigExecRunFDoneEval`, and `fConfigExecRunFDoneRelEval` preserve recorded events and endpoint context/value/state under initial `FConfigExec`; unrestricted `fr-done → FEval`, stuck/limit adequacy, structural derivation correspondence, and Rust/frontend correspondence deferred |
 | Rust function run recorder | Tested (mirror) | `ProofRunRecord`, payload-free `ProofRunResult`, `run_f`, shared legacy `run` loop, independent oracle, serde controls, 1023/1024 boundaries, and 17 Rust mutations; direct Rust/AnTT correctness remains deferred |
 | Rust structured failure classifier | Tested (partial mirror) | `ProofStepResult`, `ProofStepFails`, `ProofStepFailure`, `step_f`/`step_fails`, exact guard precedence and payloads, terminal separation, legacy diagnostic parity, and 15 Rust mutations; exhaustive 26-constructor correspondence and direct Rust/AnTT correctness remain deferred |
-| F* signed integer literals | Proved (abstract F*) | Canonical `FInt = fi-pos Nat | fi-negsuc Nat`, migrated integer payloads, `fIntEqB` soundness/reflexivity, unchanged typing/eval/step/failure/recorder/adequacy behavior, and 12 proof mutations; arithmetic, Rust `proof_core` signed integers, frontend `i64` correspondence, and parser-range correctness remain deferred |
+| F* signed integer literals | Proved (abstract F*) | Canonical `FInt = fi-pos Nat | fi-negsuc Nat`, migrated integer payloads, `fIntEqB` soundness/reflexivity, unchanged typing/eval/step/failure/recorder/adequacy behavior, and 12 proof mutations; other arithmetic operators, Rust `proof_core` signed integers, frontend `i64` correspondence, and parser-range correctness remain deferred |
 | F* integer addition | Proved (abstract F*) | Total canonical `fNatAdd`/`fIntAddPosNeg`/`fIntAdd`, zero identities and commutativity, left-to-right `f-add` big-step/CEK semantics, structured non-int failures, unchanged residual/readiness/reflection/recorder theorems, and 15 proof mutations; associativity/order/cancellation, other operators, Rust/frontend `i64`, and parser-range correctness remain deferred |
+| F* integer subtraction | Proved (abstract F*) | Total canonical `fIntSubNat`/`fIntSub`, zero-right and self-cancellation laws, left-to-right `f-sub` big-step/CEK semantics, structured non-int failures, unchanged residual/readiness/reflection/recorder theorems, and 17 proof mutations; associativity/order/general cancellation/anti-commutativity, other operators, Rust/frontend `i64`, and parser-range correctness remain deferred |
 | Rust ProgramCorrect → SemanticSafety | Tested | Evidence projection over trace/type/terminal/contract/effect checks |
 | Proof erasure | Tested | Re-execution requires identical commitments, trace, result, and terminal state |
 | AnTT facade identity and counts | Tested | Version/source commit checks plus admitted/rejected/holes parsing |
@@ -141,6 +142,8 @@ and computed-run reflection. M2.40 adds structured raw stuck
 soundness/completeness, terminal separation, and failure/step exclusion. M2.41
 adds the abstract fuel-indexed run recorder with exact done/stuck/limit
 reflection and linked event records. M2.42 adds typed done-run `FEval` adequacy.
+M2.47 adds total canonical integer subtraction and left-to-right `f-sub`
+semantics with zero-right and self-cancellation laws.
 The Rust `proof_core` mirror, Rust recorder,
 generator, Typed Core bridge, and module proof emitter are tested, not proved.
 M2.13 adds canonical nested resource

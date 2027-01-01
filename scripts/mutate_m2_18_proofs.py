@@ -114,11 +114,11 @@ def main() -> int:
 
         def check() -> subprocess.CompletedProcess[str]:
             proof.write_bytes(original)
-            return run([ANTT_BIN, "check", "--no-cache", "Lib.antt"], scratch, env)
+            return run([ANTT_BIN, "check", "-j", "1", "--no-cache", "Lib.antt"], scratch, env)
 
         baseline = check()
         baseline_output = baseline.stdout + baseline.stderr
-        if baseline.returncode != 0 or "2622 declaration(s) admitted" not in baseline_output:
+        if baseline.returncode != 0 or "2728 declaration(s) admitted" not in baseline_output:
             raise RuntimeError(
                 f"baseline generated proof failed:\n{baseline_output}"
             )
@@ -132,7 +132,7 @@ def main() -> int:
                 raise RuntimeError(f"{name} mutation did not change the proof source")
             try:
                 proof.write_bytes(mutated)
-                result = run([ANTT_BIN, "check", "--no-cache", "Lib.antt"], scratch, env)
+                result = run([ANTT_BIN, "check", "-j", "1", "--no-cache", "Lib.antt"], scratch, env)
                 output = result.stdout + result.stderr
                 if result.returncode == 0:
                     raise RuntimeError(f"{name} mutation was accepted")

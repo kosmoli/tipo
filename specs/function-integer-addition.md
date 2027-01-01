@@ -45,8 +45,9 @@ Proved arithmetic contract:
 - `fIntAddZeroRight`;
 - `fIntAddComm`.
 
-Associativity, order, cancellation, subtraction, multiplication, division, and
-unary negation are deferred.
+Associativity, order, general cancellation, multiplication, division, and
+unary negation are deferred. M2.47 adds subtraction; see
+`specs/function-integer-subtraction.md`.
 
 ## Expression and typing
 

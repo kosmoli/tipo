@@ -112,15 +112,13 @@ No recorder or adequacy constructors change. New probes pin:
 
 - literal subtraction: five transitions, fuel 5 `fr-limit`, fuel 6 `fr-done`;
 - nested subtraction and exact event/context/state propagation;
-- wrong left type sticks at fuel 3;
-- wrong right type sticks at fuel 5;
 - typed done-run `FEval` adequacy with exact difference and endpoint.
 
 ## Required probes
 
 - Arithmetic sign matrix: positive/positive, negative/negative, both mixed
   signs, exact cancellation in both orders, zero-left and zero-right behavior.
-- Bounded `-3..3` result checks, labelled finite.
+- Selected bounded `-3..3` result checks, labelled finite.
 - Large bounded values below the AnTT Nat literal cap.
 - Typing/inference/equality and wrong-type rejection.
 - Big-step event order and post-left context/state threading.

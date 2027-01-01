@@ -84,11 +84,11 @@ def main() -> int:
 
         def check() -> subprocess.CompletedProcess[str]:
             proof.write_bytes(original)
-            return run([ANTT_BIN, "check", "--no-cache", "Lib.antt"], scratch, env)
+            return run([ANTT_BIN, "check", "-j", "1", "--no-cache", "Lib.antt"], scratch, env)
 
         baseline = check()
         output = baseline.stdout + baseline.stderr
-        if baseline.returncode != 0 or "2596 declaration(s) admitted" not in output:
+        if baseline.returncode != 0 or "2702 declaration(s) admitted" not in output:
             raise RuntimeError(f"baseline failed:\n{output}")
 
         for name, old, new, theorem in MUTATIONS:
@@ -99,7 +99,7 @@ def main() -> int:
                 raise RuntimeError(f"{name}: mutation did not change the source")
             try:
                 proof.write_bytes(mutated)
-                result = run([ANTT_BIN, "check", "--no-cache", "Lib.antt"], scratch, env)
+                result = run([ANTT_BIN, "check", "-j", "1", "--no-cache", "Lib.antt"], scratch, env)
                 output = result.stdout + result.stderr
                 if result.returncode == 0:
                     raise RuntimeError(f"{name}: mutation was accepted")

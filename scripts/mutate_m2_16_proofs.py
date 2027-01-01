@@ -60,7 +60,7 @@ def check(cache_dir: Path) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["ANTT_CACHE_DIR"] = str(cache_dir)
     return subprocess.run(
-        [ANTT_BIN, "check", "--no-cache", "Lib.antt"],
+        [ANTT_BIN, "check", "-j", "1", "--no-cache", "Lib.antt"],
         cwd=ROOT / "proofs/minimal",
         env=env,
         text=True,
