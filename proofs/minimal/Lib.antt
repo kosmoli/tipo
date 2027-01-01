@@ -26549,3 +26549,465 @@ m246EffectfulAddEval :
     nil (fv-int (fi-pos 7)) btState2
 unfolding append fIntAdd fNatAdd
 m246EffectfulAddEval = fe-add m246EffectfulLeftEval (fe-int)
+
+-- M2.47 integer subtraction probes.
+m247SubPosPos :
+  Id FInt (fIntSub (fi-pos 5) (fi-pos 3)) (fi-pos 2)
+unfolding fIntSub fIntSubNat
+m247SubPosPos = Prim.refl
+
+m247SubPosNeg :
+  Id FInt (fIntSub (fi-pos 3) (fi-pos 4)) (fi-negsuc zero)
+unfolding fIntSub fIntSubNat
+m247SubPosNeg = Prim.refl
+
+m247SubNegPos :
+  Id FInt (fIntSub (fi-negsuc (suc zero)) (fi-pos 3))
+    (fi-negsuc (suc (suc (suc (suc zero)))))
+unfolding fIntSub fNatAdd
+m247SubNegPos = Prim.refl
+
+m247SubPosNegSigned :
+  Id FInt (fIntSub (fi-pos 3) (fi-negsuc (suc zero))) (fi-pos 5)
+unfolding fIntSub fNatAdd
+m247SubPosNegSigned = Prim.refl
+
+m247SubNegNeg :
+  Id FInt (fIntSub (fi-negsuc (suc zero)) (fi-negsuc (suc (suc zero))))
+    (fi-pos 1)
+unfolding fIntSub fIntSubNat
+m247SubNegNeg = Prim.refl
+
+m247SubNegNegReverse :
+  Id FInt (fIntSub (fi-negsuc (suc (suc zero))) (fi-negsuc (suc zero)))
+    (fi-negsuc zero)
+unfolding fIntSub fIntSubNat
+m247SubNegNegReverse = Prim.refl
+
+m247SubCancelPos :
+  Id FInt (fIntSub (fi-pos 3) (fi-pos 3)) (fi-pos zero)
+unfolding fIntSub fIntSubNat
+m247SubCancelPos = Prim.refl
+
+m247SubCancelNeg :
+  Id FInt (fIntSub (fi-negsuc (suc (suc zero))) (fi-negsuc (suc (suc zero))))
+    (fi-pos zero)
+unfolding fIntSub fIntSubNat
+m247SubCancelNeg = Prim.refl
+
+m247SubZeroLeftPos :
+  Id FInt (fIntSub (fi-pos zero) (fi-pos 3)) (fi-negsuc (suc (suc zero)))
+unfolding fIntSub fIntSubNat
+m247SubZeroLeftPos = Prim.refl
+
+m247SubZeroZero :
+  Id FInt (fIntSub (fi-pos zero) (fi-pos zero)) (fi-pos zero)
+unfolding fIntSub fIntSubNat
+m247SubZeroZero = Prim.refl
+
+m247SubZeroLeftNeg :
+  Id FInt (fIntSub (fi-pos zero) (fi-negsuc (suc (suc zero)))) (fi-pos 3)
+unfolding fIntSub fNatAdd
+m247SubZeroLeftNeg = Prim.refl
+
+m247SubZeroRightPos :
+  Id FInt (fIntSub (fi-pos 3) (fi-pos zero)) (fi-pos 3)
+unfolding fIntSub fIntSubNat
+m247SubZeroRightPos = Prim.refl
+
+m247SubZeroRightNeg :
+  Id FInt (fIntSub (fi-negsuc (suc zero)) (fi-pos zero))
+    (fi-negsuc (suc zero))
+unfolding fIntSub fNatAdd
+m247SubZeroRightNeg = Prim.refl
+
+m247IntSubNatZeroRightProbe :
+  Id FInt (fIntSubNat 3 zero) (fi-pos 3)
+unfolding fIntSubNat
+m247IntSubNatZeroRightProbe = Prim.refl
+
+m247IntSubNatSelfProbe :
+  Id FInt (fIntSubNat 3 3) (fi-pos zero)
+unfolding fIntSubNat
+m247IntSubNatSelfProbe = Prim.refl
+
+m247IntSubSelfProbe :
+  Id FInt (fIntSub (fi-negsuc (suc zero)) (fi-negsuc (suc zero)))
+    (fi-pos zero)
+unfolding fIntSub fIntSubNat
+m247IntSubSelfProbe = Prim.refl
+
+abbrev m247Left : FExpr
+m247Left = f-int (fi-pos 5)
+
+abbrev m247Right : FExpr
+m247Right = f-int (fi-pos 3)
+
+abbrev m247SubExpr : FExpr
+m247SubExpr = f-sub m247Left m247Right
+
+abbrev m247SubInitial : FConfig
+m247SubInitial = fc-eval nil nil m247SubExpr bInitial nil
+
+abbrev m247SubLeft : FConfig
+m247SubLeft =
+  fc-eval nil nil m247Left bInitial (cons (fk-sub-left m247Right) nil)
+
+abbrev m247SubLeftDone : FConfig
+m247SubLeftDone =
+  fc-done nil nil (fv-int (fi-pos 5)) bInitial (cons (fk-sub-left m247Right) nil)
+
+abbrev m247SubRight : FConfig
+m247SubRight =
+  fc-eval nil nil m247Right bInitial (cons (fk-sub-right (fi-pos 5)) nil)
+
+abbrev m247SubRightDone : FConfig
+m247SubRightDone =
+  fc-done nil nil (fv-int (fi-pos 3)) bInitial
+    (cons (fk-sub-right (fi-pos 5)) nil)
+
+abbrev m247SubFinal : FConfig
+m247SubFinal = fc-done nil nil (fv-int (fi-pos 2)) bInitial nil
+
+abbrev m247SubRecord : FRunRecord
+m247SubRecord =
+  fr-cons m247SubInitial nil m247SubLeft
+    (fr-cons m247SubLeft nil m247SubLeftDone
+      (fr-cons m247SubLeftDone nil m247SubRight
+        (fr-cons m247SubRight nil m247SubRightDone
+          (fr-cons m247SubRightDone nil m247SubFinal
+            (fr-init m247SubFinal)))))
+
+m247SubTyped : FHasType nil m247SubExpr ft-int
+m247SubTyped = fth-sub fth-int fth-int
+
+m247SubInfer :
+  Id (TOption FType) (fInfer nil m247SubExpr) (to-some ft-int)
+unfolding fInfer tOptionBind tBBoolElim fTypeEqB
+m247SubInfer = Prim.refl
+
+m247SubEval :
+  FEval nil nil m247SubExpr bInitial nil nil (fv-int (fi-pos 2)) bInitial
+unfolding append fIntSub fIntSubNat
+m247SubEval = fe-sub (fe-int) (fe-int)
+
+m247SubExec :
+  FExecHasType nil nil m247SubExpr bInitial nil nil (fv-int (fi-pos 2)) bInitial ft-int
+unfolding append fIntSub fIntSubNat
+m247SubExec = fex-sub (fex-int) (fex-int)
+
+m247SubStep :
+  FStep m247SubInitial nil m247SubLeft
+m247SubStep = f-step-sub
+
+m247SubLeftStep :
+  FStep m247SubLeftDone nil m247SubRight
+m247SubLeftStep = f-step-sub-left
+
+m247SubRightStep :
+  FStep m247SubRightDone nil m247SubFinal
+unfolding fIntSub fIntSubNat
+m247SubRightStep = f-step-sub-right
+
+m247SubComputed :
+  Id FStepResult (fStepF m247SubInitial) (fs-step nil m247SubLeft)
+unfolding fStepF
+m247SubComputed = Prim.refl
+
+m247SubEqRefl :
+  Id BBool (fExprEqB m247SubExpr m247SubExpr) b-true
+unfolding fExprEqB fIntEqB tNatEqB tAndB
+m247SubEqRefl = Prim.refl
+
+abbrev m247BadLeftConfig : FConfig
+m247BadLeftConfig =
+  fc-done nil nil fv-unit bInitial (cons (fk-sub-left m247Right) nil)
+
+m247BadLeftFails : FStepFails m247BadLeftConfig
+m247BadLeftFails =
+  ff-failure (ffail-sub-left-non-int ff-non-int-unit)
+
+m247BadLeftStuck :
+  Id FStepResult (fStepF m247BadLeftConfig) fs-stuck
+m247BadLeftStuck = fStepFStuckComplete m247BadLeftFails
+
+abbrev m247BadRightConfig : FConfig
+m247BadRightConfig =
+  fc-done nil nil fv-unit bInitial (cons (fk-sub-right (fi-pos 5)) nil)
+
+m247BadRightFails : FStepFails m247BadRightConfig
+m247BadRightFails =
+  ff-failure (ffail-sub-right-non-int ff-non-int-unit)
+
+m247BadRightStuck :
+  Id FStepResult (fStepF m247BadRightConfig) fs-stuck
+m247BadRightStuck = fStepFStuckComplete m247BadRightFails
+
+m247SubFiveLimit :
+  Id FRunResult (fRunF 5 m247SubInitial) (fr-limit m247SubRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fRunCount fSubLeftF fSubRightF fIntSub fIntSubNat
+m247SubFiveLimit = Prim.refl
+
+m247SubSixDone :
+  Id FRunResult (fRunF 6 m247SubInitial) (fr-done m247SubRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fRunCount fSubLeftF fSubRightF fIntSub fIntSubNat
+m247SubSixDone = Prim.refl
+
+m247SubEvents :
+  Id (List BEvent) (fRunEvents m247SubRecord) nil
+unfolding fRunEvents append
+m247SubEvents = Prim.refl
+
+m247SubCount :
+  Id Nat (fRunCount m247SubRecord) 5
+unfolding fRunCount
+m247SubCount = Prim.refl
+
+m247SubLargePos :
+  Id FInt (fIntSub (fi-pos 699999) (fi-pos 1)) (fi-pos 699998)
+unfolding fIntSub fIntSubNat
+m247SubLargePos = Prim.refl
+
+m247SubLargeNeg :
+  Id FInt (fIntSub (fi-negsuc 699998) (fi-pos 1)) (fi-negsuc 699999)
+unfolding fIntSub fNatAdd
+m247SubLargeNeg = Prim.refl
+
+m247SubWrongLeftInfer :
+  Id (TOption FType) (fInfer nil (f-sub f-unit m247Right)) to-none
+unfolding fInfer tOptionBind tBBoolElim fTypeEqB
+m247SubWrongLeftInfer = Prim.refl
+
+m247SubWrongRightInfer :
+  Id (TOption FType) (fInfer nil (f-sub m247Left f-unit)) to-none
+unfolding fInfer tOptionBind tBBoolElim fTypeEqB
+m247SubWrongRightInfer = Prim.refl
+
+m247SubWrongLeftRejected : FHasType nil (f-sub f-unit m247Right) ft-int → ⊥
+m247SubWrongLeftRejected typed = fInferNoneRejects typed m247SubWrongLeftInfer
+
+m247SubWrongRightRejected : FHasType nil (f-sub m247Left f-unit) ft-int → ⊥
+m247SubWrongRightRejected typed = fInferNoneRejects typed m247SubWrongRightInfer
+
+m247SubEqFalseLeft :
+  Id BBool (fExprEqB (f-sub f-unit m247Right) m247SubExpr) b-false
+unfolding fExprEqB tAndB
+m247SubEqFalseLeft = Prim.refl
+
+m247SubEqFalseRight :
+  Id BBool (fExprEqB (f-sub m247Left f-unit) m247SubExpr) b-false
+unfolding fExprEqB tAndB fIntEqB tNatEqB
+m247SubEqFalseRight = Prim.refl
+
+abbrev m247NestedSubExpr : FExpr
+m247NestedSubExpr = f-sub m247SubExpr (f-int (fi-pos 1))
+
+m247NestedSubEval :
+  FEval nil nil m247NestedSubExpr bInitial nil nil (fv-int (fi-pos 1)) bInitial
+unfolding append fIntSub fIntSubNat
+m247NestedSubEval = fe-sub m247SubEval (fe-int)
+
+abbrev m247LetSubExpr : FExpr
+m247LetSubExpr = f-let ft-int m247SubExpr (f-var zero)
+
+m247LetSubTyped : FHasType nil m247LetSubExpr ft-int
+unfolding fBaseBinding fBindingType
+m247LetSubTyped =
+  fth-let m247SubTyped f-let-binding-int (fth-var t-at-zero f-readable-int)
+
+m247LetSubEval :
+  FEval nil nil m247LetSubExpr bInitial nil nil (fv-int (fi-pos 2)) bInitial
+unfolding fBaseBinding append
+m247LetSubEval =
+  fe-let {out = ft-int}
+    m247SubEval
+    f-let-binding-int
+    fvs-int
+    (fe-var-copy f-at-zero fsv-int fcopy-int)
+    flc-int
+
+abbrev m247IdentitySubExpr : FExpr
+m247IdentitySubExpr = f-apply m228Identity m247SubExpr
+
+m247IdentitySubTyped : FHasType nil m247IdentitySubExpr ft-int
+unfolding fBaseBinding
+m247IdentitySubTyped =
+  fth-apply
+    (fth-lambda fb-int fb-int m228IdentityBodyTyped)
+    m247SubTyped
+    f-argument-int
+
+m247IdentitySubEval :
+  FEval nil nil m247IdentitySubExpr bInitial nil nil (fv-int (fi-pos 2)) bInitial
+unfolding fBaseBinding append
+m247IdentitySubEval =
+  fe-apply
+    fb-int
+    (fe-lambda)
+    m247SubEval
+    m228IdentityBodyTyped
+    Prim.refl
+    (fth-lambda fb-int fb-int m228IdentityBodyTyped)
+    fvht-int
+    f-let-binding-int
+    fvs-int
+    (fe-var-copy f-at-zero fsv-int fcopy-int)
+    flc-int
+
+abbrev m247BranchSubExpr : FExpr
+m247BranchSubExpr =
+  f-if (f-bool b-true) m247SubExpr (f-int (fi-pos zero))
+
+m247BranchSubTyped : FHasType nil m247BranchSubExpr ft-int
+m247BranchSubTyped = fth-if (fth-bool) m247SubTyped fth-int
+
+m247BranchSubEval :
+  FEval nil nil m247BranchSubExpr bInitial nil nil (fv-int (fi-pos 2)) bInitial
+unfolding append
+m247BranchSubEval = fe-if-true (fe-bool) m247SubEval
+
+m247BranchSubExec :
+  FExecHasType nil nil m247BranchSubExpr bInitial nil nil
+    (fv-int (fi-pos 2)) bInitial ft-int
+unfolding append
+m247BranchSubExec = fex-if-true (fex-bool) fth-int m247SubExec
+
+abbrev m247BadLeftBoolConfig : FConfig
+m247BadLeftBoolConfig =
+  fc-done nil nil (fv-bool b-true) bInitial (cons (fk-sub-left m247Right) nil)
+
+m247BadLeftBoolFails : FStepFails m247BadLeftBoolConfig
+m247BadLeftBoolFails =
+  ff-failure (ffail-sub-left-non-int ff-non-int-bool)
+
+m247BadLeftBoolStuck :
+  Id FStepResult (fStepF m247BadLeftBoolConfig) fs-stuck
+m247BadLeftBoolStuck = fStepFStuckComplete m247BadLeftBoolFails
+
+abbrev m247BadRightHandleConfig : FConfig
+m247BadRightHandleConfig =
+  fc-done nil nil (fv-handle zero) bInitial
+    (cons (fk-sub-right (fi-pos 5)) nil)
+
+m247BadRightHandleFails : FStepFails m247BadRightHandleConfig
+m247BadRightHandleFails =
+  ff-failure (ffail-sub-right-non-int ff-non-int-handle)
+
+m247BadRightHandleStuck :
+  Id FStepResult (fStepF m247BadRightHandleConfig) fs-stuck
+m247BadRightHandleStuck = fStepFStuckComplete m247BadRightHandleFails
+
+m247SubHasType : FConfigHasType m247SubInitial ft-int
+m247SubHasType = fch-eval-nil m247SubTyped fcm-nil
+
+m247SubConfigExec : FConfigExec m247SubInitial ft-int
+m247SubConfigExec = fExecHasTypeConfigExec m247SubExec m230InitialContext
+
+m247SubReady : FConfigCleanupReady m247SubInitial ft-int
+m247SubReady = fConfigExecCleanupReady m247SubConfigExec
+
+m247SubStaticEntry : FConfigHasType m247SubLeft ft-int
+unfolding fStepCleanupB
+m247SubStaticEntry =
+  fStepPreservesConfigHasType f-step-sub m247SubHasType
+    (record { not-cleanup = Prim.refl })
+
+m247SubLeftDoneHasType : FConfigHasType m247SubLeftDone ft-int
+m247SubLeftDoneHasType =
+  fch-done (fcs-sub-left fcm-nil fvht-int fth-int fcts-nil)
+
+m247SubStaticLeft : FConfigHasType m247SubRight ft-int
+unfolding fStepCleanupB
+m247SubStaticLeft =
+  fStepPreservesConfigHasType f-step-sub-left m247SubLeftDoneHasType
+    (record { not-cleanup = Prim.refl })
+
+m247SubRightDoneHasType : FConfigHasType m247SubRightDone ft-int
+m247SubRightDoneHasType = fch-done (fcs-sub-right fcm-nil fvht-int fcts-nil)
+
+m247SubStaticRight : FConfigHasType m247SubFinal ft-int
+unfolding fStepCleanupB fIntSub fIntSubNat
+m247SubStaticRight =
+  fStepPreservesConfigHasType f-step-sub-right m247SubRightDoneHasType
+    (record { not-cleanup = Prim.refl })
+
+m247SubExecEntry : FConfigExec m247SubLeft ft-int
+m247SubExecEntry = fStepPreservesConfigExec m247SubConfigExec f-step-sub
+
+m247SubExecLeftDone : FConfigExec m247SubLeftDone ft-int
+m247SubExecLeftDone = fStepPreservesConfigExec m247SubExecEntry f-step-int
+
+m247SubExecLeft : FConfigExec m247SubRight ft-int
+m247SubExecLeft = fStepPreservesConfigExec m247SubExecLeftDone f-step-sub-left
+
+m247SubExecRightDone : FConfigExec m247SubRightDone ft-int
+m247SubExecRightDone = fStepPreservesConfigExec m247SubExecLeft f-step-int
+
+m247SubExecRight : FConfigExec m247SubFinal ft-int
+unfolding fIntSub fIntSubNat
+m247SubExecRight = fStepPreservesConfigExec m247SubExecRightDone f-step-sub-right
+
+m247SubProgress : FProgress m247SubInitial
+m247SubProgress = fConfigExecProgress m247SubConfigExec
+
+m247SubCurrent :
+  Id FConfig (fRunCurrent m247SubRecord) m247SubFinal
+unfolding fRunCurrent
+m247SubCurrent = Prim.refl
+
+m247SubDoneEval :
+  FEval nil nil m247SubExpr bInitial (fRunEvents m247SubRecord) nil
+    (fv-int (fi-pos 2)) bInitial
+m247SubDoneEval =
+  fConfigExecRunFDoneEval m247SubConfigExec m247SubSixDone m247SubCurrent
+
+abbrev m247EffectfulBody : FExpr
+m247EffectfulBody = f-sub (f-int (fi-pos 5)) (f-int (fi-pos 3))
+
+abbrev m247EffectfulLeftExpr : FExpr
+m247EffectfulLeftExpr =
+  f-apply (f-lambda ft-handle ft-int m247EffectfulBody) f-new
+
+m247EffectfulBodyTyped :
+  FHasType (cons fbind-owned nil) m247EffectfulBody ft-int
+m247EffectfulBodyTyped = fth-sub fth-int fth-int
+
+m247EffectfulBodyEval :
+  FEval (cons fbind-owned nil) (cons (fs-owned zero) nil) m247EffectfulBody btState1
+    nil (cons (fs-owned zero) nil) (fv-int (fi-pos 2)) btState1
+unfolding append fIntSub fIntSubNat
+m247EffectfulBodyEval = fe-sub (fe-int) (fe-int)
+
+m247EffectfulLeftEval :
+  FEval nil nil m247EffectfulLeftExpr bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
+    nil (fv-int (fi-pos 2)) btState2
+unfolding fBaseBinding fSetAt append fIntSub fIntSubNat
+m247EffectfulLeftEval =
+  fe-apply
+    fb-handle
+    (fe-lambda)
+    (fe-new notMemZeroNil notMemZeroNil)
+    m247EffectfulBodyTyped
+    Prim.refl
+    (fth-lambda fb-handle fb-int m247EffectfulBodyTyped)
+    fvht-handle
+    f-let-binding-handle
+    fvs-handle
+    m247EffectfulBodyEval
+    (flc-drop
+      (f-different-int {value = fi-pos 2})
+      (mem-head, notMemZeroNil)
+      no-active-loan-nil)
+
+abbrev m247EffectfulSubExpr : FExpr
+m247EffectfulSubExpr = f-sub m247EffectfulLeftExpr (f-int (fi-pos 1))
+
+m247EffectfulSubEval :
+  FEval nil nil m247EffectfulSubExpr bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
+    nil (fv-int (fi-pos 1)) btState2
+unfolding append fIntSub fIntSubNat
+m247EffectfulSubEval = fe-sub m247EffectfulLeftEval (fe-int)
