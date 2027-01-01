@@ -27464,3 +27464,475 @@ m247EffectfulSubEval :
     nil (fv-int (fi-pos 1)) btState2
 unfolding append fIntSub fIntSubNat
 m247EffectfulSubEval = fe-sub m247EffectfulLeftEval (fe-int)
+
+-- M2.48 integer multiplication probes.
+m248MulPosPos :
+  Id FInt (fIntMul (fi-pos 5) (fi-pos 3)) (fi-pos 15)
+unfolding fIntMul fNatMul fNatAdd
+m248MulPosPos = Prim.refl
+
+m248MulPosNeg :
+  Id FInt (fIntMul (fi-pos 2) (fi-negsuc (suc (suc zero))))
+    (fi-negsuc (suc (suc (suc (suc (suc zero))))))
+unfolding fIntMul fNatMul fNatAdd fIntSubNat
+m248MulPosNeg = Prim.refl
+
+m248MulNegPos :
+  Id FInt (fIntMul (fi-negsuc (suc (suc zero))) (fi-pos 2))
+    (fi-negsuc (suc (suc (suc (suc (suc zero))))))
+unfolding fIntMul fNatMul fNatAdd fIntSubNat
+m248MulNegPos = Prim.refl
+
+m248MulNegNeg :
+  Id FInt (fIntMul (fi-negsuc (suc (suc zero))) (fi-negsuc (suc (suc zero))))
+    (fi-pos 9)
+unfolding fIntMul fNatMul fNatAdd
+m248MulNegNeg = Prim.refl
+
+m248MulZeroLeftPos :
+  Id FInt (fIntMul (fi-pos zero) (fi-pos 3)) (fi-pos zero)
+unfolding fIntMul fNatMul
+m248MulZeroLeftPos = Prim.refl
+
+m248MulZeroLeftNeg :
+  Id FInt (fIntMul (fi-pos zero) (fi-negsuc (suc (suc zero)))) (fi-pos zero)
+unfolding fIntMul fNatMul fIntSubNat
+m248MulZeroLeftNeg = Prim.refl
+
+m248MulZeroRightPos :
+  Id FInt (fIntMul (fi-pos 3) (fi-pos zero)) (fi-pos zero)
+unfolding fIntMul fNatMul fNatAdd
+m248MulZeroRightPos = Prim.refl
+
+m248MulZeroRightNeg :
+  Id FInt (fIntMul (fi-negsuc (suc (suc zero))) (fi-pos zero)) (fi-pos zero)
+unfolding fIntMul fNatMul fNatAdd fIntSubNat
+m248MulZeroRightNeg = Prim.refl
+
+m248MulOneLeftPos :
+  Id FInt (fIntMul (fi-pos 1) (fi-pos 3)) (fi-pos 3)
+unfolding fIntMul fNatMul fNatAdd
+m248MulOneLeftPos = Prim.refl
+
+m248MulOneLeftNeg :
+  Id FInt (fIntMul (fi-pos 1) (fi-negsuc (suc (suc zero))))
+    (fi-negsuc (suc (suc zero)))
+unfolding fIntMul fNatMul fNatAdd fIntSubNat
+m248MulOneLeftNeg = Prim.refl
+
+m248MulOneRightPos :
+  Id FInt (fIntMul (fi-pos 3) (fi-pos 1)) (fi-pos 3)
+unfolding fIntMul fNatMul fNatAdd
+m248MulOneRightPos = Prim.refl
+
+m248MulOneRightNeg :
+  Id FInt (fIntMul (fi-negsuc (suc (suc zero))) (fi-pos 1))
+    (fi-negsuc (suc (suc zero)))
+unfolding fIntMul fNatMul fNatAdd fIntSubNat
+m248MulOneRightNeg = Prim.refl
+
+m248MulOneOne :
+  Id FInt (fIntMul (fi-pos 1) (fi-pos 1)) (fi-pos 1)
+unfolding fIntMul fNatMul fNatAdd
+m248MulOneOne = Prim.refl
+
+m248MulNegOneNegOne :
+  Id FInt (fIntMul (fi-negsuc zero) (fi-negsuc zero)) (fi-pos 1)
+unfolding fIntMul fNatMul fNatAdd
+m248MulNegOneNegOne = Prim.refl
+
+m248MulZeroZero :
+  Id FInt (fIntMul (fi-pos zero) (fi-pos zero)) (fi-pos zero)
+unfolding fIntMul fNatMul
+m248MulZeroZero = Prim.refl
+
+m248NatMulZeroLeftProbe : Id Nat (fNatMul zero 3) zero
+unfolding fNatMul
+m248NatMulZeroLeftProbe = Prim.refl
+
+m248NatMulZeroRightProbe : Id Nat (fNatMul 3 zero) zero
+unfolding fNatMul fNatAdd
+m248NatMulZeroRightProbe = Prim.refl
+
+m248NatMulOneLeftProbe : Id Nat (fNatMul 1 3) 3
+unfolding fNatMul fNatAdd
+m248NatMulOneLeftProbe = Prim.refl
+
+m248NatMulOneRightProbe : Id Nat (fNatMul 3 1) 3
+unfolding fNatMul fNatAdd
+m248NatMulOneRightProbe = Prim.refl
+
+m248MulLargePos :
+  Id FInt (fIntMul (fi-pos 699999) (fi-pos 1)) (fi-pos 699999)
+unfolding fIntMul fNatMul fNatAdd
+m248MulLargePos = Prim.refl
+
+m248MulLargeNeg :
+  Id FInt (fIntMul (fi-negsuc 699998) (fi-pos 1)) (fi-negsuc 699998)
+unfolding fIntMul fNatMul fNatAdd fIntSubNat
+m248MulLargeNeg = Prim.refl
+
+abbrev m248Left : FExpr
+m248Left = f-int (fi-pos 2)
+
+abbrev m248Right : FExpr
+m248Right = f-int (fi-pos 3)
+
+abbrev m248MulExpr : FExpr
+m248MulExpr = f-mul m248Left m248Right
+
+abbrev m248MulInitial : FConfig
+m248MulInitial = fc-eval nil nil m248MulExpr bInitial nil
+
+abbrev m248MulLeft : FConfig
+m248MulLeft =
+  fc-eval nil nil m248Left bInitial (cons (fk-mul-left m248Right) nil)
+
+abbrev m248MulLeftDone : FConfig
+m248MulLeftDone =
+  fc-done nil nil (fv-int (fi-pos 2)) bInitial (cons (fk-mul-left m248Right) nil)
+
+abbrev m248MulRight : FConfig
+m248MulRight =
+  fc-eval nil nil m248Right bInitial (cons (fk-mul-right (fi-pos 2)) nil)
+
+abbrev m248MulRightDone : FConfig
+m248MulRightDone =
+  fc-done nil nil (fv-int (fi-pos 3)) bInitial
+    (cons (fk-mul-right (fi-pos 2)) nil)
+
+abbrev m248MulFinal : FConfig
+m248MulFinal = fc-done nil nil (fv-int (fi-pos 6)) bInitial nil
+
+abbrev m248MulRecord : FRunRecord
+m248MulRecord =
+  fr-cons m248MulInitial nil m248MulLeft
+    (fr-cons m248MulLeft nil m248MulLeftDone
+      (fr-cons m248MulLeftDone nil m248MulRight
+        (fr-cons m248MulRight nil m248MulRightDone
+          (fr-cons m248MulRightDone nil m248MulFinal
+            (fr-init m248MulFinal)))))
+
+m248MulTyped : FHasType nil m248MulExpr ft-int
+m248MulTyped = fth-mul fth-int fth-int
+
+m248MulInfer :
+  Id (TOption FType) (fInfer nil m248MulExpr) (to-some ft-int)
+unfolding fInfer tOptionBind tBBoolElim fTypeEqB
+m248MulInfer = Prim.refl
+
+m248MulEval :
+  FEval nil nil m248MulExpr bInitial nil nil (fv-int (fi-pos 6)) bInitial
+unfolding append fIntMul fNatMul fNatAdd
+m248MulEval = fe-mul (fe-int) (fe-int)
+
+m248MulExec :
+  FExecHasType nil nil m248MulExpr bInitial nil nil (fv-int (fi-pos 6)) bInitial ft-int
+unfolding append fIntMul fNatMul fNatAdd
+m248MulExec = fex-mul (fex-int) (fex-int)
+
+m248MulStep :
+  FStep m248MulInitial nil m248MulLeft
+m248MulStep = f-step-mul
+
+m248MulLeftStep :
+  FStep m248MulLeftDone nil m248MulRight
+m248MulLeftStep = f-step-mul-left
+
+m248MulRightStep :
+  FStep m248MulRightDone nil m248MulFinal
+unfolding fIntMul fNatMul fNatAdd
+m248MulRightStep = f-step-mul-right
+
+m248MulComputed :
+  Id FStepResult (fStepF m248MulInitial) (fs-step nil m248MulLeft)
+unfolding fStepF
+m248MulComputed = Prim.refl
+
+m248MulEqRefl :
+  Id BBool (fExprEqB m248MulExpr m248MulExpr) b-true
+unfolding fExprEqB fIntEqB tNatEqB tAndB
+m248MulEqRefl = Prim.refl
+
+abbrev m248BadLeftConfig : FConfig
+m248BadLeftConfig =
+  fc-done nil nil fv-unit bInitial (cons (fk-mul-left m248Right) nil)
+
+m248BadLeftFails : FStepFails m248BadLeftConfig
+m248BadLeftFails =
+  ff-failure (ffail-mul-left-non-int ff-non-int-unit)
+
+m248BadLeftStuck :
+  Id FStepResult (fStepF m248BadLeftConfig) fs-stuck
+m248BadLeftStuck = fStepFStuckComplete m248BadLeftFails
+
+abbrev m248BadRightConfig : FConfig
+m248BadRightConfig =
+  fc-done nil nil fv-unit bInitial (cons (fk-mul-right (fi-pos 2)) nil)
+
+m248BadRightFails : FStepFails m248BadRightConfig
+m248BadRightFails =
+  ff-failure (ffail-mul-right-non-int ff-non-int-unit)
+
+m248BadRightStuck :
+  Id FStepResult (fStepF m248BadRightConfig) fs-stuck
+m248BadRightStuck = fStepFStuckComplete m248BadRightFails
+
+m248MulFiveLimit :
+  Id FRunResult (fRunF 5 m248MulInitial) (fr-limit m248MulRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fRunCount fMulLeftF fMulRightF fIntMul fNatMul fNatAdd
+m248MulFiveLimit = Prim.refl
+
+m248MulSixDone :
+  Id FRunResult (fRunF 6 m248MulInitial) (fr-done m248MulRecord)
+unfolding fRunF fRunStepCont fRunPrepend fStepF fContReturnF fRunCount fMulLeftF fMulRightF fIntMul fNatMul fNatAdd
+m248MulSixDone = Prim.refl
+
+m248MulEvents :
+  Id (List BEvent) (fRunEvents m248MulRecord) nil
+unfolding fRunEvents append
+m248MulEvents = Prim.refl
+
+m248MulCount :
+  Id Nat (fRunCount m248MulRecord) 5
+unfolding fRunCount
+m248MulCount = Prim.refl
+
+m248MulWrongLeftInfer :
+  Id (TOption FType) (fInfer nil (f-mul f-unit m248Right)) to-none
+unfolding fInfer tOptionBind tBBoolElim fTypeEqB
+m248MulWrongLeftInfer = Prim.refl
+
+m248MulWrongRightInfer :
+  Id (TOption FType) (fInfer nil (f-mul m248Left f-unit)) to-none
+unfolding fInfer tOptionBind tBBoolElim fTypeEqB
+m248MulWrongRightInfer = Prim.refl
+
+m248MulWrongLeftRejected : FHasType nil (f-mul f-unit m248Right) ft-int → ⊥
+m248MulWrongLeftRejected typed = fInferNoneRejects typed m248MulWrongLeftInfer
+
+m248MulWrongRightRejected : FHasType nil (f-mul m248Left f-unit) ft-int → ⊥
+m248MulWrongRightRejected typed = fInferNoneRejects typed m248MulWrongRightInfer
+
+m248MulEqFalseLeft :
+  Id BBool (fExprEqB (f-mul f-unit m248Right) m248MulExpr) b-false
+unfolding fExprEqB tAndB
+m248MulEqFalseLeft = Prim.refl
+
+m248MulEqFalseRight :
+  Id BBool (fExprEqB (f-mul m248Left f-unit) m248MulExpr) b-false
+unfolding fExprEqB tAndB fIntEqB tNatEqB
+m248MulEqFalseRight = Prim.refl
+
+abbrev m248NestedMulExpr : FExpr
+m248NestedMulExpr = f-mul m248MulExpr (f-int (fi-pos 2))
+
+m248NestedMulEval :
+  FEval nil nil m248NestedMulExpr bInitial nil nil (fv-int (fi-pos 12)) bInitial
+unfolding append fIntMul fNatMul fNatAdd
+m248NestedMulEval = fe-mul m248MulEval (fe-int)
+
+abbrev m248LetMulExpr : FExpr
+m248LetMulExpr = f-let ft-int m248MulExpr (f-var zero)
+
+m248LetMulTyped : FHasType nil m248LetMulExpr ft-int
+unfolding fBaseBinding fBindingType
+m248LetMulTyped =
+  fth-let m248MulTyped f-let-binding-int (fth-var t-at-zero f-readable-int)
+
+m248LetMulEval :
+  FEval nil nil m248LetMulExpr bInitial nil nil (fv-int (fi-pos 6)) bInitial
+unfolding fBaseBinding append
+m248LetMulEval =
+  fe-let {out = ft-int}
+    m248MulEval
+    f-let-binding-int
+    fvs-int
+    (fe-var-copy f-at-zero fsv-int fcopy-int)
+    flc-int
+
+abbrev m248IdentityMulExpr : FExpr
+m248IdentityMulExpr = f-apply m228Identity m248MulExpr
+
+m248IdentityMulTyped : FHasType nil m248IdentityMulExpr ft-int
+unfolding fBaseBinding
+m248IdentityMulTyped =
+  fth-apply
+    (fth-lambda fb-int fb-int m228IdentityBodyTyped)
+    m248MulTyped
+    f-argument-int
+
+m248IdentityMulEval :
+  FEval nil nil m248IdentityMulExpr bInitial nil nil (fv-int (fi-pos 6)) bInitial
+unfolding fBaseBinding append
+m248IdentityMulEval =
+  fe-apply
+    fb-int
+    (fe-lambda)
+    m248MulEval
+    m228IdentityBodyTyped
+    Prim.refl
+    (fth-lambda fb-int fb-int m228IdentityBodyTyped)
+    fvht-int
+    f-let-binding-int
+    fvs-int
+    (fe-var-copy f-at-zero fsv-int fcopy-int)
+    flc-int
+
+abbrev m248BranchMulExpr : FExpr
+m248BranchMulExpr =
+  f-if (f-bool b-true) m248MulExpr (f-int (fi-pos zero))
+
+m248BranchMulTyped : FHasType nil m248BranchMulExpr ft-int
+m248BranchMulTyped = fth-if (fth-bool) m248MulTyped fth-int
+
+m248BranchMulEval :
+  FEval nil nil m248BranchMulExpr bInitial nil nil (fv-int (fi-pos 6)) bInitial
+unfolding append
+m248BranchMulEval = fe-if-true (fe-bool) m248MulEval
+
+m248BranchMulExec :
+  FExecHasType nil nil m248BranchMulExpr bInitial nil nil
+    (fv-int (fi-pos 6)) bInitial ft-int
+unfolding append
+m248BranchMulExec = fex-if-true (fex-bool) fth-int m248MulExec
+
+abbrev m248BadLeftBoolConfig : FConfig
+m248BadLeftBoolConfig =
+  fc-done nil nil (fv-bool b-true) bInitial (cons (fk-mul-left m248Right) nil)
+
+m248BadLeftBoolFails : FStepFails m248BadLeftBoolConfig
+m248BadLeftBoolFails =
+  ff-failure (ffail-mul-left-non-int ff-non-int-bool)
+
+m248BadLeftBoolStuck :
+  Id FStepResult (fStepF m248BadLeftBoolConfig) fs-stuck
+m248BadLeftBoolStuck = fStepFStuckComplete m248BadLeftBoolFails
+
+abbrev m248BadRightHandleConfig : FConfig
+m248BadRightHandleConfig =
+  fc-done nil nil (fv-handle zero) bInitial
+    (cons (fk-mul-right (fi-pos 2)) nil)
+
+m248BadRightHandleFails : FStepFails m248BadRightHandleConfig
+m248BadRightHandleFails =
+  ff-failure (ffail-mul-right-non-int ff-non-int-handle)
+
+m248BadRightHandleStuck :
+  Id FStepResult (fStepF m248BadRightHandleConfig) fs-stuck
+m248BadRightHandleStuck = fStepFStuckComplete m248BadRightHandleFails
+
+m248MulHasType : FConfigHasType m248MulInitial ft-int
+m248MulHasType = fch-eval-nil m248MulTyped fcm-nil
+
+m248MulConfigExec : FConfigExec m248MulInitial ft-int
+m248MulConfigExec = fExecHasTypeConfigExec m248MulExec m230InitialContext
+
+m248MulReady : FConfigCleanupReady m248MulInitial ft-int
+m248MulReady = fConfigExecCleanupReady m248MulConfigExec
+
+m248MulStaticEntry : FConfigHasType m248MulLeft ft-int
+unfolding fStepCleanupB
+m248MulStaticEntry =
+  fStepPreservesConfigHasType f-step-mul m248MulHasType
+    (record { not-cleanup = Prim.refl })
+
+m248MulLeftDoneHasType : FConfigHasType m248MulLeftDone ft-int
+m248MulLeftDoneHasType =
+  fch-done (fcs-mul-left fcm-nil fvht-int fth-int fcts-nil)
+
+m248MulStaticLeft : FConfigHasType m248MulRight ft-int
+unfolding fStepCleanupB
+m248MulStaticLeft =
+  fStepPreservesConfigHasType f-step-mul-left m248MulLeftDoneHasType
+    (record { not-cleanup = Prim.refl })
+
+m248MulRightDoneHasType : FConfigHasType m248MulRightDone ft-int
+m248MulRightDoneHasType = fch-done (fcs-mul-right fcm-nil fvht-int fcts-nil)
+
+m248MulStaticRight : FConfigHasType m248MulFinal ft-int
+unfolding fStepCleanupB fIntMul fNatMul fNatAdd
+m248MulStaticRight =
+  fStepPreservesConfigHasType f-step-mul-right m248MulRightDoneHasType
+    (record { not-cleanup = Prim.refl })
+
+m248MulExecEntry : FConfigExec m248MulLeft ft-int
+m248MulExecEntry = fStepPreservesConfigExec m248MulConfigExec f-step-mul
+
+m248MulExecLeftDone : FConfigExec m248MulLeftDone ft-int
+m248MulExecLeftDone = fStepPreservesConfigExec m248MulExecEntry f-step-int
+
+m248MulExecLeft : FConfigExec m248MulRight ft-int
+m248MulExecLeft = fStepPreservesConfigExec m248MulExecLeftDone f-step-mul-left
+
+m248MulExecRightDone : FConfigExec m248MulRightDone ft-int
+m248MulExecRightDone = fStepPreservesConfigExec m248MulExecLeft f-step-int
+
+m248MulExecRight : FConfigExec m248MulFinal ft-int
+unfolding fIntMul fNatMul fNatAdd
+m248MulExecRight = fStepPreservesConfigExec m248MulExecRightDone f-step-mul-right
+
+m248MulProgress : FProgress m248MulInitial
+m248MulProgress = fConfigExecProgress m248MulConfigExec
+
+m248MulCurrent :
+  Id FConfig (fRunCurrent m248MulRecord) m248MulFinal
+unfolding fRunCurrent
+m248MulCurrent = Prim.refl
+
+m248MulDoneEval :
+  FEval nil nil m248MulExpr bInitial (fRunEvents m248MulRecord) nil
+    (fv-int (fi-pos 6)) bInitial
+m248MulDoneEval =
+  fConfigExecRunFDoneEval m248MulConfigExec m248MulSixDone m248MulCurrent
+
+abbrev m248EffectfulBody : FExpr
+m248EffectfulBody = f-mul (f-int (fi-pos 2)) (f-int (fi-pos 3))
+
+abbrev m248EffectfulLeftExpr : FExpr
+m248EffectfulLeftExpr =
+  f-apply (f-lambda ft-handle ft-int m248EffectfulBody) f-new
+
+m248EffectfulBodyTyped :
+  FHasType (cons fbind-owned nil) m248EffectfulBody ft-int
+m248EffectfulBodyTyped = fth-mul fth-int fth-int
+
+m248EffectfulBodyEval :
+  FEval (cons fbind-owned nil) (cons (fs-owned zero) nil) m248EffectfulBody btState1
+    nil (cons (fs-owned zero) nil) (fv-int (fi-pos 6)) btState1
+unfolding append fIntMul fNatMul fNatAdd
+m248EffectfulBodyEval = fe-mul (fe-int) (fe-int)
+
+m248EffectfulLeftEval :
+  FEval nil nil m248EffectfulLeftExpr bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
+    nil (fv-int (fi-pos 6)) btState2
+unfolding fBaseBinding fSetAt append fIntMul fNatMul fNatAdd
+m248EffectfulLeftEval =
+  fe-apply
+    fb-handle
+    (fe-lambda)
+    (fe-new notMemZeroNil notMemZeroNil)
+    m248EffectfulBodyTyped
+    Prim.refl
+    (fth-lambda fb-handle fb-int m248EffectfulBodyTyped)
+    fvht-handle
+    f-let-binding-handle
+    fvs-handle
+    m248EffectfulBodyEval
+    (flc-drop
+      (f-different-int {value = fi-pos 6})
+      (mem-head, notMemZeroNil)
+      no-active-loan-nil)
+
+abbrev m248EffectfulMulExpr : FExpr
+m248EffectfulMulExpr = f-mul m248EffectfulLeftExpr (f-int (fi-pos 2))
+
+m248EffectfulMulEval :
+  FEval nil nil m248EffectfulMulExpr bInitial
+    (cons (resource-event (ev-allocate zero))
+      (cons (resource-event (ev-drop zero)) nil))
+    nil (fv-int (fi-pos 12)) btState2
+unfolding append fIntMul fNatMul fNatAdd
+m248EffectfulMulEval = fe-mul m248EffectfulLeftEval (fe-int)
