@@ -1,6 +1,6 @@
-# M2.47 trust model
+# M2.48 trust model
 
-Trusted in M2.47:
+Trusted in M2.48:
 
 - the syntax and operational semantics written under `specs/`;
 - the AnTT kernel used to check `proofs/minimal/Lib.antt`;
@@ -151,8 +151,10 @@ M2.44 adds a tested structured failure classifier for the current Rust fragment;
 legacy diagnostics remain authoritative. M2.45 adds canonical signed integer literals to abstract `F*`. M2.46 adds
 total canonical addition and left-to-right `f-add` semantics. M2.47 adds total
 canonical subtraction and left-to-right `f-sub` semantics with zero-right and
-self-cancellation laws. Arithmetic laws beyond those contracts, Rust/frontend
-`i64` correspondence, and parser-range correctness remain unproved. The Rust `proof_core` mirror is
+self-cancellation laws. M2.48 adds total canonical multiplication and
+left-to-right `f-mul` semantics with zero/one identities. Arithmetic laws beyond
+those contracts, Rust/frontend `i64` correspondence, and parser-range correctness
+remain unproved. The Rust `proof_core` mirror is
 tested against an independent oracle, not directly verified. The M2.13
 derivation,
 contract, erasure, structural program receipt-binding,

@@ -1,6 +1,6 @@
 # tipo
 
-M2.47 prototype for the tipo language: a minimal Scheme reader, Typed Core,
+M2.48 prototype for the tipo language: a minimal Scheme reader, Typed Core,
 explicit Ownership IR, cleanup coverage, untrusted certificate generation,
 independent derivation checking, closed-expression contracts, finite quantified
 function contracts, total ordered module contracts and module certificates,
@@ -45,6 +45,7 @@ diagnostics byte-for-byte. M2.45 adds canonical signed integer literals to the
 abstract `F*` semantics. M2.46 adds total canonical integer addition with
 left-to-right evaluation and structured non-integer failures. M2.47 adds total
 canonical integer subtraction with the same evaluation and failure discipline.
+M2.48 adds total canonical integer multiplication with zero and one identities.
 
 See `specs/`, `docs/adr/decisions.md`, and `docs/toolchain.md` for the frozen
 contract and reproducible verification setup.
@@ -52,5 +53,5 @@ contract and reproducible verification setup.
 Run the full verification with:
 
 ```sh
-ANTT_BIN=/path/to/antt ./scripts/verify_m2_47.sh
+ANTT_BIN=/path/to/antt ./scripts/verify_m2_48.sh
 ```

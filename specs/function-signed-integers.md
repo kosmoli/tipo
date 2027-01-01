@@ -82,9 +82,11 @@ declaration delta.
 Proved: signed literal typing/evaluation/step behavior and unchanged
 soundness/completeness/adequacy theorems over the extended payload.
 
-Deferred: associativity, order, general cancellation, multiplication, division,
-unary negation, Rust/frontend `i64` correctness, parser range/overflow behavior,
-certificates, and full-language arithmetic integration. M2.46 proves total
-addition, zero identities, and commutativity; M2.47 proves total subtraction,
-zero-right, and self-cancellation. See `specs/function-integer-addition.md`
-and `specs/function-integer-subtraction.md`.
+Deferred: associativity, order, general cancellation, division, unary negation,
+Rust/frontend `i64` correctness, parser range/overflow behavior, certificates,
+and full-language arithmetic integration. M2.46 proves total addition, zero
+identities, and commutativity; M2.47 proves total subtraction, zero-right, and
+self-cancellation; M2.48 proves total multiplication and zero/one identities.
+See `specs/function-integer-addition.md`,
+`specs/function-integer-subtraction.md`, and
+`specs/function-integer-multiplication.md`.

@@ -41,9 +41,10 @@ M2.45 replaces the integer payload with canonical `FInt`: `fi-pos n` denotes
 `n`, and `fi-negsuc n` denotes `-(n + 1)`. Zero is `fi-pos zero`; there is no
 negative zero. M2.46 adds total canonical addition and the left-to-right
 `f-add` expression. M2.47 adds total canonical subtraction and the left-to-right
-`f-sub` expression. See `specs/function-signed-integers.md`,
-`specs/function-integer-addition.md`, and
-`specs/function-integer-subtraction.md`.
+`f-sub` expression. M2.48 adds total canonical multiplication and the
+left-to-right `f-mul` expression. See `specs/function-signed-integers.md`,
+`specs/function-integer-addition.md`, `specs/function-integer-subtraction.md`,
+and `specs/function-integer-multiplication.md`.
 
 Calls evaluate the function before the argument. The argument is evaluated in
 the current caller context. The callee receives a singleton parameter context.

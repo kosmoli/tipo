@@ -39,8 +39,9 @@ Proved arithmetic contract:
 - `fIntSubZeroRight`;
 - `fIntSubSelf`.
 
-Associativity, order, general cancellation, unary negation, multiplication,
-division, and anti-commutativity are deferred.
+Associativity, order, general cancellation, division, and anti-commutativity are
+deferred. M2.48 adds multiplication; see
+`specs/function-integer-multiplication.md`.
 
 ## Expression and typing
 
